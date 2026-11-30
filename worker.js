@@ -21,6 +21,8 @@
  *   GET  /pending?id=               → fällige Erinnerungen abholen (macht der Service Worker beim Push-Signal)
  *   POST /extract    { text }       → Lagebericht-Meldung aus eingefügtem Text vorschlagen (JSON, kein GitHub-Bezug,
  *                                      antwortet mit { error: 'kein Schlüssel konfiguriert' }, wenn ANTHROPIC_KEY fehlt)
+ *   POST /ics        { url }        → Kalenderdatei (.ics) von einem freigegebenen Kalender holen und als Text zurückgeben
+ *                                      (nur https/webcal, nur bekannte Kalenderdienste, max. 3 MB; der Worker speichert nichts)
  *
  * Die VAPID-Schlüssel erzeugt der Worker beim ersten Aufruf selbst und legt sie im KV ab (Schlüssel «vapid»).
  */
@@ -140,6 +142,26 @@ async function handleExtract(req, env, H) {
 }
 function safeParse(s) { try { return JSON.parse(s); } catch (e) { return null; } }
 
+// ── Kalender-Abo: .ics eines geteilten Kalenders holen (der Browser darf diese Adressen nicht direkt laden) ──
+// Nur bekannte Kalenderdienste, damit der Worker kein offener Proxy wird. Nichts wird gespeichert.
+const ICS_HOSTS = [/(^|\.)calendar\.google\.com$/, /(^|\.)icloud\.com$/, /(^|\.)outlook\.office365\.com$/, /(^|\.)outlook\.live\.com$/, /(^|\.)outlook\.office\.com$/, /(^|\.)calendar\.proton\.me$/, /(^|\.)fastmail\.com$/];
+async function handleIcs(req, env, H) {
+  const text = await req.text();
+  if (text.length > 4000) return json({ error: 'gross' }, 413, H);
+  let body; try { body = JSON.parse(text); } catch (e) { return json({ error: 'json' }, 400, H); }
+  let u; try { u = new URL(String((body && body.url) || '').trim().replace(/^webcals?:\/\//i, 'https://')); } catch (e) { return json({ error: 'adresse' }, 400, H); }
+  if (u.protocol !== 'https:') return json({ error: 'nur https' }, 400, H);
+  if (!ICS_HOSTS.some((re) => re.test(u.hostname))) return json({ error: 'dienst', host: u.hostname }, 400, H);
+  let r;
+  try { r = await fetch(u.toString(), { headers: { Accept: 'text/calendar, */*' }, redirect: 'follow', cf: { cacheTtl: 600 } }); } catch (e) { return json({ error: 'netz' }, 502, H); }
+  if (!r.ok) return json({ error: 'kalender:' + r.status }, 502, H);
+  const len = Number(r.headers.get('content-length') || 0); if (len > 3e6) return json({ error: 'zu gross' }, 413, H);
+  const ics = await r.text();
+  if (ics.length > 3e6) return json({ error: 'zu gross' }, 413, H);
+  if (ics.indexOf('BEGIN:VCALENDAR') < 0) return json({ error: 'kein kalender' }, 502, H);
+  return new Response(ics, { status: 200, headers: Object.assign({ 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-store' }, H) });
+}
+
 async function handle(req, env) {
   const url = new URL(req.url), path = url.pathname.replace(/\/+$/, '') || '/';
   const cors = corsHeaders(env, req);
@@ -160,6 +182,7 @@ async function handle(req, env) {
 
   // Lagebericht-Schnellerfassung: kein Geräte-/GitHub-Bezug, darum vor der generischen id-Prüfung behandelt.
   if (path === '/extract' && req.method === 'POST') return handleExtract(req, env, H);
+  if (path === '/ics' && req.method === 'POST') return handleIcs(req, env, H);
 
   if (req.method !== 'POST') return json({ error: 'method' }, 405, H);
   const text = await req.text();

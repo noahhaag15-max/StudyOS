@@ -3419,7 +3419,7 @@ var D = {
 // nichts, was nur lokal existiert, geht verloren. Einzige Ausnahme: bewusst lokal gelöschte
 // Einträge können durch einen älteren Snapshot wieder auftauchen — das ist der bewusste
 // Kompromiss (lieber ein Karteileichen-Eintrag zurück als echte Daten verloren).
-var MERGE_ARRAY_COLLECTIONS = ['kpLog','kpRegel','kpLeit','kpGeld','kpBuch','kpFlug','wbWochen','wbAntraege','wbRapporte','wbRegeln','wbBuecher','wbVerschiebungen','wbNotizen','wbImporte','hallOfFame','lbMeldungen','lbLaender','lbBeziehungen','lbKonflikte','lbBuendnisse','lpAufgaben','lpLabs','spannen','lernplan','woechentlich','monatsziele','jahresziele','habits','calEvs','deadlines','fussball','nfl','flugshows','miscEvents','bucket','films','orte','countdowns','birthdays','tomorrow'];
+var MERGE_ARRAY_COLLECTIONS = ['livTermine','kpLog','kpRegel','kpLeit','kpGeld','kpBuch','kpFlug','wbWochen','wbAntraege','wbRapporte','wbRegeln','wbBuecher','wbVerschiebungen','wbNotizen','wbImporte','hallOfFame','lbMeldungen','lbLaender','lbBeziehungen','lbKonflikte','lbBuendnisse','lpAufgaben','lpLabs','spannen','lernplan','woechentlich','monatsziele','jahresziele','habits','calEvs','deadlines','fussball','nfl','flugshows','miscEvents','bucket','films','orte','countdowns','birthdays','tomorrow'];
 // wplan & track sind hier bewusst NICHT drin — die brauchen einen ECHTEN Tiefen-Merge (siehe
 // mergeWplan/mergeTrack unten), weil ihre Werte pro Woche/Tag komplexe, häufig aktiv bearbeitete
 // Strukturen sind. Ein einfacher Object.assign auf oberster Ebene hätte (und hat!) eine ganze
@@ -22616,7 +22616,7 @@ apThemaBalken=function(themaId){
 // Der Chat-Verlauf liegt nur auf dem Gerät (localStorage «sos_ki_chat»), nicht im Sync.
 // ═══════════════════════════════════════════════════════════
 var KC_MODELLE=[['claude-opus-5-5','Claude Opus 5.5 (stark, Standard)'],['claude-sonnet-5-5','Claude Sonnet 5.5 (schnell, günstiger)'],['claude-haiku-5-5','Claude Haiku 5.5 (am günstigsten)']];
-var KC_DATEN=[['plan','Wochenplan (die nächsten 4 Wochen)'],['ampel','Bereichs-Ampel und Regeln'],['termine','Termine und Zeitspannen (4 Wochen)'],['pendenzen','Pendenzen und Monatsziele'],['lernplan','Lernplan (Stand je Fach, Prüfungsdaten)'],['alltag','Alltags-Blöcke im Wochenplan (Mahlzeiten, Routinen, Wägen, Messen, Pushups)'],['profil','Leitsatz, Werte, Nicht-Verhandelbares'],['liv','Titel der Liv-Blöcke (sonst nur «privat, belegt»)'],['koerper','Gewicht, Bauchumfang, Schlaf (14 Tage)']];
+var KC_DATEN=[['plan','Wochenplan (die nächsten 4 Wochen)'],['ampel','Bereichs-Ampel und Regeln'],['termine','Termine und Zeitspannen (4 Wochen)'],['pendenzen','Pendenzen und Monatsziele'],['lernplan','Lernplan (Stand je Fach, Prüfungsdaten)'],['alltag','Alltags-Blöcke im Wochenplan (Mahlzeiten, Routinen, Wägen, Messen, Pushups)'],['profil','Leitsatz, Werte, Nicht-Verhandelbares'],['liv','Liv: Titel der Liv-Blöcke und Livs Termine'],['koerper','Gewicht, Bauchumfang, Schlaf (14 Tage)']];
 CFG_DEFAULTS['ki.modell']='claude-opus-5-5'; CFG_META['ki.modell']={gruppe:'Claude',label:'Modell'};
 CFG_VALIDATE['ki.modell']=function(v){ return KC_MODELLE.some(function(m){return m[0]===v;})?null:'Unbekanntes Modell.'; };
 CFG_DEFAULTS['ki.daten']={alltag:true,plan:true,ampel:true,termine:true,pendenzen:true,lernplan:true,profil:true,liv:true,koerper:false}; CFG_META['ki.daten']={gruppe:'Claude',label:'Daten, die Claude sehen darf'};
@@ -23285,7 +23285,194 @@ var _kcNachAenderung_fz=kcNachAenderung;
 kcNachAenderung=function(days){ _kcNachAenderung_fz(days); try{ mdRender(); }catch(e){} try{ renderMiscEvents(); }catch(e){} try{ renderFlugshows(); }catch(e){} try{ entRender(); }catch(e){} };
 
 // ═══════════════════════════════════════════════════════════
-// CLAUDE · Zeitspannen (D.spannen: Militär, Arbeit, Liv, Ferien, Reise …, mit optionalem Modus) sehen und anpassen.
+// LIVS TERMINE — ihre eigenen Termine (Prüfung, Schicht, Reise …), keine Blöcke von dir und ohne Wertung.
+// Zwei Quellen: selbst eingetragen (D.livTermine, im Gist synchronisiert) und ihr geteilter Kalender-Link
+// (cfg('liv.kalender'), abgeholt über den Worker /ics; die abgeholten Termine liegen nur im Gerätespeicher
+// «sos_liv_kal», werden pro Gerät alle 3 Stunden erneuert und nie in den Gist geschrieben).
+// Anzeige: Karte im Bereich Liv, Markierung im Kopf der Wochenplan-Tage, Claude (Schalter «Liv»).
+// ═══════════════════════════════════════════════════════════
+CFG_DEFAULTS['liv.kalender']=''; CFG_META['liv.kalender']={gruppe:'Liv',label:'Kalender-Link von Liv'};
+CFG_VALIDATE['liv.kalender']=function(v){ return (v===''||/^(https|webcals?):\/\//i.test(String(v)))?null:'Adresse muss mit https:// oder webcal:// beginnen.'; };
+var LVT={edit:null,busy:false,err:'',alle:false};
+function lvtListe(){ if(!Array.isArray(D.livTermine))D.livTermine=[]; return D.livTermine; }
+function lvtKal(){ try{ var c=JSON.parse(localStorage.getItem('sos_liv_kal')||'null'); return (c&&c.url===cfg('liv.kalender')&&Array.isArray(c.ev))?c:null; }catch(e){ return null; } }
+// alle Termine (eigene + Kalender) als {id,titel,von,bis,vz,bz,ort,quelle}; bis = letzter Tag (inklusive)
+function lvtAlle(){
+  var out=[]; lvtListe().forEach(function(t){ if(t&&t.von)out.push({id:t.id,titel:t.titel||'Termin',von:t.von,bis:t.bis||t.von,vz:t.vz||'',bz:t.bz||'',ort:t.ort||'',notiz:t.notiz||'',quelle:'eigen'}); });
+  var k=lvtKal(); if(k&&cfg('liv.kalender'))k.ev.forEach(function(e){ out.push({id:e.id,titel:e.titel,von:e.von,bis:e.bis,vz:e.vz,bz:e.bz,ort:e.ort,notiz:'',quelle:'kalender'}); });
+  return out.sort(function(a,b){ return (a.von+(a.vz||'00:00'))<(b.von+(b.vz||'00:00'))?-1:1; });
+}
+function lvtAm(d){ return lvtAlle().filter(function(t){ return t.von<=d&&t.bis>=d; }); }
+function lvtZeit(t){ var mt=t.bis!==t.von; return mt?lpDayLbl(t.von)+' '+lpFmtShort(t.von)+(t.vz?' '+t.vz:'')+' – '+lpDayLbl(t.bis)+' '+lpFmtShort(t.bis)+(t.bz?' '+t.bz:''):(t.vz?t.vz+(t.bz?'–'+t.bz:''):'ganztägig'); }
+// ── .ics lesen: ganztägig, mehrtägig, Zeitzonen, einfache Wiederholungen (RRULE täglich/wöchentlich/monatlich/jährlich) ──
+function lvtIcsParse(text,von,bis){
+  var s=String(text||'').replace(/\r\n/g,'\n').replace(/\n[ \t]/g,''), out=[], re=/BEGIN:VEVENT\n([\s\S]*?)\nEND:VEVENT/g, m, p2=function(n){ return (n<10?'0':'')+n; };
+  var dt=function(line){ if(!line)return null; var i=line.indexOf(':'), pr=line.slice(0,i), v=line.slice(i+1).trim(), x=/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/.exec(v); if(!x)return null;
+    if(!x[4]||/VALUE=DATE(?!-)/.test(pr))return {d:x[1]+'-'+x[2]+'-'+x[3],t:'',ganz:true};
+    if(/Z$/.test(v)){ var z=new Date(Date.UTC(+x[1],+x[2]-1,+x[3],+x[4],+x[5])); return {d:z.getFullYear()+'-'+p2(z.getMonth()+1)+'-'+p2(z.getDate()),t:p2(z.getHours())+':'+p2(z.getMinutes()),ganz:false}; }
+    return {d:x[1]+'-'+x[2]+'-'+x[3],t:x[4]+':'+x[5],ganz:false}; };
+  while((m=re.exec(s))){
+    var f={}, ex=[]; m[1].split('\n').forEach(function(line){ var i=line.indexOf(':'); if(i<0)return; var k=line.slice(0,i).split(';')[0]; if(k==='EXDATE'){ line.slice(i+1).split(',').forEach(function(v){ var q=dt('X:'+v); if(q)ex.push(q.d); }); return; } if(!(k in f))f[k]=line; });
+    var val=function(k){ var l=f[k]; return l?l.slice(l.indexOf(':')+1).replace(/\\,/g,',').replace(/\\;/g,';').replace(/\\n/gi,' ').trim():''; };
+    if(/CANCELLED/i.test(val('STATUS'))||f['RECURRENCE-ID'])continue;
+    var a=dt(f.DTSTART), b=dt(f.DTEND); if(!a)continue;
+    var endTag=b?(b.ganz?lpAdd(b.d,-1):b.d):a.d; if(endTag<a.d)endTag=a.d; var span=lpDayDiff(a.d,endTag), uid=val('UID')||(a.d+val('SUMMARY'));
+    var titel=val('SUMMARY')||'Termin', ort=val('LOCATION'), vz=a.ganz?'':a.t, bz=(b&&!b.ganz)?b.t:'';
+    var push=function(d){ var e=lpAdd(d,span); if(e<von||d>bis||ex.indexOf(d)>=0)return; out.push({id:'lvk:'+uid+'|'+d,titel:titel.slice(0,120),von:d,bis:e,vz:vz,bz:bz,ort:ort.slice(0,120)}); };
+    var rr=val('RRULE'); if(!rr){ push(a.d); continue; }
+    var R={}; rr.split(';').forEach(function(x){ var q=x.split('='); R[q[0]]=q[1]; });
+    var fr=R.FREQ, iv=+R.INTERVAL||1, cnt=+R.COUNT||0, until=R.UNTIL?(dt('X:'+R.UNTIL)||{}).d:'', bd=R.BYDAY?R.BYDAY.split(',').map(function(x){ return ['SU','MO','TU','WE','TH','FR','SA'].indexOf(x.slice(-2)); }):null, n=0, d=a.d, guard=0;
+    if(['DAILY','WEEKLY','MONTHLY','YEARLY'].indexOf(fr)<0){ push(a.d); continue; }
+    while(guard++<1500){
+      if(until&&d>until)break; if(d>bis)break;
+      if(fr==='WEEKLY'&&bd){ var wk=lpMonday(d); for(var j=0;j<7;j++){ var dd=lpAdd(wk,j); if(dd<a.d||(until&&dd>until)||dd>bis)continue; if(bd.indexOf(lpWd(dd))<0)continue; n++; if(cnt&&n>cnt)break; push(dd); } if(cnt&&n>=cnt)break; d=lpAdd(wk,7*iv); continue; }
+      n++; if(cnt&&n>cnt)break; push(d);
+      if(fr==='DAILY')d=lpAdd(d,iv); else if(fr==='WEEKLY')d=lpAdd(d,7*iv); else if(fr==='MONTHLY')d=lvAddMonths(d,iv); else d=lvAddMonths(d,12*iv);
+    }
+  }
+  return out;
+}
+function lvtAbgleich(force,cb){
+  var url=cfg('liv.kalender'), w=pwWorker(); if(!url){ if(cb)cb(); return; }
+  var c=lvtKal(); if(!force&&c&&Date.now()-c.ts<3*3600e3){ if(cb)cb(); return; }
+  if(!w){ LVT.err='Für den Kalender-Link braucht es den Worker (Hangar › Erinnerungen › Worker-Adresse).'; if(cb)cb(); return; }
+  if(LVT.busy)return; LVT.busy=true; LVT.err='';
+  fetch(w+'/ics',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:url})}).then(function(r){
+    if(r.ok)return r.text().then(function(t){ var td=today(), ev=lvtIcsParse(t,lpAdd(td,-14),lpAdd(td,120)); try{ localStorage.setItem('sos_liv_kal',JSON.stringify({url:url,ts:Date.now(),ev:ev})); }catch(e){} LVT.err=''; });
+    return r.json().catch(function(){ return {}; }).then(function(j){ var e=j&&j.error||('Fehler '+r.status);
+      LVT.err=e==='dienst'?'Dieser Kalenderdienst ist im Worker nicht freigegeben ('+(j.host||'')+').':e==='pfad'||r.status===404?'Der Worker kennt den Kalender-Abruf noch nicht: neuen Worker-Code im Cloudflare-Dashboard einfügen.':/^kalender:40[134]/.test(e)?'Der Kalender-Link funktioniert nicht (mehr). Liv soll ihn neu teilen.':e==='origin'?'Der Worker lehnt diese Seite ab (ALLOWED_ORIGIN prüfen).':'Kalender konnte nicht geladen werden ('+e+').'; });
+  }).catch(function(){ LVT.err='Kalender konnte nicht geladen werden (offline?).'; }).then(function(){ LVT.busy=false; try{ lvRender(); }catch(e){} try{ wpRender(); }catch(e){} if(cb)cb(); });
+}
+function lvtKarteHTML(){
+  var td=today(), lim=lpAdd(td,LVT.alle?120:28), l=lvtAlle().filter(function(t){ return t.bis>=td&&t.von<=lim; }), url=cfg('liv.kalender'), k=lvtKal();
+  var h='<div class="lp-cd" style="margin-top:12px"><div class="lp-row" style="justify-content:space-between;margin-bottom:8px;gap:8px;flex-wrap:wrap"><span class="lp-cap" style="color:var(--c-liv)">LIVS TERMINE</span><span class="lp-row" style="gap:6px">'
+    +(url?'<button type="button" class="lp-btn gray" style="padding:3px 10px" data-lvt="sync" title="Kalender jetzt abgleichen"><i class="ti ti-refresh"></i></button>':'')
+    +'<button type="button" class="lp-btn gray" style="padding:3px 10px" data-lvt="kal"><i class="ti ti-link"></i> Kalender</button><button type="button" class="lp-btn gray" style="padding:3px 10px" data-lvt="neu">+ Termin</button></span></div>';
+  if(LVT.err)h+='<div style="font-size:12px;color:var(--c-work);margin-bottom:8px">'+lpEsc(LVT.err)+'</div>';
+  if(!l.length)h+='<div class="lp-mu" style="font-size:12px">'+(url?'Keine Termine in den nächsten '+(LVT.alle?'4 Monaten':'4 Wochen')+'.':'Noch keine Termine. Trag sie mit «+ Termin» ein oder verbinde Livs Kalender.')+'</div>';
+  var tage={}, order=[]; l.forEach(function(t){ var d=t.von<td?td:t.von; if(!tage[d]){ tage[d]=[]; order.push(d); } tage[d].push(t); });
+  order.forEach(function(d){ h+='<div class="lv-tr" style="align-items:flex-start"><div class="lv-day"><small>'+lpDayLbl(d).toUpperCase()+'</small><b>'+d.slice(8)+'</b></div><div style="flex:1;min-width:0">'
+    +tage[d].map(function(t){ return '<div class="lp-row" style="gap:6px;align-items:flex-start;padding:2px 0"><div style="flex:1;min-width:0"><div style="font-size:14px">'+lpEsc(t.titel)+'</div><div class="lp-mu" style="font-size:11px">'+lpEsc(lvtZeit(t))+(t.ort?' · '+lpEsc(t.ort):'')+(t.quelle==='kalender'?' · <i class="ti ti-calendar"></i> ihr Kalender':'')+'</div></div>'
+      +(t.quelle==='eigen'?'<button type="button" class="lp-x" data-lvt="edit" data-id="'+lpEsc(t.id)+'" title="Bearbeiten"><i class="ti ti-pencil"></i></button>':'')+'</div>'; }).join('')+'</div></div>'; });
+  h+='<div class="lp-row" style="justify-content:space-between;margin-top:4px;gap:8px;flex-wrap:wrap"><span class="lp-mu" style="font-size:11px">'+(url?(k?'Kalender abgeglichen '+new Date(k.ts).toLocaleString('de-CH').slice(0,-3):(LVT.busy?'Kalender wird geladen …':'Kalender noch nicht geladen')):'')+'</span><button type="button" class="lp-x" data-lvt="alle" style="font-size:12px">'+(LVT.alle?'nur 4 Wochen':'4 Monate zeigen')+'</button></div>';
+  return h+'</div>';
+}
+function lvtEditor(id){
+  var t=id?lvtListe().find(function(x){ return x.id===id; }):null, o=t||{von:today()};
+  syModal('lvt-ed','<div class="lp-cap" style="color:var(--c-liv);margin-bottom:8px">'+(t?'TERMIN VON LIV BEARBEITEN':'NEUER TERMIN VON LIV')+'</div>'
+    +'<div class="lp-fld"><label>Was</label><input class="lp-in" id="lvt-titel" value="'+lpEsc(o.titel||'')+'" placeholder="z. B. Prüfung, Schicht, Ferien in Italien" style="flex:1"/></div>'
+    +'<div class="lp-fld"><label>Von</label><input class="lp-in" type="date" id="lvt-von" value="'+lpEsc(o.von||'')+'" style="width:auto"/><input class="lp-in lp-mono" type="time" id="lvt-vz" value="'+lpEsc(o.vz||'')+'" style="width:auto"/></div>'
+    +'<div class="lp-fld"><label>Bis</label><input class="lp-in" type="date" id="lvt-bis" value="'+lpEsc(o.bis&&o.bis!==o.von?o.bis:'')+'" style="width:auto"/><input class="lp-in lp-mono" type="time" id="lvt-bz" value="'+lpEsc(o.bz||'')+'" style="width:auto"/></div>'
+    +'<div class="lp-mu" style="font-size:11px;margin:-4px 0 8px">Ohne Uhrzeit = ganztägig. «Bis»-Datum leer = gleicher Tag.</div>'
+    +'<div class="lp-fld"><label>Ort</label><input class="lp-in" id="lvt-ort" value="'+lpEsc(o.ort||'')+'" style="flex:1"/></div>'
+    +'<div class="lp-fld"><label>Notiz</label><input class="lp-in" id="lvt-notiz" value="'+lpEsc(o.notiz||'')+'" style="flex:1"/></div>'
+    +'<div class="lp-row" style="justify-content:space-between;margin-top:10px">'+(t?'<button type="button" class="lp-btn danger" data-lvt="del" data-id="'+lpEsc(t.id)+'">Löschen</button>':'<span></span>')+'<span class="lp-row" style="gap:6px"><button type="button" class="lp-btn gray" data-lvt="zu">Abbrechen</button><button type="button" class="lp-btn fill" data-lvt="save" data-id="'+lpEsc(t?t.id:'')+'">Speichern</button></span></div>');
+  var f=document.getElementById('lvt-titel'); if(f)f.focus();
+}
+function lvtZu(id){ var m=document.getElementById(id||'lvt-ed'); if(m)m.remove(); }
+function lvtNachher(){ saveD(); try{ lvRender(); }catch(e){} try{ wpRender(); }catch(e){} }
+function lvtKalDialog(){
+  var url=cfg('liv.kalender'), w=pwWorker();
+  syModal('lvt-kal','<div class="lp-cap" style="color:var(--c-liv);margin-bottom:6px">LIVS KALENDER VERBINDEN</div>'
+    +'<div class="lp-mu" style="font-size:12px;margin-bottom:10px">Liv teilt einen Kalender als «geheime Adresse im iCal-Format». Die App holt ihre Termine dann alle 3 Stunden selbst. Nur sie bestimmt, welcher Kalender geteilt wird, und kann den Link jederzeit ungültig machen.</div>'
+    +'<div class="lp-mu" style="font-size:12px;margin-bottom:10px"><b style="font-weight:500">Google:</b> calendar.google.com › Einstellungen › den Kalender wählen › «Geheime Adresse im iCal-Format».<br><b style="font-weight:500">iPhone / iCloud:</b> Kalender-App › Kalender › (i) › «Öffentlicher Kalender» ein › Link teilen.<br><b style="font-weight:500">Outlook:</b> Einstellungen › Kalender › Freigegebene Kalender › Kalender veröffentlichen › ICS-Link.</div>'
+    +(w?'':'<div style="font-size:12px;color:var(--c-work);margin-bottom:8px">Noch keine Worker-Adresse eingetragen (Hangar › Erinnerungen). Ohne Worker kann die App den Kalender nicht abholen.</div>')
+    +'<div class="lp-fld"><label>Link</label><input class="lp-in lp-mono" id="lvt-url" value="'+lpEsc(url)+'" placeholder="https://… oder webcal://…" style="flex:1;font-size:12px" autocomplete="off"/></div>'
+    +'<div class="lp-mu" style="font-size:11px;margin-bottom:8px">Der Link wird wie deine anderen Daten im geheimen Gist synchronisiert. Die abgeholten Termine bleiben nur auf dem jeweiligen Gerät.</div>'
+    +'<div class="lp-row" style="justify-content:space-between;margin-top:6px">'+(url?'<button type="button" class="lp-btn danger" data-lvt="kal-weg">Verbindung trennen</button>':'<span></span>')+'<span class="lp-row" style="gap:6px"><button type="button" class="lp-btn gray" data-lvt="kal-zu">Abbrechen</button><button type="button" class="lp-btn fill" data-lvt="kal-save">Speichern und laden</button></span></div>');
+}
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest&&ev.target.closest('[data-lvt]'); if(!el)return; ev.preventDefault(); var a=el.getAttribute('data-lvt'), id=el.getAttribute('data-id'), g=function(i){ return ((document.getElementById(i)||{}).value||'').trim(); };
+  if(a==='neu')return lvtEditor(null);
+  if(a==='edit')return lvtEditor(id);
+  if(a==='zu')return lvtZu();
+  if(a==='alle'){ LVT.alle=!LVT.alle; return lvRender(); }
+  if(a==='save'){
+    var titel=g('lvt-titel'), von=g('lvt-von'), bis=g('lvt-bis')||von, vz=g('lvt-vz'), bz=g('lvt-bz');
+    if(!titel||!von){ showToast('Bitte «Was» und «Von» ausfüllen.'); return; } if(bis<von){ showToast('«Bis» liegt vor «Von».'); return; } if(bis===von&&vz&&bz&&bz<=vz){ showToast('Die Endzeit liegt vor der Startzeit.'); return; }
+    var o={titel:titel.slice(0,120),von:von,bis:bis,vz:vz,bz:bz,ort:g('lvt-ort').slice(0,120),notiz:g('lvt-notiz').slice(0,300),ts:Date.now()};
+    var t=id?lvtListe().find(function(x){ return x.id===id; }):null; if(t)Object.assign(t,o); else lvtListe().push(Object.assign({id:uid()},o));
+    lvtZu(); lvtNachher(); return showToast('Termin von Liv gespeichert ✓','ok');
+  }
+  if(a==='del'){ var snap=lvtListe().find(function(x){ return x.id===id; }); if(!snap)return; markDeleted(id); D.livTermine=lvtListe().filter(function(x){ return x.id!==id; }); lvtZu(); lvtNachher(); pdUndoPush('Termin von Liv gelöscht',function(){ var c=JSON.parse(JSON.stringify(snap)); c.id=uid(); c.ts=Date.now(); lvtListe().push(c); lvtNachher(); }); return; }
+  if(a==='kal')return lvtKalDialog();
+  if(a==='kal-zu')return lvtZu('lvt-kal');
+  if(a==='kal-save'){ var u=g('lvt-url'); if(u&&!/^(https|webcals?):\/\//i.test(u)){ showToast('Der Link muss mit https:// oder webcal:// beginnen.'); return; } setCfg('liv.kalender',u,'liv'); lvtZu('lvt-kal'); LVT.err=''; lvRender(); if(u)lvtAbgleich(true); return; }
+  if(a==='kal-weg'){ if(!window.confirm('Verbindung zu Livs Kalender trennen? Die abgeholten Termine verschwinden aus der App, ihr Kalender bleibt unberührt.'))return; setCfg('liv.kalender','','liv'); try{ localStorage.removeItem('sos_liv_kal'); }catch(e){} lvtZu('lvt-kal'); LVT.err=''; return lvtNachher(); }
+  if(a==='sync')return lvtAbgleich(true);
+});
+var _lvRender_lvt=lvRender;
+lvRender=function(){
+  _lvRender_lvt.apply(this,arguments);
+  try{ var el=document.getElementById('liv-root'); if(!el||!LV_START_DATE)return; var two=el.querySelector('.lv-two'); var d=document.createElement('div'); d.innerHTML=lvtKarteHTML(); var card=d.firstChild; if(two&&two.nextSibling)el.insertBefore(card,two.nextSibling); else el.appendChild(card); }catch(e){}
+  if(cfg('liv.kalender')&&!LVT.busy){ var c=lvtKal(); if(!c||Date.now()-c.ts>3*3600e3)setTimeout(function(){ lvtAbgleich(false); },50); }
+};
+// Wochenplan: im Tageskopf ein Herz mit Livs Terminen (antippen zeigt sie)
+var _wpRender_lvt=wpRender;
+wpRender=function(){
+  var r=_wpRender_lvt.apply(this,arguments);
+  try{
+    var root=document.getElementById('wp-root'), mon=WP_UI.week; if(!root||!mon)return r;
+    var heads=root.querySelectorAll('.wp-head .wp-dh');
+    for(var i=0;i<heads.length;i++){ var d=lpAdd(mon,i), l=lvtAm(d); if(!l.length)continue; var x=document.createElement('div'); x.className='lvt-wp'; x.setAttribute('data-lvt-tag',d); x.title='Liv: '+l.map(function(t){ return t.titel+' ('+lvtZeit(t)+')'; }).join(' · '); x.innerHTML='<i class="ti ti-heart"></i> '+lpEsc(l.length===1?l[0].titel:l.length+' Termine'); heads[i].appendChild(x); }
+  }catch(e){}
+  return r;
+};
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest&&ev.target.closest('[data-lvt-tag]'); if(!el)return; ev.preventDefault(); ev.stopPropagation(); var d=el.getAttribute('data-lvt-tag'), l=lvtAm(d);
+  syModal('lvt-tag','<div class="lp-row" style="justify-content:space-between;margin-bottom:8px"><span class="lp-cap" style="color:var(--c-liv)">LIV · '+lpEsc(lpDayLbl(d)+' '+lpFmtShort(d))+'</span><button type="button" class="lp-x" data-lvt="tag-zu">✕</button></div>'
+    +l.map(function(t){ return '<div class="hg-ln"><span style="flex:1;min-width:0"><span style="font-size:13px">'+lpEsc(t.titel)+'</span><span class="lp-mu" style="display:block;font-size:11px">'+lpEsc(lvtZeit(t))+(t.ort?' · '+lpEsc(t.ort):'')+(t.notiz?' · '+lpEsc(t.notiz):'')+'</span></span></div>'; }).join(''));
+},true);
+document.addEventListener('click',function(ev){ var el=ev.target.closest&&ev.target.closest('[data-lvt="tag-zu"]'); if(el){ ev.preventDefault(); lvtZu('lvt-tag'); } });
+(function(){ var st=document.createElement('style'); st.textContent='.lvt-wp{margin-top:3px;font-size:9px;line-height:1.2;color:var(--c-liv);background:color-mix(in srgb,var(--c-liv) 12%,transparent);border-radius:6px;padding:1px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}#wp-root.wp-tv .lvt-wp{font-size:11px}'; document.head.appendChild(st); })();
+setTimeout(function(){ try{ lvtAbgleich(false); }catch(e){} },3000);
+
+// ── Claude: Livs Termine sehen (Schalter «Liv») und eigene Einträge anlegen, ändern, löschen ──
+function kcLvtText(){
+  var td=today(), l=lvtAlle().filter(function(t){ return t.bis>=td&&t.von<=lpAdd(td,56); });
+  return 'Livs eigene Termine (nicht seine Blöcke; nächste 8 Wochen'+(cfg('liv.kalender')?', teils aus ihrem geteilten Kalender, diese sind nicht änderbar':'')+'):\n'+(l.length?l.slice(0,60).map(function(t){ return ' '+(t.bis!==t.von?lpFmtShort(t.von)+' – '+lpFmtShort(t.bis):lpDayLbl(t.von)+' '+lpFmtShort(t.von))+' '+(t.vz?t.vz+(t.bz?'–'+t.bz:'')+' ':'')+t.titel+(t.ort?' in '+t.ort:'')+(t.notiz?' — '+t.notiz:'')+(t.quelle==='kalender'?' (ihr Kalender)':(kcAend()?' #'+t.id:'')); }).join('\n'):' keine');
+}
+var _kcContext_lvt=kcContext;
+kcContext=function(m){ var c=_kcContext_lvt(m); if(kcDaten().liv){ try{ c.text+=(c.text?'\n\n':'')+kcLvtText(); if(c.teile.indexOf('Livs Termine')<0)c.teile.push('Livs Termine'); }catch(e){} } return c; };
+var _kcAendPrompt_lvt=kcAendPrompt;
+kcAendPrompt=function(){ var p=_kcAendPrompt_lvt(); if(!kcDaten().liv)return p;
+  return p+'\n\nLivs Termine (ihre eigenen, keine Blöcke), zusätzliche Aktionen:\n- liv_termin_neu: titel, von (JJJJ-MM-TT); freiwillig bis (JJJJ-MM-TT, bei mehrtägigen), von_zeit und bis_zeit (HH:MM, leer = ganztägig), ort, notiz\n- liv_termin_aendern: id, dazu nur was sich ändert: titel, von, bis, von_zeit, bis_zeit, ort, notiz\n- liv_termin_loeschen: id\nTermine mit «(ihr Kalender)» kommen aus Livs eigenem Kalender und lassen sich hier nicht ändern.'; };
+var KC_LVT_TYP={liv_termin_neu:1,liv_termin_aendern:1,liv_termin_loeschen:1};
+function kcLvtPruef(von,bis,vz,bz){ if(!kcIsD(von)||!kcIsD(bis))return 'Datum fehlt oder ungültig'; if(bis<von)return '«bis» liegt vor «von»'; if((vz&&!kcIsT(vz))||(bz&&!kcIsT(bz)))return 'Zeit ungültig'; if(von===bis&&vz&&bz&&bz<=vz)return 'Endzeit vor Startzeit'; return ''; }
+var _kcAktInfo_lvt=kcAktInfo;
+kcAktInfo=function(a){
+  if(!a||!KC_LVT_TYP[a.typ])return _kcAktInfo_lvt(a);
+  var o={text:'',sub:String(a.grund||''),problem:'',loeschen:false}, t, n, x=[];
+  if(a.typ==='liv_termin_neu'){ n={von:a.von,bis:a.bis||a.von,vz:a.von_zeit||'',bz:a.bis_zeit||''}; o.text='Termin von Liv: '+String(a.titel||'')+(kcIsD(n.von)&&kcIsD(n.bis)?' · '+lvtZeit(n)+(n.bis===n.von?' am '+lpDayLbl(n.von)+' '+lpFmtShort(n.von):''):'')+(a.ort?' · '+a.ort:''); o.problem=!String(a.titel||'').trim()?'Titel fehlt':kcLvtPruef(n.von,n.bis,n.vz,n.bz); return o; }
+  t=lvtListe().find(function(y){ return y.id===a.id; });
+  if(a.typ==='liv_termin_loeschen'){ o.loeschen=true; o.text='Löschen: Termin von Liv «'+(t?t.titel:'')+'»'; if(!t)o.problem=/^lvk:/.test(String(a.id))?'kommt aus ihrem Kalender, nicht änderbar':'Termin nicht gefunden'; return o; }
+  if(!t){ o.text='Termin von Liv ändern'; o.problem=/^lvk:/.test(String(a.id))?'kommt aus ihrem Kalender, nicht änderbar':'Termin nicht gefunden'; return o; }
+  n={von:a.von||t.von,bis:a.bis||(a.von&&(t.bis||t.von)===t.von?a.von:(t.bis||t.von)),vz:a.von_zeit!=null?a.von_zeit:(t.vz||''),bz:a.bis_zeit!=null?a.bis_zeit:(t.bz||'')};
+  if(n.von!==t.von||n.bis!==(t.bis||t.von)||n.vz!==(t.vz||'')||n.bz!==(t.bz||''))x.push(lpFmtShort(t.von)+' → '+(kcIsD(n.von)?lpFmtShort(n.von):'?')+(n.bis!==n.von?' – '+lpFmtShort(n.bis):'')+(n.vz?' '+n.vz:''));
+  if(a.titel&&a.titel!==t.titel)x.push('Titel «'+a.titel+'»'); if(a.ort!=null&&a.ort!==(t.ort||''))x.push('Ort '+(a.ort||'offen')); if(a.notiz!=null&&a.notiz!==(t.notiz||''))x.push('Notiz geändert');
+  o.text='Termin von Liv «'+t.titel+'»: '+(x.join(' · ')||'keine Änderung'); o.problem=!x.length?'ändert nichts':kcLvtPruef(n.von,n.bis,n.vz,n.bz); return o;
+};
+var _kcAktRun_lvt=kcAktRun;
+kcAktRun=function(a,days){
+  if(!a||!KC_LVT_TYP[a.typ])return _kcAktRun_lvt(a,days);
+  var t, snap;
+  if(a.typ==='liv_termin_neu'){ t={id:uid(),titel:String(a.titel).slice(0,120),von:a.von,bis:a.bis||a.von,vz:a.von_zeit||'',bz:a.bis_zeit||'',ort:String(a.ort||'').slice(0,120),notiz:String(a.notiz||'').slice(0,300),ts:Date.now()}; lvtListe().push(t); days[a.von]=1; return {undo:{typ:'lvt_weg',id:t.id}}; }
+  t=lvtListe().find(function(y){ return y.id===a.id; }); snap=JSON.parse(JSON.stringify(t));
+  if(a.typ==='liv_termin_loeschen'){ markDeleted(t.id); D.livTermine=lvtListe().filter(function(y){ return y.id!==t.id; }); return {undo:{typ:'lvt_restore',snap:snap,geloescht:true}}; }
+  var altBis=t.bis||t.von, eintaegig=altBis===t.von; if(a.von)t.von=a.von; if(a.bis)t.bis=a.bis; else if(a.von&&eintaegig)t.bis=a.von; if(a.von_zeit!=null)t.vz=a.von_zeit; if(a.bis_zeit!=null)t.bz=a.bis_zeit; if(a.titel)t.titel=String(a.titel).slice(0,120); if(a.ort!=null)t.ort=String(a.ort).slice(0,120); if(a.notiz!=null)t.notiz=String(a.notiz).slice(0,300);
+  t.ts=Date.now(); days[t.von]=1; return {undo:{typ:'lvt_restore',snap:snap}};
+};
+var _kcUndoRun_lvt=kcUndoRun;
+kcUndoRun=function(u,days){
+  if(u.typ==='lvt_weg'){ markDeleted(u.id); D.livTermine=lvtListe().filter(function(y){ return y.id!==u.id; }); return; }
+  if(u.typ==='lvt_restore'){ var o=JSON.parse(JSON.stringify(u.snap)); o.ts=Date.now(); if(u.geloescht)o.id=uid(); var l=lvtListe(), i=l.findIndex(function(y){ return y.id===o.id; }); if(i>=0)l[i]=o; else l.push(o); return; }
+  return _kcUndoRun_lvt(u,days);
+};
+var _kcNachAenderung_lvt=kcNachAenderung;
+kcNachAenderung=function(days){ _kcNachAenderung_lvt(days); try{ lvRender(); }catch(e){} };
+
+// ═══════════════════════════════════════════════════════════
+// CLAUDE · Zeitspannen (D.spannen: Militär, Arbeit, Liv, Ferien, Reise…, mit optionalem Modus) sehen und anpassen.
 // Mitgeschickt: alle laufenden und künftigen (bis 40), mit Kennung. Aktionen spanne_neu / spanne_aendern / spanne_loeschen.
 // ═══════════════════════════════════════════════════════════
 function kcSpFind(id){ return spList().find(function(x){ return x&&x.id===id; })||null; }
