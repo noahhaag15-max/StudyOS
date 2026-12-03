@@ -17941,12 +17941,14 @@ function wpZoomSet(i,k){
 }
 function wpZoomInScroll(t){ return t&&t.closest&&t.closest('#wp-root .wp-scroll'); }
 // Laptop: Trackpad-Pinch kommt als Strg+Mausrad, ebenso Strg+Mausrad mit der Maus
-document.addEventListener('wheel',function(ev){
+function wpZoomWheel(ev){
   if(!ev.ctrlKey||!wpZoomInScroll(ev.target))return; ev.preventDefault();
   var i=wpZoomIdxAt(ev.clientX); if(i<0)return;
   var k0=WP_UI.zoom&&WP_UI.zoom.i===i?WP_UI.zoom.k:1;
   wpZoomSet(i,k0*Math.exp(-ev.deltaY*(ev.deltaMode===1?.08:.012)));
-},{passive:false});
+}
+// nur am Wochenplan selbst (nicht an der ganzen Seite), damit normales Scrollen überall flüssig bleibt
+(function bind(){ var r=document.getElementById('wp-root'); if(!r){ setTimeout(bind,500); return; } if(r.__wz)return; r.__wz=1; r.addEventListener('wheel',wpZoomWheel,{passive:false}); })();
 // Handy: zwei Finger
 var WP_PINCH=null;
 document.addEventListener('touchstart',function(ev){
@@ -24654,9 +24656,12 @@ var _wpBlockHTML_g=wpBlockHTML;
 wpBlockHTML=function(b,z,now){
   var h=_wpBlockHTML_g.apply(this,arguments); if(!h||!b||!b._grp)return h; var l=WPG[b.id]||[], offen=l.filter(function(x){ var t=x.tk?clTasks().find(function(y){ return y.id===x.id; }):wpFind(x.id); return t&&(x.tk?!ckTaskDone(t):t.status==='offen'); }).length;
   h=h.replace(/<span class="wb-dj"[^>]*>[^<]*<\/span>/,'').replace('class="wp-b ','class="wp-b wp-grp ').replace(/title="[^"]*"/,'title="'+lpEsc(l.map(function(x){ return x.start+' '+x.titel; }).join(' · '))+'"');
-  return h.replace('<span class="wp-bi">','<span class="wp-bi">'+(offen?offen+' offen':'✓'));
+  h=h.replace('<span class="wp-bi">','<span class="wp-bi">'+(offen?offen+' offen':'✓'));
+  // Wochenansicht: schmaler Streifen am Anfang statt hoher Kachel über die ganze Zeitspanne (wie in der Tagesansicht)
+  if(!(typeof WP_UI!=='undefined'&&WP_UI.view==='tag'))h=h.replace(/height:([\d.]+)px/,function(m,v){ return +v>18?'height:18px':m; }).replace('class="wp-b ','class="wp-b ue-kurz wp-grp-s ');
+  return h;
 };
-(function(){ var st=document.createElement('style'); st.textContent='.wp-b.wp-grp{border-style:solid !important;cursor:pointer;background:color-mix(in srgb,var(--c-accent) 22%,var(--lp-card,#11161d)) !important;border-color:var(--c-accent) !important;color:var(--lp-text) !important}.wp-b.wp-grp .wp-bt::before{content:"▤ ";opacity:.8}'; document.head.appendChild(st); })();
+(function(){ var st=document.createElement('style'); st.textContent='.wp-b.wp-grp{border-style:solid !important;cursor:pointer;background:color-mix(in srgb,var(--c-accent) 22%,var(--lp-card,#11161d)) !important;border-color:var(--c-accent) !important;color:var(--lp-text) !important}.wp-b.wp-grp .wp-bt::before{content:"▤ ";opacity:.8}.wp-b.wp-grp-s{z-index:6;white-space:nowrap;overflow:hidden}'; document.head.appendChild(st); })();
 function wpgDialog(id){
   var l=WPG[id]||[]; if(!l.length)return;
   var row=function(x){ var t=x.tk?clTasks().find(function(y){ return y.id===x.id; }):wpFind(x.id); if(!t)return ''; var dn=x.tk?ckTaskDone(t):t.status==='ok';
@@ -24684,9 +24689,17 @@ wpLanes=function(list){
   return res;
 };
 var _wpBlockHTML_ue=wpBlockHTML;
-wpBlockHTML=function(b,z,now){ var h=_wpBlockHTML_ue.apply(this,arguments); if(!h||!b||b._maxMin==null)return h; var hp=(typeof WP_HP==='number'&&WP_HP>0)?WP_HP:26, mx=Math.max(9,b._maxMin/60*hp-1);
+wpBlockHTML=function(b,z,now){ var h=_wpBlockHTML_ue.apply(this,arguments); if(!h||!b||b._maxMin==null)return h; var hp=(typeof WP_HP==='number'&&WP_HP>0)?WP_HP:26, mx=Math.max(13,b._maxMin/60*hp-1);
   return h.replace(/height:([\d.]+)px/,function(m,v){ return +v>mx?'height:'+mx.toFixed(1)+'px':m; }).replace('class="wp-b ','class="wp-b ue-kurz '); };
 (function(){ var st=document.createElement('style'); st.textContent='.wp-b.ue-kurz{padding-top:1px;padding-bottom:0;line-height:1.1}.wp-b.ue-kurz .wp-bh{display:none}'; document.head.appendChild(st); })();
+
+// ── Keine Kacheln ohne Text, keine durchsichtigen Überlagerungen, ruhigeres Zeichnen beim Scrollen ──
+var _wpBlockHTML_txt=wpBlockHTML;
+wpBlockHTML=function(b,z,now){
+  var h=_wpBlockHTML_txt.apply(this,arguments); if(!h||!b)return h;
+  return h.replace(/<span class="wp-bt">((?:<[^>]+>[^<]*<\/[^>]+>|<[^>]+>)*)\s*<\/span>/,function(m,pre){ var k=wpKats().find(function(x){ return x.id===b.kategorie; }); return '<span class="wp-bt">'+pre+lpEsc((k&&k.name)||'Block ohne Titel')+'</span>'; });
+};
+(function(){ var st=document.createElement('style'); st.textContent='#wp-root .wp-b.ol{filter:none !important;box-shadow:0 0 0 3px rgba(7,18,26,.85),0 3px 8px rgba(0,0,0,.45)}#wp-root .wp-b.t-fenster:not(.wp-grp){background:color-mix(in srgb,var(--bc) 32%,var(--lp-card,#11161d)) !important;color:var(--lp-text) !important}#wp-root .wp-b.ol .wp-bt,#wp-root .wp-b.lg-u .wp-bt,#wp-root .wp-b.t-fenster .wp-bt{color:inherit}'; document.head.appendChild(st); })();
 
 // ═══════════════════════════════════════════════════════════
 // MEHRTÄGIGE BLÖCKE — ein Block kann nach Mitternacht oder an einem späteren Tag enden (b.endTag > b.tag, höchstens 7 Tage).
