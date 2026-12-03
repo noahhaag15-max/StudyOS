@@ -23755,6 +23755,259 @@ kcAendPrompt=function(){
 };
 
 // ═══════════════════════════════════════════════════════════
+// WOCHENBEFEHL 2.0 · PAKET C — Matches (Notiz, Status, Platzhalter, Favorit beim Anlegen, Zeitunterschied im Ausland),
+// Aufgaben (Uhrzeit, Dauer, Sperrfrist; mit Uhrzeit als Pin im Wochenplan), Duplikat-Schutz und Aufräum-Werkzeug.
+// Match-Zeiten sind immer Schweizer Zeit. Eine Zeitspanne kann einen Zeitunterschied haben (s.zeitDiff in Stunden,
+// z. B. -1 für Portugal); Match-Fenster im Wochenplan stehen dann in der Lokalzeit.
+// ═══════════════════════════════════════════════════════════
+var MD_STATUS=[['','—'],['live','live'],['hintergrund','im Hintergrund'],['nachschauen','nachschauen']];
+function mdStatusLbl(s){ var x=MD_STATUS.find(function(y){ return y[0]===s; }); return x&&s?x[1]:''; }
+function mdIstPlatzhalter(s){ return !!s&&!String(s.heim||'').trim()&&!String(s.gast||'').trim(); }
+function mdName(s){ return mdIstPlatzhalter(s)?(s.titel||s.typ||'Spiele'):mdMask(s.heim)+' – '+mdMask(s.gast); }
+function spZeitDiff(d){ var s=spList().filter(function(x){ return x&&x.von<=d&&x.bis>=d&&+x.zeitDiff; })[0]; return s?{h:+s.zeitDiff,titel:s.titel}:null; }
+function mdLokal(d,t){ var z=spZeitDiff(d); if(!z||!t)return null; var m=lpT2M(t)+Math.round(z.h*60); return {zeit:wpM2T(((m%1440)+1440)%1440),diff:z.h,ort:z.titel,tagVerschoben:m<0||m>=1440}; }
+// Match-Fenster im Wochenplan: Platzhalter-Titel, Lokalzeit, Status (Hintergrund = parallel, nachschauen = kein Fenster)
+var _mdWindows_c=mdWindows;
+mdWindows=function(d){
+  var l=_mdWindows_c(d), out=[];
+  l.forEach(function(w){
+    var s=mdFind(String(w.id).slice(3)); if(!s){ out.push(w); return; }
+    if(s.status==='nachschauen')return;
+    if(mdIstPlatzhalter(s))w.titel='Match: '+mdName(s);
+    if(s.status==='hintergrund'){ w.lage='parallel'; w.titel+=' (Hintergrund)'; }
+    var lo=mdLokal(d,s.time); if(lo&&!lo.tagVerschoben){ var dur=lpT2M(w.ende)-lpT2M(w.start); w.start=lo.zeit; w.ende=wpM2T(Math.min(1439,lpT2M(lo.zeit)+dur)); w.titel+=' ('+s.time+' CH)'; }
+    out.push(w);
+  });
+  return out.concat(tkPins(d));
+};
+// Spielkarte: Platzhalter-Titel, Status, Notiz, Lokalzeit, Bearbeiten
+var _gameCardHTML_c=gameCardHTML;
+gameCardHTML=function(s,icon,toggleFn,delFn){
+  var h=_gameCardHTML_c(s,icon,toggleFn,delFn);
+  if(mdIstPlatzhalter(s))h=h.replace(/<div class="en-teams">[\s\S]*?<\/div>/,'<div class="en-teams">'+lpEsc(mdName(s))+' <span class="lp-mu" style="font-size:11px;font-weight:400">Platzhalter</span></div>');
+  var lo=mdLokal(s.date,s.time), extra=[];
+  if(s.status)extra.push('<span class="md-st md-st-'+s.status+'">'+lpEsc(mdStatusLbl(s.status))+'</span>');
+  if(lo)extra.push('<span class="lp-mu" style="font-size:11px">'+lpEsc(lo.zeit)+' Lokalzeit ('+lpEsc(lo.ort||'')+', '+(lo.diff>0?'+':'')+lo.diff+' h)</span>');
+  if(s.notiz)extra.push('<span class="lp-mu" style="font-size:11px"><i class="ti ti-note"></i> '+lpEsc(s.notiz)+'</span>');
+  var ed='<button type="button" class="lp-x" data-mdc="edit" data-id="'+lpEsc(s.id)+'" title="Bearbeiten"><i class="ti ti-pencil"></i></button>';
+  h=h.replace('<button type="button" class="lp-x" onclick="',ed+'<button type="button" class="lp-x" onclick="');
+  if(extra.length)h=h.replace(/<\/div>(<div class="md-tipp">|<\/div>$)/,function(m,a){ return '</div><div class="md-ex">'+extra.join(' · ')+'</div>'+a; });
+  return h;
+};
+(function(){ var st=document.createElement('style'); st.textContent='.md-ex{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.md-st{font-size:10px;padding:1px 7px;border-radius:99px;border:1px solid var(--lp-border)}.md-st-live{color:var(--c-ok);border-color:currentColor}.md-st-hintergrund{color:var(--c-accent);border-color:currentColor}.md-st-nachschauen{color:var(--c-fun);border-color:currentColor}.tk-gesperrt{opacity:.5}'; document.head.appendChild(st); })();
+// Dialog: Spiel anlegen (auch Platzhalter) und bearbeiten
+function mdcDialog(id){
+  var s=id?mdFind(id):null, nfl=s?mdIsNfl(s):false, v=function(k){ return lpEsc(s&&s[k]!=null?s[k]:''); };
+  syModal('mdc-dlg','<div class="lp-cap" style="margin-bottom:8px">'+(s?'SPIEL BEARBEITEN':'SPIEL ODER PLATZHALTER ANLEGEN')+'</div>'
+    +(s?'':'<div class="lp-fld"><label>Sport</label><div class="lp-seg" id="mdc-sport" data-val="fussball"><button type="button" class="on" data-mdc="sport" data-v="fussball">Fussball</button><button type="button" data-mdc="sport" data-v="nfl">NFL</button></div></div>')
+    +'<div class="lp-fld"><label>Heim</label><input class="lp-in" id="mdc-heim" value="'+v('heim')+'" style="flex:1"/></div><div class="lp-fld"><label>Gast</label><input class="lp-in" id="mdc-gast" value="'+v('gast')+'" style="flex:1"/></div>'
+    +'<div class="lp-mu" style="font-size:11px;margin:-4px 0 8px">Teams leer lassen für einen Platzhalter, dann den Titel ausfüllen.</div>'
+    +'<div class="lp-fld"><label>Titel</label><input class="lp-in" id="mdc-titel" value="'+v('titel')+'" placeholder="z. B. Champions League, Mittwochsspiele" style="flex:1"/></div>'
+    +'<div class="lp-fld"><label>Wann</label><input class="lp-in" type="date" id="mdc-date" value="'+v('date')+'" style="width:auto"/><input class="lp-in lp-mono" type="time" id="mdc-time" value="'+v('time')+'" style="width:auto"/><span class="lp-mu" style="font-size:11px">Schweizer Zeit</span></div>'
+    +'<div class="lp-fld"><label>Wettbewerb</label><input class="lp-in" id="mdc-typ" value="'+v('typ')+'" style="flex:1"/></div>'
+    +'<div class="lp-fld"><label>Status</label><select class="lp-in" id="mdc-status" style="width:auto">'+MD_STATUS.map(function(x){ return '<option value="'+x[0]+'"'+((s&&s.status||'')===x[0]?' selected':'')+'>'+x[1]+'</option>'; }).join('')+'</select><label class="lp-row" style="gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="mdc-fav"'+(s&&s.interesting?' checked':'')+'/> Favorit</label></div>'
+    +'<div class="lp-fld"><label>Notiz</label><input class="lp-in" id="mdc-notiz" value="'+v('notiz')+'" placeholder="z. B. 1. HZ live, 2. HZ im Bus" style="flex:1"/></div>'
+    +'<div class="lp-row" style="justify-content:flex-end;gap:6px;margin-top:10px"><button type="button" class="lp-btn gray" data-mdc="zu">Abbrechen</button><button type="button" class="lp-btn fill" data-mdc="save" data-id="'+lpEsc(id||'')+'">Speichern</button></div>');
+}
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest&&ev.target.closest('[data-mdc]'); if(!el)return; ev.preventDefault(); ev.stopPropagation(); var a=el.getAttribute('data-mdc'), g=function(i){ return ((document.getElementById(i)||{}).value||'').trim(); };
+  if(a==='edit')return mdcDialog(el.getAttribute('data-id'));
+  if(a==='neu')return mdcDialog(null);
+  if(a==='zu'){ var m=document.getElementById('mdc-dlg'); if(m)m.remove(); return; }
+  if(a==='sport'){ var sg=document.getElementById('mdc-sport'); sg.setAttribute('data-val',el.getAttribute('data-v')); [].forEach.call(sg.querySelectorAll('button'),function(x){ x.classList.toggle('on',x===el); }); return; }
+  if(a==='save'){
+    var id=el.getAttribute('data-id'), heim=g('mdc-heim'), gast=g('mdc-gast'), titel=g('mdc-titel'), date=g('mdc-date');
+    if(!date){ showToast('Bitte ein Datum eingeben.'); return; } if((!heim||!gast)&&!titel&&!(heim||gast)){ showToast('Teams eintragen oder einen Titel für den Platzhalter.'); return; } if((heim&&!gast)||(!heim&&gast)){ showToast('Beide Teams eintragen oder beide leer lassen.'); return; }
+    var o={heim:heim,gast:gast,titel:titel,date:date,time:g('mdc-time'),typ:g('mdc-typ'),status:g('mdc-status'),notiz:g('mdc-notiz'),interesting:!!(document.getElementById('mdc-fav')||{}).checked,updatedAt:Date.now(),ts:Date.now()};
+    if(!o.titel)delete o.titel; if(!o.status)delete o.status; if(!o.notiz)delete o.notiz;
+    if(id){ var s=mdFind(id); if(s){ ['titel','status','notiz'].forEach(function(k){ delete s[k]; }); Object.assign(s,o); } }
+    else { var sp=(document.getElementById('mdc-sport')||{getAttribute:function(){return 'fussball';}}).getAttribute('data-val'), l=sp==='nfl'?'nfl':'fussball'; if(!Array.isArray(D[l]))D[l]=[]; D[l].push(Object.assign({id:uid()},o)); }
+    saveD(); var m2=document.getElementById('mdc-dlg'); if(m2)m2.remove(); try{ mdRender(); entRender(); wpRender(); }catch(e){} return showToast('Spiel gespeichert ✓','ok');
+  }
+},true);
+// Knopf «+ Platzhalter / mit Details» und «Favorit» bei den Formularen
+setTimeout(function(){
+  [['btn-fb-add','fb'],['btn-nfl-add','nfl']].forEach(function(x){ var b=document.getElementById(x[0]); if(!b||document.getElementById(x[1]+'-fav'))return;
+    b.insertAdjacentHTML('beforebegin','<label style="display:flex;gap:6px;align-items:center;font-size:12px;margin:6px 0;cursor:pointer"><input type="checkbox" id="'+x[1]+'-fav"/> gleich als Favorit</label>');
+    b.insertAdjacentHTML('afterend','<button type="button" class="btn-primary" style="margin-left:6px;opacity:.85" data-mdc="neu">+ Platzhalter / mit Details</button>');
+    b.addEventListener('click',function(){ var cb=document.getElementById(x[1]+'-fav'), l=x[1]==='nfl'?'nfl':'fussball', vor=(D[l]||[]).length; setTimeout(function(){ var arr=D[l]||[]; if(cb&&cb.checked&&arr.length>vor){ arr[arr.length-1].interesting=true; saveD(); try{ mdRender(); }catch(e){} } if(cb)cb.checked=false; },0); },true);
+  });
+},1500);
+// Zeitspanne: Zeitunterschied zur Schweiz
+var _spEdit_c=spEdit;
+spEdit=function(id,pre){
+  _spEdit_c(id,pre);
+  try{ var s=id?spList().find(function(x){return x.id===id;}):null, n=document.getElementById('sp-notiz'); if(!n||document.getElementById('sp-zd'))return;
+    var d=document.createElement('div'); d.className='lp-row'; d.style.cssText='gap:8px;align-items:center;flex-wrap:wrap';
+    d.innerHTML='<span class="lp-mu" style="font-size:11px">Zeitunterschied zur Schweiz</span><select class="lp-in" id="sp-zd" style="width:auto">'+[-3,-2,-1,0,1,2,3,4,5,6,7,8,9].map(function(h){ return '<option value="'+h+'"'+((+(s&&s.zeitDiff)||0)===h?' selected':'')+'>'+(h===0?'keiner':(h>0?'+':'')+h+' h')+'</option>'; }).join('')+'</select><span class="lp-mu" style="font-size:10px">z. B. Portugal −1 h; Matches erscheinen dann in Lokalzeit</span>';
+    n.parentNode.insertBefore(d,n.nextSibling); }catch(e){}
+};
+var _spSave_c=spSave;
+spSave=function(id){
+  var zd=+((document.getElementById('sp-zd')||{}).value||0), n0=spList().length; _spSave_c(id);
+  try{ var s=id?spList().find(function(x){return x.id===id;}):(spList().length>n0?spList()[spList().length-1]:null); if(s&&!document.getElementById('sp-edit')){ if(zd)s.zeitDiff=zd; else delete s.zeitDiff; lpTouch(s); saveD(); try{ wpRender(); }catch(e){} } }catch(e){}
+};
+
+// ── Aufgaben: Uhrzeit, Dauer, Sperrfrist ──
+function tkGesperrt(t,d){ return !!(t&&t.gesperrtVon&&t.gesperrtBis&&d&&d>=t.gesperrtVon&&d<=t.gesperrtBis); }
+function tkPins(d){
+  return clTasks().filter(function(t){ return clDate(t)===d&&t.zeit&&/^\d\d:\d\d$/.test(t.zeit); }).map(function(t){ var s=lpT2M(t.zeit), du=Math.max(5,+t.dauer||5), done=ckTaskDone(t);
+    return {id:'tk:'+t.id,tag:d,start:t.zeit,ende:wpM2T(Math.min(1439,s+Math.max(du,15))),titel:(done?'☑ ':'☐ ')+t.name,kategorie:'aufgabe',typ:'fenster',lage:'unterbruch',status:'offen',_tk:t.id}; });
+}
+var _wpBlockHTML_tk=wpBlockHTML;
+wpBlockHTML=function(b,z,now){ var h=_wpBlockHTML_tk.apply(this,arguments); if(!h||!b||!b._tk)return h; var t=clTasks().find(function(x){ return x.id===b._tk; }); return h.replace(/<span class="wb-dj"[^>]*>[^<]*<\/span>/,'').replace('class="wp-b ','class="wp-b tk-pin'+(t&&ckTaskDone(t)?' tk-done':'')+' '); };
+(function(){ var st=document.createElement('style'); st.textContent='.wp-b.tk-pin{min-height:16px;border-style:dashed !important;font-size:10px}.wp-b.tk-done{opacity:.55}.wp-b.tk-pin .wp-bh{display:none}'; document.head.appendChild(st); })();
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest&&ev.target.closest('#wp-root .wp-b[data-wpb^="tk:"]'); if(!el)return; ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
+  var id=el.getAttribute('data-wpb').slice(3), t=clTasks().find(function(x){ return x.id===id; }); if(!t)return;
+  syModal('tk-dlg','<div class="lp-cap">AUFGABE</div><div style="font-size:15px;font-weight:500;margin:4px 0 2px">'+lpEsc(t.name)+'</div><div class="lp-mu lp-mono" style="font-size:11px;margin-bottom:10px">'+lpEsc(lpDayLbl(clDate(t))+' '+lpFmtShort(clDate(t))+' · '+t.zeit+' · '+(+t.dauer||5)+' Min')+'</div>'
+    +'<div class="lp-row" style="justify-content:flex-end;gap:6px"><button type="button" class="lp-btn gray" data-tk="edit" data-id="'+lpEsc(id)+'">Bearbeiten</button><button type="button" class="lp-btn fill" data-tk="toggle" data-id="'+lpEsc(id)+'">'+(ckTaskDone(t)?'Wieder offen':'Erledigt ✓')+'</button></div>');
+},true);
+document.addEventListener('click',function(ev){ var el=ev.target.closest&&ev.target.closest('[data-tk]'); if(!el)return; ev.preventDefault(); var id=el.getAttribute('data-id'), m=document.getElementById('tk-dlg'); if(m)m.remove(); if(el.getAttribute('data-tk')==='toggle'){ ckToggleTask(id); try{ wpRender(); }catch(e){} } else clTaskEdit(id); });
+var _clTaskEdit_c=clTaskEdit;
+clTaskEdit=function(id){
+  _clTaskEdit_c(id);
+  try{ var t=clTasks().find(function(x){return x.id===id;}), n=document.getElementById('cle-note'); if(!t||!n||document.getElementById('cle-zeit'))return;
+    var d=document.createElement('div'); d.innerHTML='<div class="lp-row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="lp-mu" style="font-size:12px">Uhrzeit</span><input class="lp-in lp-mono" type="time" id="cle-zeit" value="'+lpEsc(t.zeit||'')+'" style="width:auto"/><span class="lp-mu" style="font-size:12px">Dauer</span><input class="lp-in lp-mono" type="number" min="1" max="600" id="cle-dauer" value="'+(+t.dauer||5)+'" style="width:70px"/><span class="lp-mu" style="font-size:11px">Min · mit Uhrzeit erscheint die Aufgabe als Pin im Wochenplan</span></div>'
+      +'<div class="lp-row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><span class="lp-mu" style="font-size:12px">Gesperrt von</span><input class="lp-in" type="date" id="cle-gv" value="'+lpEsc(t.gesperrtVon||'')+'" style="width:auto"/><span class="lp-mu" style="font-size:12px">bis</span><input class="lp-in" type="date" id="cle-gb" value="'+lpEsc(t.gesperrtBis||'')+'" style="width:auto"/></div>';
+    n.parentNode.insertBefore(d,n.nextSibling); }catch(e){}
+};
+var _clTaskSave_c=clTaskSave;
+clTaskSave=function(id){
+  var t=clTasks().find(function(x){return x.id===id;}), g=function(i){ return ((document.getElementById(i)||{}).value||'').trim(); }, has=!!document.getElementById('cle-zeit');
+  var zeit=g('cle-zeit'), dauer=+g('cle-dauer')||5, gv=g('cle-gv'), gb=g('cle-gb'), fd=g('cle-date');
+  if(has&&((gv&&!gb)||(!gv&&gb))){ showToast('Für die Sperrfrist beide Daten eintragen.'); return; } if(has&&gv&&gb&&gb<gv){ showToast('Die Sperrfrist endet vor ihrem Beginn.'); return; }
+  _clTaskSave_c(id);
+  if(t&&has){ if(zeit)t.zeit=zeit; else delete t.zeit; if(dauer!==5)t.dauer=dauer; else delete t.dauer; if(gv&&gb){ t.gesperrtVon=gv; t.gesperrtBis=gb; } else { delete t.gesperrtVon; delete t.gesperrtBis; } t.ts=Date.now(); saveD(); try{ wpRender(); clBacklog(); }catch(e){}
+    if(fd&&tkGesperrt(t,fd))showToast('Achtung: «'+t.name+'» ist vom '+lpFmtShort(t.gesperrtVon)+' bis '+lpFmtShort(t.gesperrtBis)+' gesperrt, fällig ist sie am '+lpFmtShort(fd)+'.'); }
+};
+var _clRowHTML_c=clRowHTML;
+clRowHTML=function(t,planned){
+  var h=_clRowHTML_c(t,planned), td=today(), x=[];
+  if(t.zeit)x.push(t.zeit+(t.dauer&&+t.dauer!==5?' · '+t.dauer+' Min':''));
+  if(t.gesperrtVon&&t.gesperrtBis&&t.gesperrtBis>=td)x.push(tkGesperrt(t,td)?'gesperrt bis '+lpFmtShort(t.gesperrtBis):'gesperrt '+lpFmtShort(t.gesperrtVon)+'–'+lpFmtShort(t.gesperrtBis));
+  if(x.length)h=h.replace(/(<div class="lp-mu lp-mono" style="font-size:10px">)/,'$1'+lpEsc(x.join(' · '))+' · ');
+  if(tkGesperrt(t,td))h=h.replace('class="hg-ln cl-tk','class="hg-ln cl-tk tk-gesperrt');
+  return h;
+};
+// Einplanen in der Sperrfrist: Warnung
+var _wpAdd_c=wpAdd;
+wpAdd=function(b){ var r=_wpAdd_c(b); try{ var q=String(b&&b.quelle||''); if(q.indexOf('wochenaufgabe:')===0){ var t=clTasks().find(function(x){ return x.id===q.slice(14); }); if(tkGesperrt(t,b.tag))showToast('Achtung: «'+t.name+'» ist vom '+lpFmtShort(t.gesperrtVon)+' bis '+lpFmtShort(t.gesperrtBis)+' gesperrt.'); } }catch(e){} return r; };
+
+// ── Duplikat-Schutz: beim Anlegen (alle Wege) wird ein gleicher Eintrag ergänzt statt verdoppelt ──
+function dpNorm(s){ return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim(); }
+function dpKeyTask(t){ return dpNorm(t&&t.name)+'|'+(t&&t.faellig?String(t.faellig).slice(0,10):''); }
+function dpKeyMatch(s){ return (s&&s.date||'')+'|'+(mdIstPlatzhalter(s)?'p:'+dpNorm(s.titel||s.typ):dpNorm(s.heim)+'|'+dpNorm(s.gast)); }
+function dpKeyEvent(e){ return (e&&e.date||'')+'|'+dpNorm(e&&e.name); }
+function dpMerge(alt,neu,felder){ var n=0; felder.forEach(function(k){ if((alt[k]==null||alt[k]==='')&&neu[k]!=null&&neu[k]!==''){ alt[k]=neu[k]; n++; } }); if(neu.interesting&&!alt.interesting){ alt.interesting=true; n++; } if(n){ alt.ts=Date.now(); alt.updatedAt=Date.now(); } return n; }
+var DP={still:false};
+function dpHook(arr,keyFn,felder,offen,label){
+  if(!Array.isArray(arr)||arr.__dp)return arr; var orig=Array.prototype.push;
+  Object.defineProperty(arr,'__dp',{value:true,enumerable:false});
+  Object.defineProperty(arr,'push',{enumerable:false,configurable:true,writable:true,value:function(){
+    var self=this, rein=[];
+    [].slice.call(arguments).forEach(function(x){
+      if(!x||typeof x!=='object'||DP.still){ rein.push(x); return; }
+      var k=keyFn(x), ex=k&&k.split('|')[0]!==''?self.find(function(y){ return y&&y!==x&&y.id!==x.id&&(!offen||offen(y))&&keyFn(y)===k; }):null;
+      if(ex&&!/^\|/.test(k)){ dpMerge(ex,x,felder); DP.letzter={id:ex.id,neu:x.id}; try{ showToast('«'+label(ex)+'» gibt es schon, nicht doppelt angelegt','ok'); }catch(e){} return; }
+      rein.push(x);
+    });
+    return rein.length?orig.apply(self,rein):self.length;
+  }});
+  return arr;
+}
+function dpHookAlle(){
+  try{
+    dpHook(clTasks(),dpKeyTask,['faellig','notizen','zeit','dauer','bereich'],function(t){ return !ckTaskDone(t); },function(t){ return t.name; });
+    ['fussball','nfl'].forEach(function(n){ if(Array.isArray(D[n]))dpHook(D[n],dpKeyMatch,['time','typ','ort','titel','notiz','status'],null,mdName); });
+    ['miscEvents','flugshows'].forEach(function(n){ if(Array.isArray(D[n]))dpHook(D[n],dpKeyEvent,['time','ort','notes','kategorie'],null,function(e){ return e.name; }); });
+  }catch(e){}
+}
+var _clTasks_dp=clTasks;
+clTasks=function(){ var a=_clTasks_dp(); if(!a.__dp)dpHookAlle(); return a; };
+var _saveD_dp=saveD;
+saveD=function(){ var r=_saveD_dp.apply(this,arguments); dpHookAlle(); return r; };
+setTimeout(dpHookAlle,500);
+
+// ── Aufräum-Werkzeug (Hangar › Daten, Backup): gleiche Einträge finden und zusammenführen ──
+function dpGruppen(){
+  var out=[], grp=function(liste,keyFn,art,label,wert){ var m={}; liste.forEach(function(x){ if(!x||!x.id)return; var k=keyFn(x); if(/^\|/.test(k)||!k.split('|')[0]&&art!=='Aufgabe')return; (m[k]=m[k]||[]).push(x); }); Object.keys(m).forEach(function(k){ if(m[k].length<2)return; var l=m[k].slice().sort(function(a,b){ return wert(b)-wert(a)||(a.ts||0)-(b.ts||0); }); out.push({art:art,liste:liste,label:label(l[0]),keep:l[0],weg:l.slice(1)}); }); };
+  grp(clTasks(),dpKeyTask,'Aufgabe',function(t){ return t.name+(t.faellig?' · '+lpFmtShort(t.faellig):' · ohne Datum'); },function(t){ return (ckTaskDone(t)?4:0)+(t.notizen?1:0)+(t.zeit?1:0); });
+  ['fussball','nfl'].forEach(function(n){ grp(D[n]||[],dpKeyMatch,n==='nfl'?'NFL-Spiel':'Spiel',function(s){ return mdName(s)+' · '+lpFmtShort(s.date); },function(s){ return (s.res?8:0)+(s.tipp?4:0)+(s.interesting?2:0)+(s.notiz?1:0)+(s.time?1:0); }); });
+  ['miscEvents','flugshows'].forEach(function(n){ grp(D[n]||[],dpKeyEvent,n==='flugshows'?'Flugshow':'Event',function(e){ return e.name+' · '+lpFmtShort(e.date); },function(e){ return (e.time?1:0)+(e.ort?1:0)+(e.notes?1:0); }); });
+  return out;
+}
+function dpDialog(){
+  var g=dpGruppen();
+  syModal('dp-dlg','<div class="lp-cap" style="margin-bottom:6px">DUPLIKATE AUFRÄUMEN</div>'+(g.length?'<div class="lp-mu" style="font-size:12px;margin-bottom:10px">'+g.length+' Gruppe'+(g.length===1?'':'n')+' mit gleichem Titel und Datum (bzw. gleicher Paarung). Pro Gruppe bleibt der Eintrag mit den meisten Angaben (Tipp, Resultat, erledigt …); fehlende Angaben werden aus den anderen übernommen, die anderen gelöscht. Vorher wird ein Backup heruntergeladen.</div>'
+    +g.map(function(x,i){ return '<label class="hg-ln" style="align-items:flex-start;gap:8px;cursor:pointer"><input type="checkbox" data-dpi="'+i+'" checked style="margin-top:3px"/><span style="flex:1;min-width:0"><span style="font-size:13px">'+lpEsc(x.label)+'</span><span class="lp-mu" style="display:block;font-size:11px">'+x.art+' · '+(x.weg.length+1)+'× vorhanden, '+x.weg.length+' wird gelöscht</span></span></label>'; }).join('')
+    +'<div class="lp-row" style="justify-content:flex-end;gap:6px;margin-top:10px"><button type="button" class="lp-btn gray" data-dp="zu">Abbrechen</button><button type="button" class="lp-btn fill" data-dp="go">Ausgewählte zusammenführen</button></div>'
+    :'<div class="lp-mu" style="font-size:13px">Keine Duplikate gefunden ✓</div><div class="lp-row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="lp-btn fill" data-dp="zu">Schliessen</button></div>'));
+  DP.gruppen=g;
+}
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest&&ev.target.closest('[data-dp]'); if(!el)return; ev.preventDefault(); var a=el.getAttribute('data-dp');
+  if(a==='open')return dpDialog();
+  if(a==='zu'){ var m=document.getElementById('dp-dlg'); if(m)m.remove(); return; }
+  if(a==='go'){
+    var g=DP.gruppen||[], sel=[].slice.call(document.querySelectorAll('#dp-dlg [data-dpi]')).filter(function(c){ return c.checked; }).map(function(c){ return g[+c.getAttribute('data-dpi')]; }); if(!sel.length){ showToast('Nichts ausgewählt.'); return; }
+    try{ sosDownloadJson('study-os-backup-vor-duplikaten'); }catch(e){}
+    var n=0; sel.forEach(function(x){ x.weg.forEach(function(w){ dpMerge(x.keep,w,['faellig','notizen','zeit','dauer','time','typ','ort','titel','notiz','status','notes','kategorie']); if(w.tipp&&!x.keep.tipp)x.keep.tipp=w.tipp; if(w.res&&!x.keep.res){ x.keep.res=w.res; if(w.pts!=null)x.keep.pts=w.pts; } markDeleted(w.id); var i=x.liste.indexOf(w); if(i>=0){ x.liste.splice(i,1); n++; } }); x.keep.ts=Date.now(); x.keep.updatedAt=Date.now(); });
+    saveD(); var m2=document.getElementById('dp-dlg'); if(m2)m2.remove(); try{ mdRender(); renderMiscEvents(); renderFlugshows(); clBacklog(); wpRender(); ckRender(); }catch(e){} showToast(n+' Duplikat'+(n===1?'':'e')+' zusammengeführt ✓','ok');
+  }
+});
+var _hgSectionHTML_dp=hgSectionHTML;
+hgSectionHTML=function(){ var h=_hgSectionHTML_dp(); return HG.sec==='daten'?h+'<div class="lp-cd" style="margin-top:12px"><div class="lp-cap" style="margin-bottom:6px">DUPLIKATE AUFRÄUMEN</div><div class="lp-mu" style="font-size:12px;margin-bottom:8px">Findet doppelte Aufgaben, Spiele, Events und Flugshows (gleicher Titel und gleiches Datum bzw. gleiche Paarung) und führt sie zusammen. Mit Vorschau und Backup.</div><button type="button" class="lp-btn fill" data-dp="open">Duplikate suchen</button></div>':h; };
+
+// ── Claude: Aufgaben (zeit, dauer, gesperrt_von/bis), Spiele (titel als Platzhalter, status, notiz, favorit beim Anlegen), Zeitspannen (zeitdiff), Duplikate ──
+var _kcAendPrompt_c=kcAendPrompt;
+kcAendPrompt=function(){ return _kcAendPrompt_c()+'\n\nZusätzliche Felder: aufgabe_neu und aufgabe_aendern: zeit (HH:MM), dauer (Minuten, Standard 5; mit Uhrzeit erscheint die Aufgabe als Pin im Wochenplan), gesperrt_von und gesperrt_bis (JJJJ-MM-TT, Zeitraum, in dem die Aufgabe nicht drankommen soll). spiel_neu und spiel_aendern: status (live, hintergrund, nachschauen), notiz, titel; ein Platzhalter ohne Paarung hat keine heim/gast, nur titel (z. B. «Champions League, Mittwochsspiele»), datum und optional zeit und wettbewerb; bei spiel_neu ist auch favorit (true) möglich. Anstosszeiten immer in Schweizer Zeit. spanne_neu und spanne_aendern: zeitdiff (Stunden Unterschied zur Schweiz am Aufenthaltsort, z. B. -1 für Portugal; Match-Fenster erscheinen dann in Lokalzeit). Gibt es eine Aufgabe, ein Spiel oder ein Event schon (gleicher Titel und Datum bzw. gleiche Paarung), ändere das bestehende mit *_aendern statt es neu anzulegen; die App legt Duplikate ohnehin nicht doppelt an.'; };
+var _kcAktInfo_c=kcAktInfo;
+kcAktInfo=function(a){
+  if(a&&a.typ==='spiel_neu'&&!String(a.heim||'').trim()&&!String(a.gast||'').trim()&&a.titel){
+    var o={text:'Neuer Platzhalter: '+a.titel+(kcIsD(a.datum)?' · '+lpDayLbl(a.datum)+' '+lpFmtShort(a.datum)+(a.zeit?' '+a.zeit:''):'')+' · '+(a.sport==='nfl'?'NFL':'Fussball')+(a.wettbewerb?' · '+a.wettbewerb:''),sub:String(a.grund||''),problem:'',loeschen:false};
+    if(a.sport!=='fussball'&&a.sport!=='nfl')o.problem='Sportart fehlt (fussball oder nfl)'; else if(!kcIsD(a.datum))o.problem='Datum fehlt'; else if(a.zeit&&!kcIsT(a.zeit))o.problem='Zeit ungültig';
+    return kcCExtra(a,o,null);
+  }
+  var o2=_kcAktInfo_c(a); if(!a)return o2;
+  if(a.typ==='spiel_aendern'||a.typ==='spiel_neu'||a.typ==='aufgabe_neu'||a.typ==='aufgabe_aendern'||a.typ==='spanne_neu'||a.typ==='spanne_aendern')return kcCExtra(a,o2,a.id);
+  return o2;
+};
+function kcCExtra(a,o,id){
+  var t=[], cur=null;
+  if(/^spiel/.test(a.typ)){ cur=id?mdFind(id):null; if(a.status!=null&&a.status!==(cur&&cur.status||'')){ if(a.status&&!mdStatusLbl(a.status))o.problem=o.problem||'unbekannter Status'; else t.push('Status '+(mdStatusLbl(a.status)||'keiner')); } if(a.notiz!=null&&a.notiz!==(cur&&cur.notiz||''))t.push(a.notiz?'Notiz «'+String(a.notiz).slice(0,40)+'»':'Notiz entfernt'); if(a.titel!=null&&cur&&a.titel!==(cur.titel||''))t.push('Titel «'+a.titel+'»'); if(a.typ==='spiel_neu'&&a.favorit)t.push('★ Favorit');
+    if(a.typ==='spiel_neu'){ var dup=(D[a.sport==='nfl'?'nfl':'fussball']||[]).find(function(s){ return dpKeyMatch(s)===dpKeyMatch({date:a.datum,heim:a.heim,gast:a.gast,titel:a.titel}); }); if(dup)o.sub=(o.sub?o.sub+' · ':'')+'gibt es schon: wird ergänzt statt doppelt angelegt'; } }
+  if(/^aufgabe/.test(a.typ)){ cur=id?kcTask(id):null; if(a.zeit!=null&&a.zeit!==(cur&&cur.zeit||'')){ if(a.zeit&&!kcIsT(a.zeit))o.problem=o.problem||'Zeit ungültig'; else t.push(a.zeit?'um '+a.zeit:'ohne Uhrzeit'); } if(a.dauer!=null&&+a.dauer!==(+(cur&&cur.dauer)||5))t.push(a.dauer+' Min');
+    if(a.gesperrt_von!=null||a.gesperrt_bis!=null){ var gv=a.gesperrt_von!=null?a.gesperrt_von:(cur&&cur.gesperrtVon||''), gb=a.gesperrt_bis!=null?a.gesperrt_bis:(cur&&cur.gesperrtBis||''); if((gv&&!kcIsD(gv))||(gb&&!kcIsD(gb))||(!!gv!==!!gb)||(gv&&gb<gv))o.problem=o.problem||'Sperrfrist ungültig (von und bis, JJJJ-MM-TT)'; else t.push(gv?'gesperrt '+lpFmtShort(gv)+'–'+lpFmtShort(gb):'Sperrfrist entfernt'); }
+    var fd=a.faellig!=null?a.faellig:(cur&&cur.faellig), tt={gesperrtVon:a.gesperrt_von!=null?a.gesperrt_von:(cur&&cur.gesperrtVon),gesperrtBis:a.gesperrt_bis!=null?a.gesperrt_bis:(cur&&cur.gesperrtBis)}; if(fd&&tkGesperrt(tt,fd)){ o.warnung=true; o.sub=(o.sub?o.sub+' · ':'')+'Achtung: fällig in der Sperrfrist, darum nicht vorgehakt'; }
+    if(a.typ==='aufgabe_neu'){ var k=dpKeyTask({name:a.name,faellig:a.faellig}), du=clTasks().find(function(x){ return !ckTaskDone(x)&&dpKeyTask(x)===k; }); if(du)o.sub=(o.sub?o.sub+' · ':'')+'gibt es schon: wird ergänzt statt doppelt angelegt'; } }
+  if(/^spanne/.test(a.typ)&&a.zeitdiff!=null){ cur=id?kcSpFind(id):null; var zd=+a.zeitdiff; if(!isFinite(zd)||zd<-12||zd>14)o.problem=o.problem||'Zeitunterschied ungültig'; else if(zd!==(+(cur&&cur.zeitDiff)||0))t.push('Zeitunterschied '+(zd?(zd>0?'+':'')+zd+' h':'keiner')); }
+  if(!t.length)return o;
+  if(o.problem==='ändert nichts'){ o.problem=''; o.text=o.text.replace(/keine Änderung$/,t.join(' · ')); } else o.text+=' · '+t.join(' · ');
+  return o;
+}
+var _kcAktRun_c=kcAktRun;
+kcAktRun=function(a,days){
+  if(!a)return _kcAktRun_c(a,days);
+  var platz=a.typ==='spiel_neu'&&!String(a.heim||'').trim()&&!String(a.gast||'').trim()&&a.titel, r, obj, snap=null, alt=null;
+  if(/_aendern$/.test(a.typ)&&/^(spiel|aufgabe|spanne)/.test(a.typ)){ alt=a.typ==='spiel_aendern'?mdFind(a.id):a.typ==='aufgabe_aendern'?kcTask(a.id):kcSpFind(a.id); snap=alt?JSON.parse(JSON.stringify(alt)):null; }
+  if(platz){ var n=a.sport==='nfl'?'nfl':'fussball', o={id:uid(),heim:'',gast:'',titel:String(a.titel).slice(0,120),date:a.datum,time:a.zeit||'',typ:String(a.wettbewerb||'').slice(0,60),ts:Date.now()}; kcFzListe(n).push(o); r={undo:{typ:'fz_weg',liste:n,id:o.id}}; }
+  else { var a2=a; if(a.typ==='spiel_aendern'&&!alt)return _kcAktRun_c(a,days); r=_kcAktRun_c(a2,days); }
+  if(/^spiel/.test(a.typ)){ obj=a.typ==='spiel_aendern'?alt:(r&&r.undo?(mdFind(r.undo.id)||(DP.letzter&&mdFind(DP.letzter.id))):null); if(obj){ if(a.status!=null){ if(a.status)obj.status=a.status; else delete obj.status; } if(a.notiz!=null){ if(a.notiz)obj.notiz=String(a.notiz).slice(0,300); else delete obj.notiz; } if(a.titel!=null&&a.typ==='spiel_aendern'){ if(a.titel)obj.titel=String(a.titel).slice(0,120); else delete obj.titel; } if(a.typ==='spiel_neu'&&a.favorit)obj.interesting=true; obj.ts=Date.now(); } }
+  if(/^aufgabe_(neu|aendern)$/.test(a.typ)){ obj=a.typ==='aufgabe_aendern'?alt:(r&&r.undo?(kcTask(r.undo.id)||(DP.letzter&&kcTask(DP.letzter.id))):null); if(obj){ if(a.zeit!=null){ if(a.zeit)obj.zeit=a.zeit; else delete obj.zeit; } if(a.dauer!=null){ if(+a.dauer&&+a.dauer!==5)obj.dauer=+a.dauer; else delete obj.dauer; } if(a.gesperrt_von!=null||a.gesperrt_bis!=null){ var gv=a.gesperrt_von!=null?a.gesperrt_von:obj.gesperrtVon, gb=a.gesperrt_bis!=null?a.gesperrt_bis:obj.gesperrtBis; if(gv&&gb){ obj.gesperrtVon=gv; obj.gesperrtBis=gb; } else { delete obj.gesperrtVon; delete obj.gesperrtBis; } } obj.ts=Date.now(); } }
+  if(/^spanne_(neu|aendern)$/.test(a.typ)&&a.zeitdiff!=null){ obj=a.typ==='spanne_aendern'?alt:(r&&r.undo?kcSpFind(r.undo.id):null); if(obj){ if(+a.zeitdiff)obj.zeitDiff=+a.zeitdiff; else delete obj.zeitDiff; lpTouch(obj); } }
+  if(snap&&r&&r.undo&&r.undo.snap)r.undo.snap=snap;
+  return r;
+};
+// Claude sieht die neuen Felder
+var _kcPendenzenText_c=kcPendenzenText;
+kcPendenzenText=function(){ var t=_kcPendenzenText_c(); return t.replace(/ #([a-z0-9:]+)$/gm,function(m,id){ var x=kcTask(id); if(!x)return m; var e=[]; if(x.zeit)e.push('um '+x.zeit+(x.dauer?' ('+x.dauer+' Min)':'')); if(x.gesperrtVon)e.push('gesperrt '+lpFmtShort(x.gesperrtVon)+'–'+lpFmtShort(x.gesperrtBis)); return (e.length?' · '+e.join(' · '):'')+m; }); };
+var _kcFreizeitText_c=kcFreizeitText;
+kcFreizeitText=function(){ var t=_kcFreizeitText_c(); return t.replace(/^( \S+ [\d.]+(?: \d\d:\d\d)? )(.*?)( #([a-z0-9]+))?$/gm,function(m,a,b,c,id){ var s=id&&mdFind(id); if(!s)return m; var e=[]; if(mdIstPlatzhalter(s))b=b.replace(/^\s*–\s*/,'Platzhalter «'+mdName(s)+'» '); if(s.status)e.push('Status '+mdStatusLbl(s.status)); if(s.notiz)e.push('Notiz: '+s.notiz); return a+b+(e.length?' · '+e.join(' · '):'')+(c||''); }); };
+var _kcSpannenText_c=kcSpannenText;
+kcSpannenText=function(){ return _kcSpannenText_c().replace(/ #([a-z0-9]+)$/gm,function(m,id){ var s=kcSpFind(id); return s&&+s.zeitDiff?' · Zeitunterschied '+(s.zeitDiff>0?'+':'')+s.zeitDiff+' h'+m:m; }); };
+
+// ═══════════════════════════════════════════════════════════
 // MEHRTÄGIGE BLÖCKE — ein Block kann nach Mitternacht oder an einem späteren Tag enden (b.endTag > b.tag, höchstens 7 Tage).
 // Er bleibt EIN Block (gehört zum Starttag, zählt dort einmal mit seiner ganzen Dauer). Im Raster wird er pro Tag als Stück
 // gezeichnet (wpDayList liefert Kopien mit _mt: a = Anfang, m = Mitte, e = Ende; die Kennung bleibt die des echten Blocks).
