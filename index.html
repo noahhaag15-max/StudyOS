@@ -8499,8 +8499,8 @@ function icsTitel(e){ var t=e[4]; if(/\.V$/.test(e[6])&&!/vorlesung/i.test(t))t+
 function icsImport(events){
   var n={neu:0,akt:0,adopt:0}, days={};
   events.forEach(function(e){
-    var uid=e[0], date=e[1], st=e[2], en=e[3], id='ics-'+uid, q='ics:'+uid; if(D.tombstones&&D.tombstones[id])return;
-    var b=wpFindByQuelle(q), titel=icsTitel(e);
+    var uid=e[0], date=e[1], st=e[2], en=e[3], id='ics-'+uid, q='ics:'+uid; if(D.tombstones&&(D.tombstones[id]||D.tombstones['q:'+q]))return;
+    var b=wpFindByQuelle(q), titel=icsTitel(e); if(b&&b.icsFest){ n.akt++; return; }
     if(b){ if(b.tag!==date){ var w0=wpWeek(lpMonday(b.tag)); if(w0)w0.bloecke=w0.bloecke.filter(function(x){return x.id!==b.id;}); b.tag=date; wpAdd(b); } b.start=st; b.ende=en; b.titel=titel; b.ort=e[5]; lpTouch(b); n.akt++; days[date]=1; return; }
     var s0=lpT2M(st), e0=lpT2M(en), ex=wpBlocksOn(date).find(function(x){ if(x.kategorie!=='uni'||String(x.quelle||'').indexOf('ics:')===0||x.status==='verschoben')return false; var a=lpT2M(x.start), z=lpT2M(x.ende), o=Math.min(z,e0)-Math.max(a,s0); return o>=0.5*Math.min(z-a,e0-s0); });
     if(ex){ ex.start=st; ex.ende=en; ex.titel=titel; ex.quelle=q; ex.ort=e[5]; lpTouch(ex); n.adopt++; days[date]=1; return; }
@@ -24006,6 +24006,142 @@ var _kcFreizeitText_c=kcFreizeitText;
 kcFreizeitText=function(){ var t=_kcFreizeitText_c(); return t.replace(/^( \S+ [\d.]+(?: \d\d:\d\d)? )(.*?)( #([a-z0-9]+))?$/gm,function(m,a,b,c,id){ var s=id&&mdFind(id); if(!s)return m; var e=[]; if(mdIstPlatzhalter(s))b=b.replace(/^\s*–\s*/,'Platzhalter «'+mdName(s)+'» '); if(s.status)e.push('Status '+mdStatusLbl(s.status)); if(s.notiz)e.push('Notiz: '+s.notiz); return a+b+(e.length?' · '+e.join(' · '):'')+(c||''); }); };
 var _kcSpannenText_c=kcSpannenText;
 kcSpannenText=function(){ return _kcSpannenText_c().replace(/ #([a-z0-9]+)$/gm,function(m,id){ var s=kcSpFind(id); return s&&+s.zeitDiff?' · Zeitunterschied '+(s.zeitDiff>0?'+':'')+s.zeitDiff+' h'+m:m; }); };
+
+// ═══════════════════════════════════════════════════════════
+// WOCHENBEFEHL 2.0 · PAKET E — Serien. Eine Serie = Blöcke mit gleicher b.serie-Id oder (ohne Id) mit gleichem Titel,
+// Wochentag und gleicher Zeit (so werden auch Uni-Blöcke aus dem Kalender und aus Vorlagen erkannt, ab 3 Terminen).
+// Ab einem Datum ändern (Titel, Wochentag, Zeit) oder beenden (löschen). Ein einzeln geänderter Termin bleibt in der
+// Serie (b.serie) und wird als Ausnahme markiert (b.serieAusnahme): spätere Serien-Änderungen lassen ihn aus.
+// Geänderte Kalender-Blöcke bekommen b.icsFest (ein neuer Kalender-Import überschreibt sie nicht), gelöschte einen
+// Tombstone 'q:<quelle>' (der Import legt sie nicht wieder an). Freigegebene Wochen werden nicht angefasst.
+// ═══════════════════════════════════════════════════════════
+var SR={cache:null,ts:0};
+function srKey(b){ return b.serie?('s:'+b.serie):('a:'+dpNorm(b.titel)+'|'+lpWd(b.tag)+'|'+b.start+'|'+b.ende); }
+function srIndex(){
+  if(SR.cache&&Date.now()-SR.ts<1500)return SR.cache; var m={}, W=wpEnsure();
+  Object.keys(W.wochen).forEach(function(k){ (W.wochen[k].bloecke||[]).forEach(function(b){ if(!b||b.typ==='belohnung'||b.typ==='vorschlag'||b.status==='verschoben'||!b.titel)return; (m[srKey(b)]=m[srKey(b)]||[]).push(b); }); });
+  Object.keys(m).forEach(function(k){ m[k].sort(function(a,b){ return a.tag<b.tag?-1:a.tag>b.tag?1:0; }); });
+  SR.cache=m; SR.ts=Date.now(); return m;
+}
+function srReset(){ SR.cache=null; }
+function srMitglieder(b){ if(!b)return []; var l=srIndex()[srKey(b)]||[]; return (b.serie||l.length>=3)?l:[]; }
+function srIstSerie(b){ return srMitglieder(b).length>=(b&&b.serie?2:3); }
+function srFestigen(b){ var l=srMitglieder(b); if(!l.length)return null; var sid=b.serie||('sr'+uid()); l.forEach(function(x){ if(x.serie!==sid){ x.serie=sid; lpTouch(x); } }); srReset(); return sid; }
+var SR_WD=[[1,'Montag'],[2,'Dienstag'],[3,'Mittwoch'],[4,'Donnerstag'],[5,'Freitag'],[6,'Samstag'],[0,'Sonntag']];
+function srWdName(w){ var x=SR_WD.find(function(y){ return y[0]===w; }); return x?x[1]:''; }
+function srBeschr(l){ var b=l[0]; return l.length+' Termine · '+srWdName(lpWd(l[l.length-1].tag))+' '+l[l.length-1].start+'–'+l[l.length-1].ende+' · '+lpFmtShort(l[0].tag)+' bis '+lpFmtShort(l[l.length-1].tag); }
+// Plan einer Serien-Änderung: welche Termine betroffen sind, welche übersprungen werden
+function srPlan(b,ab,o){
+  var l=srMitglieder(b), tr=[], skip={ausnahme:0,frei:0,bewertet:0};
+  l.forEach(function(x){ if(x.tag<ab)return; if(x.serieAusnahme&&!o.ausnahmen){ skip.ausnahme++; return; } if(kcGeschuetzt(x)){ skip.frei++; return; } if(!o.loeschen&&x.status!=='offen'&&x.tag<today()){ skip.bewertet++; return; } tr.push(x); });
+  return {l:l,treffer:tr,skip:skip};
+}
+// Ausführen → Undo-Funktion
+function srAnwenden(b,ab,o){
+  var sid=srFestigen(b), P=srPlan(b,ab,o), snaps=P.treffer.map(function(x){ return JSON.parse(JSON.stringify(x)); }), days={};
+  wbBypass(function(){
+    P.treffer.forEach(function(x){
+      days[x.tag]=1;
+      if(o.loeschen){ if(String(x.quelle||'').indexOf('ics:')===0)markDeleted('q:'+x.quelle); wpRemove(x); return; }
+      if(o.titel)x.titel=String(o.titel).slice(0,120);
+      if(o.wd!=null&&o.wd!==''&&+o.wd!==lpWd(x.tag)){ var nt=lpAdd(lpMonday(x.tag),(+o.wd+6)%7); x.tag=nt; days[nt]=1; }
+      if(o.start)x.start=o.start; if(o.ende)x.ende=o.ende;
+      if(String(x.quelle||'').indexOf('ics:')===0)x.icsFest=true;
+      delete x.serieAusnahme; lpTouch(x);
+    });
+  });
+  srReset();
+  return {n:P.treffer.length,skip:P.skip,days:days,snaps:snaps,loeschen:!!o.loeschen,undo:function(){ srRestore(snaps,!!o.loeschen,true); }};
+}
+function srRestore(snaps,geloescht,render){ var d2={}; wbBypass(function(){ snaps.forEach(function(s){ var cur=wpFind(s.id); if(cur){ d2[cur.tag]=1; var w=wpWeek(lpMonday(cur.tag)); if(w)w.bloecke=w.bloecke.filter(function(y){ return y.id!==cur.id; }); } var nb=JSON.parse(JSON.stringify(s)); nb.ts=Date.now(); if(geloescht){ nb.id=uid(); if(D.tombstones&&nb.quelle)delete D.tombstones['q:'+nb.quelle]; } wpAdd(nb); d2[nb.tag]=1; }); }); srReset(); if(render){ saveD(); try{ wpAfterChange(Object.keys(d2)); }catch(e){} } return d2; }
+function srSkipText(s){ var t=[]; if(s.ausnahme)t.push(s.ausnahme+' Ausnahme'+(s.ausnahme===1?'':'n')); if(s.frei)t.push(s.frei+' in freigegebenen Wochen (dort über Änderungsantrag)'); if(s.bewertet)t.push(s.bewertet+' schon bewertet'); return t.length?'Nicht betroffen: '+t.join(', ')+'.':''; }
+// Dialog
+function srDialog(id){
+  var b=wpFind(id); if(!b)return; var l=srMitglieder(b); if(l.length<2)return; var ab=b.tag>today()?b.tag:today(), td=today();
+  var naechste=l.filter(function(x){ return x.tag>=td; }).slice(0,8);
+  syModal('sr-dlg','<div class="lp-cap" style="margin-bottom:4px">SERIE</div><div style="font-size:15px;font-weight:500">'+lpEsc(b.titel)+'</div><div class="lp-mu" style="font-size:11px;margin-bottom:8px">'+lpEsc(srBeschr(l))+'</div>'
+    +(naechste.length?'<div class="lp-row" style="flex-wrap:wrap;gap:4px;margin-bottom:10px">'+naechste.map(function(x){ return '<span class="wp-pill'+(x.id===b.id?' on':'')+'" style="font-size:11px" title="'+lpEsc(x.start+'–'+x.ende)+'">'+lpEsc(lpDayLbl(x.tag)+' '+lpFmtShort(x.tag))+(x.serieAusnahme?' ✎':'')+'</span>'; }).join('')+'</div>':'')
+    +'<div class="lp-fld"><label>Ab</label><input class="lp-in" type="date" id="sr-ab" value="'+ab+'" style="width:auto"/></div>'
+    +'<div class="lp-cap" style="margin:8px 0 4px">ÄNDERN (leer = bleibt)</div>'
+    +'<div class="lp-fld"><label>Titel</label><input class="lp-in" id="sr-titel" placeholder="'+lpEsc(b.titel)+'" style="flex:1"/></div>'
+    +'<div class="lp-fld"><label>Wochentag</label><select class="lp-in" id="sr-wd" style="width:auto"><option value="">bleibt ('+srWdName(lpWd(b.tag))+')</option>'+SR_WD.map(function(w){ return '<option value="'+w[0]+'">'+w[1]+'</option>'; }).join('')+'</select></div>'
+    +'<div class="lp-fld"><label>Zeit</label><input class="lp-in lp-mono" type="time" id="sr-start" placeholder="'+b.start+'" style="width:auto"/><span class="lp-mu">bis</span><input class="lp-in lp-mono" type="time" id="sr-ende" style="width:auto"/></div>'
+    +'<label class="lp-row" style="gap:6px;font-size:12px;margin:4px 0 10px;cursor:pointer"><input type="checkbox" id="sr-aus"/> auch einzeln geänderte Termine (✎) anpassen</label>'
+    +'<div class="lp-mu" id="sr-info" style="font-size:11px;margin-bottom:8px"></div>'
+    +'<div class="lp-row" style="justify-content:space-between;gap:6px;flex-wrap:wrap"><button type="button" class="lp-btn danger" data-sr="beenden" data-id="'+lpEsc(id)+'">Ab Datum beenden</button><span class="lp-row" style="gap:6px"><button type="button" class="lp-btn gray" data-sr="zu">Abbrechen</button><button type="button" class="lp-btn fill" data-sr="aendern" data-id="'+lpEsc(id)+'">Ab Datum ändern</button></span></div>');
+  srInfo(id);
+}
+function srWerte(){ var g=function(i){ return ((document.getElementById(i)||{}).value||'').trim(); }; return {ab:g('sr-ab'),titel:g('sr-titel'),wd:g('sr-wd'),start:g('sr-start'),ende:g('sr-ende'),ausnahmen:!!(document.getElementById('sr-aus')||{}).checked}; }
+function srInfo(id){ var el=document.getElementById('sr-info'), b=wpFind(id); if(!el||!b)return; var v=srWerte(); if(!v.ab){ el.textContent=''; return; } var P=srPlan(b,v.ab,{ausnahmen:v.ausnahmen}); el.textContent='Betrifft '+P.treffer.length+' Termin'+(P.treffer.length===1?'':'e')+' ab '+lpFmtShort(v.ab)+' '+srSkipText(P.skip); }
+document.addEventListener('input',function(ev){ var t=ev.target; if(t&&/^sr-/.test(t.id||'')){ var bt=document.querySelector('#sr-dlg [data-sr="aendern"]'); if(bt)srInfo(bt.getAttribute('data-id')); } });
+document.addEventListener('change',function(ev){ var t=ev.target; if(t&&/^sr-/.test(t.id||'')){ var bt=document.querySelector('#sr-dlg [data-sr="aendern"]'); if(bt)srInfo(bt.getAttribute('data-id')); } });
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest&&ev.target.closest('[data-sr]'); if(!el)return; ev.preventDefault(); ev.stopPropagation(); var a=el.getAttribute('data-sr'), id=el.getAttribute('data-id'), b=id&&wpFind(id);
+  if(a==='open'){ var m0=document.getElementById('wp-modal'); if(m0&&m0.style.display==='flex')try{ wpEditorClose(); }catch(e){} return srDialog(id); }
+  if(a==='zu'){ var m=document.getElementById('sr-dlg'); if(m)m.remove(); return; }
+  if(!b)return; var v=srWerte(); if(!v.ab){ showToast('Bitte ein «Ab»-Datum wählen.'); return; }
+  if(a==='aendern'){
+    if(!v.titel&&v.wd===''&&!v.start&&!v.ende){ showToast('Nichts zu ändern: Titel, Wochentag oder Zeit eintragen.'); return; }
+    var s=v.start||b.start, e=v.ende||b.ende; if(lpT2M(e)<=lpT2M(s)){ showToast('Das Ende muss nach dem Start liegen.'); return; }
+    var r=srAnwenden(b,v.ab,{titel:v.titel,wd:v.wd,start:v.start,ende:v.ende,ausnahmen:v.ausnahmen});
+    saveD(); try{ wpAfterChange(Object.keys(r.days)); }catch(x){} var m2=document.getElementById('sr-dlg'); if(m2)m2.remove(); pdUndoPush('Serie: '+r.n+' Termine geändert',r.undo); return;
+  }
+  if(a==='beenden'){
+    var P=srPlan(b,v.ab,{loeschen:true,ausnahmen:true}); if(!P.treffer.length){ showToast('Ab diesem Datum gibt es keine Termine dieser Serie.'); return; }
+    if(!window.confirm('Serie «'+b.titel+'» ab '+lpFmtShort(v.ab)+' beenden?\n\n'+P.treffer.length+' Termine werden gelöscht. '+srSkipText(P.skip)+'\n\nVorher wird ein Backup heruntergeladen.'))return;
+    try{ sosDownloadJson('study-os-backup-vor-serie'); }catch(x){}
+    var r2=srAnwenden(b,v.ab,{loeschen:true,ausnahmen:true}); saveD(); try{ wpAfterChange(Object.keys(r2.days)); }catch(x){} var m3=document.getElementById('sr-dlg'); if(m3)m3.remove(); pdUndoPush('Serie beendet: '+r2.n+' Termine gelöscht',r2.undo); return;
+  }
+},true);
+// Editor: Zeile «Serie» (auch bei Kalender-Blöcken, die sonst gesperrt sind)
+var _wpEditor_sr=wpEditor;
+wpEditor=function(id,pre){
+  var r=_wpEditor_sr.apply(this,arguments);
+  try{ var b=id?wpFind(id):null, host=document.getElementById('wp-modal'), cd=host&&host.firstElementChild; if(!b||!cd||document.getElementById('sr-row'))return r; var l=srMitglieder(b); if(l.length<(b.serie?2:3))return r;
+    var row=document.createElement('div'); row.className='lp-fld'; row.id='sr-row'; row.innerHTML='<label>Serie</label><span class="lp-mu" style="font-size:12px;flex:1;min-width:0">'+lpEsc(srBeschr(l))+(b.serieAusnahme?' · dieser Termin ist eine Ausnahme':'')+'</span><button type="button" class="lp-btn gray" data-sr="open" data-id="'+lpEsc(id)+'">Serie bearbeiten</button>';
+    cd.insertBefore(row,cd.lastElementChild); }catch(e){}
+  return r;
+};
+// Einzelner Termin geändert → bleibt in der Serie, wird Ausnahme
+function srEinzel(b,neu){ try{ if(!b||!srIstSerie(b))return; if(neu.tag===b.tag&&neu.start===b.start&&neu.ende===b.ende&&(neu.titel==null||neu.titel===b.titel))return; srFestigen(b); b.serieAusnahme=true; if(String(b.quelle||'').indexOf('ics:')===0)b.icsFest=true; }catch(e){} }
+var _wpEditorSave_sr=wpEditorSave;
+wpEditorSave=function(){
+  var host=document.getElementById('wp-modal'), id=host&&host.getAttribute('data-id'), b=id?wpFind(id):null, g=function(i){ return (document.getElementById(i)||{}).value; };
+  if(b&&b.typ!=='fix')srEinzel(b,{tag:g('wpm-tag'),start:g('wpm-start'),ende:g('wpm-ende'),titel:(g('wpm-titel')||'').trim()});
+  var r=_wpEditorSave_sr.apply(this,arguments); srReset(); return r;
+};
+var _wpMoveBlock_sr=wpMoveBlock;
+wpMoveBlock=function(b,tag,s,e,gh){ srEinzel(b,{tag:tag,start:s,ende:e}); var r=_wpMoveBlock_sr.apply(this,arguments); srReset(); return r; };
+var _wpRemove_sr=wpRemove;
+wpRemove=function(b){ if(b&&String(b.quelle||'').indexOf('ics:')===0&&WB4.ui)markDeleted('q:'+b.quelle); var r=_wpRemove_sr.apply(this,arguments); srReset(); return r; };
+
+// Claude: Serien sehen und ab Datum ändern oder beenden
+var _kcBlockLine_sr=kcBlockLine;
+kcBlockLine=function(b,dat){ var l=_kcBlockLine_sr(b,dat), m=srMitglieder(b); if(m.length<(b.serie?2:3))return l; var t=' · Serie ('+m.length+' Termine'+(b.serieAusnahme?', dieser als Ausnahme geändert':'')+')', i=l.lastIndexOf(' #'); return i>0?l.slice(0,i)+t+l.slice(i):l+t; };
+var _kcAendPrompt_sr=kcAendPrompt;
+kcAendPrompt=function(){ return _kcAendPrompt_sr()+'\n\nSerien (Blöcke mit «Serie» in den Daten, z. B. Vorlesungen): serie_aendern: id (irgendein Termin der Serie), ab (JJJJ-MM-TT), dazu was sich ändert: titel, wochentag (1 = Montag … 7 = Sonntag), start, ende (HH:MM). serie_beenden: id, ab (löscht alle Termine der Serie ab diesem Datum). Einzeln geänderte Termine (Ausnahmen) und freigegebene Wochen lässt die App dabei aus. Für einen einzelnen Termin nimm block_aendern; er bleibt dann als Ausnahme in der Serie.'; };
+var KC_SR_TYP={serie_aendern:1,serie_beenden:1};
+function kcSrWd(v){ if(v==null||v==='')return null; var n=+v; if(n>=1&&n<=7)return n%7; return -1; }
+var _kcAktInfo_sr=kcAktInfo;
+kcAktInfo=function(a){
+  if(!a||!KC_SR_TYP[a.typ])return _kcAktInfo_sr(a);
+  var o={text:'',sub:String(a.grund||''),problem:'',loeschen:a.typ==='serie_beenden'}, b=wpFind(a.id), l=b?srMitglieder(b):[];
+  if(!b||l.length<2){ o.text=(a.typ==='serie_beenden'?'Serie beenden':'Serie ändern'); o.problem=b?'gehört zu keiner Serie':'Block nicht gefunden'; return o; }
+  if(!kcIsD(a.ab)){ o.text='Serie «'+b.titel+'»'; o.problem='«ab»-Datum fehlt'; return o; }
+  var P=srPlan(b,a.ab,{loeschen:a.typ==='serie_beenden',ausnahmen:a.typ==='serie_beenden'}), t=[];
+  if(a.typ==='serie_aendern'){ var wd=kcSrWd(a.wochentag); if(a.titel&&a.titel!==b.titel)t.push('Titel «'+a.titel+'»'); if(wd!=null){ if(wd<0)o.problem='Wochentag ungültig (1–7)'; else if(wd!==lpWd(b.tag))t.push('auf '+srWdName(wd)); } if(a.start||a.ende){ var s=a.start||b.start, e=a.ende||b.ende; if(!kcIsT(s)||!kcIsT(e))o.problem=o.problem||'Zeit ungültig'; else if(lpT2M(e)<=lpT2M(s))o.problem=o.problem||'Ende vor Start'; else t.push(s+'–'+e); } if(!t.length&&!o.problem)o.problem='ändert nichts'; }
+  o.text=(a.typ==='serie_beenden'?'Serie beenden: «':'Serie «')+b.titel+'» ('+srWdName(lpWd(b.tag))+' '+b.start+') ab '+lpFmtShort(a.ab)+(t.length?': '+t.join(' · '):'')+' · '+P.treffer.length+' Termin'+(P.treffer.length===1?'':'e');
+  var sk=srSkipText(P.skip); if(sk)o.sub=(o.sub?o.sub+' · ':'')+sk; if(!P.treffer.length&&!o.problem)o.problem='keine Termine ab diesem Datum';
+  return o;
+};
+var _kcAktRun_sr=kcAktRun;
+kcAktRun=function(a,days){
+  if(!a||!KC_SR_TYP[a.typ])return _kcAktRun_sr(a,days);
+  var b=wpFind(a.id), wd=kcSrWd(a.wochentag), r=srAnwenden(b,a.ab,a.typ==='serie_beenden'?{loeschen:true,ausnahmen:true}:{titel:a.titel,wd:wd==null?'':wd,start:a.start,ende:a.ende});
+  Object.keys(r.days).forEach(function(d){ days[d]=1; }); return {undo:{typ:'sr_restore',snaps:r.snaps,geloescht:r.loeschen}};
+};
+var _kcUndoRun_sr=kcUndoRun;
+kcUndoRun=function(u,days){ if(u&&u.typ==='sr_restore'){ var d2=srRestore(u.snaps||[],!!u.geloescht,false); Object.keys(d2).forEach(function(d){ days[d]=1; }); return; } return _kcUndoRun_sr(u,days); };
 
 // ═══════════════════════════════════════════════════════════
 // MEHRTÄGIGE BLÖCKE — ein Block kann nach Mitternacht oder an einem späteren Tag enden (b.endTag > b.tag, höchstens 7 Tage).
