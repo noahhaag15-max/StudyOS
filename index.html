@@ -24644,7 +24644,10 @@ wpLanes=function(list){
     neu.push({id:id,tag:(g[0]._real||g[0]).tag,start:g[0].start,ende:wpM2T(Math.min(1439,Math.max(e,st(g[0])+15))),titel:g.length+' Pendenzen',kategorie:'aufgabe',typ:'fenster',lage:'unterbruch',status:'offen',_grp:g.length}); };
   // 1) Hauptblöcke (ab 60 Min.), die von 2 oder mehr Aufgaben unterbrochen werden oder gleichzeitig mit ihnen laufen
   var H=list.filter(function(b){ var R=b._real||b; return !b._tk&&!b._grp&&b.status!=='verschoben'&&b.typ!=='vorschlag'&&String(b.id).indexOf('md:')!==0&&R.lage!=='unterbruch'&&R.lage!=='parallel'&&(b.typ==='aufgabe'||b.typ==='fix')&&en(b)-st(b)>=60&&!wpgAufgabe(b); }).sort(function(a,b){ return (en(b)-st(b))-(en(a)-st(a)); });
-  H.forEach(function(h){ var g=list.filter(function(x){ return x!==h&&!raus[x.id]&&wpgAufgabe(x)&&st(x)<en(h)&&en(x)>st(h)&&(en(x)-st(x))<(en(h)-st(h)); }); if(g.length>=2)gruppe(g,'grp:'+(h._real||h).tag+':'+(h._real||h).id); });
+  H.forEach(function(h){ var g=list.filter(function(x){ return x!==h&&!raus[x.id]&&wpgAufgabe(x)&&st(x)<en(h)&&en(x)>st(h)&&(en(x)-st(x))<(en(h)-st(h)); }); if(g.length<2)return; g.sort(function(a,b){ return st(a)-st(b); });
+    // nach Zeit aufteilen: nur Pendenzen, die nahe beieinander liegen (Lücke unter 30 Min.), kommen in dasselbe Feld; einzelne bleiben an ihrer Zeit
+    var cl=[], cur=null, ce=0; g.forEach(function(x){ if(cur&&st(x)-ce<30){ cur.push(x); ce=Math.max(ce,en(x)); } else { cur=[x]; cl.push(cur); ce=en(x); } });
+    cl.forEach(function(c,i){ if(c.length>=2)gruppe(c,'grp:'+(h._real||h).tag+':'+(h._real||h).id+(i?':'+i:'')); }); });
   // 2) sonst: 3 oder mehr kurze Einträge (bis 20 Min.), die innerhalb von 30 Min. beginnen
   var k=list.filter(function(b){ return !raus[b.id]&&wpgKurz(b); }).sort(function(a,b){ return st(a)-st(b); });
   for(var i=0;i<k.length;){ var g=[k[i]], j=i+1; while(j<k.length&&st(k[j])-st(k[i])<30){ g.push(k[j]); j++; }
