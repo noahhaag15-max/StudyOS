@@ -24631,13 +24631,20 @@ document.addEventListener('click',function(ev){ var el=ev.target.closest&&ev.tar
 var WPG={};
 function wpgKurz(b){ if(!b||b.status==='verschoben'||b.typ==='vorschlag'||b.typ==='belohnung'||String(b.id).indexOf('md:')===0||b._grp)return false; var d=lpT2M(b.ende)-lpT2M(b.start); return b._tk?true:(d>0&&d<=20&&!wpIsMulti(b._real||b)); }
 var _wpLanes_g=wpLanes;
+function wpgEintrag(x){ var tk0=x._tk?clTasks().find(function(y){ return y.id===x._tk; }):null; return {id:x._tk?x._tk:(x._real||x).id,tk:!!x._tk,start:x.start,ende:tk0?wpM2T(lpT2M(x.start)+(+tk0.dauer||5)):x.ende,titel:x._tk?String(x.titel).replace(/^[☐☑]\s*/,''):x.titel}; }
+// «Aufgabe» im Plan: Aufgaben-Pins und Blöcke der Kategorie Aufgabe (auch als zweite Kategorie), die als Unterbruch, parallel oder Fenster liegen
+function wpgAufgabe(b){ if(!b||b.status==='verschoben'||b.typ==='vorschlag'||b.typ==='belohnung'||String(b.id).indexOf('md:')===0||b._grp)return false; if(b._tk)return true; var R=b._real||b; return (R.kategorie==='aufgabe'||pxMix(R).indexOf('aufgabe')>=0)&&(R.lage==='unterbruch'||R.lage==='parallel'||R.typ==='fenster')&&!wpIsMulti(R); }
 wpLanes=function(list){
-  var st=function(b){ return lpT2M(b.start); }, k=list.filter(wpgKurz).sort(function(a,b){ return st(a)-st(b); }), raus={}, neu=[];
+  var st=function(b){ return lpT2M(b.start); }, en=function(b){ return Math.max(lpT2M(b.ende),st(b)+1); }, raus={}, neu=[];
+  var gruppe=function(g,id){ g.sort(function(a,b){ return st(a)-st(b); }); var e=Math.max.apply(null,g.map(function(x){ return lpT2M(x.ende); })); g.forEach(function(x){ raus[x.id]=1; }); WPG[id]=g.map(wpgEintrag);
+    neu.push({id:id,tag:(g[0]._real||g[0]).tag,start:g[0].start,ende:wpM2T(Math.min(1439,Math.max(e,st(g[0])+15))),titel:g.length+' Pendenzen',kategorie:'aufgabe',typ:'fenster',lage:'unterbruch',status:'offen',_grp:g.length}); };
+  // 1) Hauptblöcke (ab 60 Min.), die von 2 oder mehr Aufgaben unterbrochen werden oder gleichzeitig mit ihnen laufen
+  var H=list.filter(function(b){ var R=b._real||b; return !b._tk&&!b._grp&&b.status!=='verschoben'&&b.typ!=='vorschlag'&&String(b.id).indexOf('md:')!==0&&R.lage!=='unterbruch'&&R.lage!=='parallel'&&(b.typ==='aufgabe'||b.typ==='fix')&&en(b)-st(b)>=60&&!wpgAufgabe(b); }).sort(function(a,b){ return (en(b)-st(b))-(en(a)-st(a)); });
+  H.forEach(function(h){ var g=list.filter(function(x){ return x!==h&&!raus[x.id]&&wpgAufgabe(x)&&st(x)<en(h)&&en(x)>st(h)&&(en(x)-st(x))<(en(h)-st(h)); }); if(g.length>=2)gruppe(g,'grp:'+(h._real||h).tag+':'+(h._real||h).id); });
+  // 2) sonst: 3 oder mehr kurze Einträge (bis 20 Min.), die innerhalb von 30 Min. beginnen
+  var k=list.filter(function(b){ return !raus[b.id]&&wpgKurz(b); }).sort(function(a,b){ return st(a)-st(b); });
   for(var i=0;i<k.length;){ var g=[k[i]], j=i+1; while(j<k.length&&st(k[j])-st(k[i])<30){ g.push(k[j]); j++; }
-    if(g.length>=3){ var id='grp:'+(k[i]._real||k[i]).tag+':'+k[i].start, en=Math.max.apply(null,g.map(function(x){ return lpT2M(x.ende); }));
-      g.forEach(function(x){ raus[x.id]=1; }); WPG[id]=g.map(function(x){ var tk0=x._tk?clTasks().find(function(y){ return y.id===x._tk; }):null; return {id:x._tk?x._tk:(x._real||x).id,tk:!!x._tk,start:x.start,ende:tk0?wpM2T(lpT2M(x.start)+(+tk0.dauer||5)):x.ende,titel:x._tk?String(x.titel).replace(/^[☐☑]\s*/,''):x.titel}; });
-      neu.push({id:id,tag:(k[i]._real||k[i]).tag,start:k[i].start,ende:wpM2T(Math.min(1439,Math.max(en,st(k[i])+15))),titel:g.length+' Pendenzen',kategorie:'aufgabe',typ:'fenster',lage:'unterbruch',status:'offen',_grp:g.length}); i=j; }
-    else i++; }
+    if(g.length>=3){ gruppe(g,'grp:'+(k[i]._real||k[i]).tag+':'+k[i].start); i=j; } else i++; }
   if(!neu.length)return _wpLanes_g(list);
   return _wpLanes_g(list.filter(function(b){ return !raus[b.id]; }).concat(neu));
 };
