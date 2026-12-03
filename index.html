@@ -5622,7 +5622,7 @@ function ckWeekStats(mon){
     if(tr&&tr.sleep){ row.schlaf=(tr.sleep.h||0)+(tr.sleep.m||0)/60; sl.push(row.schlaf); }
     wpBlocksOn(d).forEach(function(b){
       if(!wpZaehlt(b))return;
-      var h=(b.kategorie==='lernen'&&b.daten&&b.daten.minuten?b.daten.minuten/60:wpDurMin(b)/60*(b.status==='teil'?.5:1));
+      var h=(b.kategorie==='lernen'&&b.daten&&b.daten.minuten?b.daten.minuten/60:wbDauer(b)/60*(b.status==='teil'?.5:1));
       if(b.kategorie==='arbeit'){ st.arbeit+=h; row.arbeit+=h; }
       else if(b.kategorie==='lernen'){ blkH+=h; row.lernen+=h; }
       else if(b.kategorie==='uni'){ row.uni+=h; }
@@ -11120,7 +11120,7 @@ wpLanes=function(list){
   var cont=function(b){
     var best=null;
     list.forEach(function(a){
-      if(a===b||a.typ==='vorschlag'||a.status==='verschoben')return;
+      if(a===b||a.typ==='vorschlag'||a.status==='verschoben'||(b.lage==='parallel'||b.lage==='unterbruch'||a.lage==='parallel'||a.lage==='unterbruch'))return;
       if(st(a)<=st(b)&&en(a)>=en(b)&&du(a)>=1.5*du(b)&&du(a)-du(b)>=30&&(!best||du(a)>du(best)))best=a;
     });
     return best;
@@ -22199,7 +22199,7 @@ function wbHeuteZuerstHTML(){
 // ═══════════════════════════════════════════════════════════
 var _wpLanes_wb24=wpLanes;
 wpLanes=function(list){
-  var fen=list.filter(function(b){ return b.typ==='fenster'&&b.status!=='verschoben'; }), sol=list.filter(function(b){ return fen.indexOf(b)<0; });
+  var fen=list.filter(function(b){ return b.typ==='fenster'&&b.status!=='verschoben'&&b.lage!=='parallel'&&b.lage!=='unterbruch'; }), sol=list.filter(function(b){ return fen.indexOf(b)<0; });
   if(!fen.length||!sol.length)return _wpLanes_wb24(list);
   var st=function(b){ return lpT2M(b.start); }, en=function(b){ return Math.max(lpT2M(b.ende),st(b)+15); };
   var res=_wpLanes_wb24(sol).slice(), W=62;
@@ -22740,7 +22740,7 @@ function kcCall(opts,cb){
   var model=kcModell(), mitFallback=(model!=='claude-haiku-5-5'), done=false, ctrl=(typeof AbortController!=='undefined')?new AbortController():null;
   var fin=function(e,t,i){ if(done)return; done=true; KC.abort=null; cb(e,t,i); };
   var run=function(fb){
-    var body={model:model,max_tokens:opts.maxTokens||16000,stream:true,system:opts.system,messages:opts.messages,output_config:{effort:'medium'}};
+    var body={model:model,max_tokens:opts.maxTokens||64000,stream:true,system:opts.system,messages:opts.messages,output_config:{effort:'medium'}};
     if(opts.schema)body.output_config.format={type:'json_schema',schema:opts.schema};
     var headers={'x-api-key':key,'anthropic-version':'2026-10-21','content-type':'application/json','anthropic-dangerous-direct-browser-access':'true'};
     if(fb){ body.fallbacks='default'; headers['anthropic-beta']='server-side-fallback-2026-07-01'; }
@@ -22954,7 +22954,7 @@ var KC_PRIO={must:'must',sehr:'sehr',hoch:'hoch',mittel:'',niedrig:'niedrig',moe
 function kcAendPrompt(){
   var ber=wbBereicheAlle().map(function(b){ var u=(WB_UNTER[b[0]]||[]).map(function(y){return y[0];}).join(', '); return b[0]+' = '+b[1]+(u?' ('+u+')':''); }).join('; ');
   return 'Du kannst Änderungen in der App vorbereiten. Du führst nie selbst etwas aus: Die App zeigt deinen Vorschlag als Karte, und der Nutzer entscheidet pro Zeile. Schlage Änderungen nur vor, wenn er darum bittet oder klar zustimmt; auf eine blosse Frage antwortest du nur mit Text.\n\n'
-    +'So geht es: Schreibe ein bis drei Sätze, was du vorschlägst, und hänge ganz am Ende genau einen Block in dieser Form an (gültiges JSON, höchstens 15 Aktionen):\n```aenderungen\n{"aktionen":[{"typ":"block_neu","tag":"2026-01-14","start":"09:00","ende":"10:30","titel":"Beispiel","bereich":"studium","unterart":"zuhause","optional":false,"grund":"kurzer Satz"}]}\n```\n'
+    +'So geht es: Schreibe ein bis drei Sätze, was du vorschlägst, und hänge ganz am Ende genau einen Block in dieser Form an (gültiges JSON, höchstens 250 Aktionen; eine ganze Woche passt in einen Block):\n```aenderungen\n{"aktionen":[{"typ":"block_neu","tag":"2026-01-14","start":"09:00","ende":"10:30","titel":"Beispiel","bereich":"studium","unterart":"zuhause","optional":false,"grund":"kurzer Satz"}]}\n```\n'
     +'Aktionen und ihre Felder («grund» ist überall ein kurzer Satz und freiwillig):\n'
     +'- block_neu: tag (JJJJ-MM-TT), start und ende (HH:MM), titel, bereich; freiwillig unterart, optional (true = unverbindliches Fenster) kategorie und endtag (JJJJ-MM-TT, wenn der Block nach Mitternacht oder an einem späteren Tag endet, höchstens 7 Tage; z. B. Schlaf 23:00 bis 06:00 mit endtag = Folgetag)\n'
     +'- block_aendern: id, dazu nur die Felder, die sich ändern: tag, start, ende, endtag, titel, kategorie, bereich, unterart, prio (must, sehr, hoch, mittel, niedrig, moeglich, optional), status (offen, ok, teil, nein), optional (true = unverbindliches Fenster, false = fest eingeplanter Block)\n'
@@ -22971,7 +22971,7 @@ function kcIsT(s){ return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(s||'')); }
 function kcBFmt(tag,s,e){ return lpDayLbl(tag)+' '+lpFmtShort(tag)+' '+s+'–'+e; }
 function kcTask(id){ return clTasks().find(function(t){ return t.id===id; })||null; }
 function kcPool(id){ return lpAufgaben().find(function(a){ return a.id===id; })||null; }
-function kcUeberschn(tag,s,e,ohneId){ return wpDayList(tag).find(function(b){ return b.id!==ohneId&&(b.typ==='aufgabe'||b.typ==='fix')&&b.status!=='verschoben'&&KC_ALLTAG.indexOf(b.kategorie)<0&&lpT2M(b.start)<lpT2M(e)&&lpT2M(b.ende)>lpT2M(s); })||null; }
+function kcUeberschn(tag,s,e,ohneId){ return wpDayList(tag).find(function(b){ return b.id!==ohneId&&(b.typ==='aufgabe'||b.typ==='fix')&&b.status!=='verschoben'&&b.lage!=='unterbruch'&&b.lage!=='parallel'&&KC_ALLTAG.indexOf(b.kategorie)<0&&lpT2M(b.start)<lpT2M(e)&&lpT2M(b.ende)>lpT2M(s); })||null; }
 function kcGeschuetzt(b){ try{ return !!(wbAktiv()&&cfg('wb.aktiv')&&b&&(b.typ==='aufgabe'||b.typ==='fix')&&b.status==='offen'&&b.tag>=today()&&wbFrozenEntry(b)); }catch(e){ return false; } }
 // Beschreibt und prüft eine Aktion gegen den aktuellen Stand → {text, sub, problem, loeschen}
 function kcAktInfo(a){
@@ -22985,7 +22985,7 @@ function kcAktInfo(a){
       else if(a.kategorie&&!kcKatName(a.kategorie))o.problem='unbekannte Kategorie';
       else if(kcEt(a.tag,a.start,a.ende,a.endtag)===null)o.problem='Enddatum ungültig (vor dem Start oder mehr als 7 Tage später)';
       else if(a.tag<td)o.problem='liegt in der Vergangenheit';
-      else if(!a.optional&&(k=kcUeberschn(a.tag,a.start,kcEt(a.tag,a.start,a.ende,a.endtag)?'24:00':a.ende,null)))o.problem='überschneidet sich mit «'+k.titel+'» ('+k.start+'–'+k.ende+')';
+      else if(!a.optional&&a.lage!=='unterbruch'&&a.lage!=='parallel'&&(k=kcUeberschn(a.tag,a.start,kcEt(a.tag,a.start,a.ende,a.endtag)?'24:00':a.ende,null))){ o.warnung=true; o.sub=(o.sub?o.sub+' · ':'')+'Achtung: überschneidet sich mit «'+k.titel+'» ('+k.start+'–'+k.ende+'), darum nicht vorgehakt'; }
       break;
     case 'block_aendern':
       b=wpFind(a.id); if(!b){ o.text='Block ändern'; o.problem='Block nicht gefunden'; break; }
@@ -23050,7 +23050,7 @@ function kcKarteParse(text){
   var t=String(text||''), i=t.indexOf('```aenderungen'); if(i<0)return null; var j=t.indexOf('```',i+14), roh=t.slice(i+14,j<0?t.length:j), obj=null;
   try{ obj=JSON.parse(roh); }catch(e){ return {status:'fehler',items:[],ts:Date.now()}; }
   var l=Array.isArray(obj)?obj:(obj&&Array.isArray(obj.aktionen)?obj.aktionen:null); if(!l||!l.length)return null;
-  return {status:'offen',ts:Date.now(),zuviel:l.length>15,items:l.slice(0,15).map(function(a){ var info=kcAktInfo(a); return {a:a,an:!info.problem&&!info.loeschen,status:''}; })};
+  return {status:'offen',ts:Date.now(),zuviel:l.length>KC_MAXAKT,items:l.slice(0,KC_MAXAKT).map(function(a){ var info=kcAktInfo(a); return {a:a,an:!info.problem&&!info.loeschen&&!info.warnung,status:''}; })};
 }
 // Ausführen einer Aktion → {undo} oder {pending:true, check:fn} (Änderungsantrag offen)
 function kcAktRun(a,days){
@@ -23174,7 +23174,7 @@ function kcKarteHTML(m,mi){
       +'<span style="flex:1;min-width:0"><span style="font-size:13px;overflow-wrap:anywhere'+(info.loeschen&&offen?';color:var(--c-danger)':'')+'">'+lpEsc(info.text)+'</span>'
       +((info.problem||info.sub||(!offen&&st))?'<span class="lp-mu" style="display:block;font-size:11px">'+lpEsc((!offen&&st?st[0]+(it.antrag&&it.status==='ok'?' über Änderungsantrag':'')+(info.problem?': '+info.problem:''):(info.problem?'Nicht möglich: '+info.problem:info.sub)))+'</span>':'')+'</span></label>';
   });
-  if(K.zuviel)h+='<div class="lp-mu" style="font-size:11px;margin-top:4px">Claude hat mehr als 15 Änderungen geschickt; gezeigt werden die ersten 15.</div>';
+  if(K.zuviel)h+='<div class="lp-mu" style="font-size:11px;margin-top:4px">Claude hat mehr als '+KC_MAXAKT+' Änderungen geschickt; gezeigt werden die ersten '+KC_MAXAKT+'.</div>';
   if(offen)h+='<div class="lp-mu" style="font-size:10px;margin-top:6px">Erst «Ausführen» ändert etwas. Löschungen sind nicht vorgehakt.</div><div class="lp-row" style="justify-content:flex-end;gap:6px;margin-top:8px"><button type="button" class="lp-btn gray" data-kc2="nein" data-i="'+mi+'">Ablehnen</button><button type="button" class="lp-btn fill" data-kc2="run" data-i="'+mi+'">Ausführen</button></div>';
   else if(!K.rueck&&K.items.some(function(it){ return it.status==='ok'&&it.undo; }))h+='<div class="lp-row" style="justify-content:flex-end;margin-top:8px"><button type="button" class="lp-btn gray" data-kc2="undo" data-i="'+mi+'"><i class="ti ti-arrow-back-up"></i> Rückgängig</button></div>';
   return h+'</div>';
@@ -23529,6 +23529,115 @@ kcUndoRun=function(u,days){
   if(u.typ==='sp_restore'){ var o=JSON.parse(JSON.stringify(u.snap)); o.ts=Date.now(); if(u.geloescht)o.id=uid(); var l=spList(), i=l.findIndex(function(x){ return x.id===o.id; }); if(i>=0)l[i]=o; else l.push(o); return; }
   return _kcUndoRun_sp(u,days);
 };
+
+// ═══════════════════════════════════════════════════════════
+// WOCHENBEFEHL 2.0 · PAKET A — Lage eines Blocks (b.lage): haupt (Standard, fehlt das Feld), unterbruch, parallel.
+// unterbruch: liegt über dem Hauptblock (z. B. Mittagessen im Dienst); der Hauptblock bleibt ganz und zählt ohne diese Zeit.
+// parallel:   steht in einer eigenen Spalte daneben (z. B. Podcast im Zug); zählt in seinem Bereich, aber nicht doppelt,
+//             wenn zur gleichen Zeit schon ein Block desselben Bereichs läuft.
+// Überschneidungen zweier Hauptblöcke: Warnung mit Rückfrage (Editor) bzw. nicht vorgehakt (Claude-Karte), keine Sperre.
+// ═══════════════════════════════════════════════════════════
+var KC_MAXAKT=250;
+var WP_LAGEN=[['haupt','Hauptblock'],['unterbruch','Unterbruch'],['parallel','Parallel']];
+function wpLage(b){ return (b&&(b.lage==='unterbruch'||b.lage==='parallel'))?b.lage:'haupt'; }
+// Spuren: Unterbrüche nach allen anderen Regeln über die Blöcke legen, die sie überschneiden
+var _wpLanes_lg=wpLanes;
+wpLanes=function(list){
+  var U=list.filter(function(b){ return b.lage==='unterbruch'&&b.status!=='verschoben'; }); if(!U.length)return _wpLanes_lg(list);
+  var res=_wpLanes_lg(list.filter(function(b){ return U.indexOf(b)<0; })).slice();
+  var st=function(b){ return lpT2M(b.start); }, en=function(b){ return Math.max(lpT2M(b.ende),st(b)+15); };
+  U.forEach(function(u){
+    var ov=res.filter(function(b){ return b.typ!=='vorschlag'&&b.status!=='verschoben'&&st(b)<en(u)&&en(b)>st(u); });
+    u._c=0; u._n=1; u._sp=1; u._ol=false;
+    if(ov.length){ var L=100, R=0; ov.forEach(function(b){ var l=b._ol?b._ox:(b._c||0)*100/(b._n||1), w=b._ol?b._ow:100*(b._sp||1)/(b._n||1); if(l<L)L=l; if(l+w>R)R=l+w; }); u._ol=true; u._ox=L+(R-L)*0.07; u._ow=(R-L)*0.86; }
+    res.push(u);
+  });
+  return res;
+};
+var _wpBlockHTML_lg=wpBlockHTML;
+wpBlockHTML=function(b,z,now){
+  var h=_wpBlockHTML_lg.apply(this,arguments); if(!h||!b)return h; var lg=wpLage(b); if(lg==='haupt')return h;
+  h=h.replace('class="wp-b ','class="wp-b lg-'+(lg==='unterbruch'?'u':'p')+' ');
+  return h.replace('<span class="wp-bt">','<span class="wp-bt"><span class="lg-ico" title="'+(lg==='unterbruch'?'Unterbruch':'Parallel')+'">'+(lg==='unterbruch'?'⤵':'∥')+'</span>');
+};
+(function(){ var st=document.createElement('style'); st.textContent='.wp-b.lg-u{z-index:7 !important;box-shadow:0 0 0 2px var(--lp-bg),0 2px 8px rgba(0,0,0,.45);border-style:solid}.wp-b.lg-p{border-left-width:3px}.wp-b .lg-ico{opacity:.85;margin-right:3px;font-weight:600}'; document.head.appendChild(st); })();
+
+// Zählung: Netto-Dauer (Hauptblock ohne seine Unterbrüche; paralleler Block ohne Zeit, die ein anderer Block desselben Bereichs schon belegt)
+function lgUnion(iv){ iv=iv.slice().sort(function(a,b){ return a[0]-b[0]; }); var t=0, cur=null; iv.forEach(function(x){ if(!cur||x[0]>cur[1]){ if(cur)t+=cur[1]-cur[0]; cur=[x[0],x[1]]; } else if(x[1]>cur[1])cur[1]=x[1]; }); if(cur)t+=cur[1]-cur[0]; return t; }
+var _wbDauer_lg=wbDauer;
+function lgIv(b,base){ var s=lpDayDiff(base,b.tag)*1440+lpT2M(b.start); return [s,s+_wbDauer_lg(b)]; }
+wbDauer=function(b){
+  var d=_wbDauer_lg(b); if(!b||b.lage==='unterbruch')return d;
+  var par=b.lage==='parallel', me=lgIv(b,b.tag), cut=[], et=wpEndTag(b), ber=par?wbBereich(b):null;
+  for(var dd=lpAdd(b.tag,-1);dd<=et;dd=lpAdd(dd,1)){
+    wpBlocksOn(dd).forEach(function(x){
+      if(x===b||x.id===b.id||x.status==='verschoben'||x.typ==='vorschlag')return;
+      var hit=par?(x.lage!=='unterbruch'&&(x.lage!=='parallel'||String(x.id)<String(b.id))&&wbBereich(x)===ber):(x.lage==='unterbruch');
+      if(!hit)return; var r=lgIv(x,b.tag), a=Math.max(me[0],r[0]), z=Math.min(me[1],r[1]); if(z>a)cut.push([a,z]);
+    });
+  }
+  return Math.max(0,d-lgUnion(cut));
+};
+
+// Editor: Auswahl der Lage, Warnung bei Überschneidung zweier Hauptblöcke
+var LG={inSave:false,val:'haupt'};
+var _wpEditor_lg=wpEditor;
+wpEditor=function(id,pre){
+  var r=_wpEditor_lg.apply(this,arguments);
+  try{
+    var b=id?wpFind(id):null, tag=document.getElementById('wpm-tag'); if(!tag||document.getElementById('wpm-lage'))return r;
+    var cur=wpLage(b||pre||{}), fld=tag.closest('.lp-fld'), row=document.createElement('div'); row.className='lp-fld';
+    row.innerHTML='<label>Lage</label><div style="flex:1;min-width:0"><div class="lp-seg" id="wpm-lage" data-val="'+cur+'">'+WP_LAGEN.map(function(l){ return '<button type="button" class="'+(cur===l[0]?'on':'')+'" data-lg="'+l[0]+'"'+(b&&b.typ==='fix'?' disabled':'')+'>'+l[1]+'</button>'; }).join('')+'</div><div class="lp-mu" id="wpm-lagehint" style="font-size:10px;margin-top:3px"></div></div>';
+    fld.parentNode.insertBefore(row,fld); lgHint();
+  }catch(e){}
+  return r;
+};
+function lgHint(){ var g=document.getElementById('wpm-lage'), h=document.getElementById('wpm-lagehint'); if(!g||!h)return; var v=g.getAttribute('data-val'); h.textContent=v==='unterbruch'?'Liegt über dem Block darunter (z. B. Mittagessen im Dienst). Der Block darunter bleibt ganz und zählt ohne diese Zeit.':v==='parallel'?'Läuft gleichzeitig mit einem anderen Block und steht daneben (z. B. Podcast im Zug).':'Normaler Block. Überschneidet er einen anderen Hauptblock, fragt die App nach.'; }
+document.addEventListener('click',function(ev){ var el=ev.target.closest&&ev.target.closest('#wpm-lage [data-lg]'); if(!el)return; ev.preventDefault(); var g=document.getElementById('wpm-lage'); g.setAttribute('data-val',el.getAttribute('data-lg')); [].forEach.call(g.querySelectorAll('button'),function(x){ x.classList.toggle('on',x===el); }); lgHint(); });
+function lgKonflikt(tag,s,e,etag,ohneId){
+  var bis=etag&&etag>tag?'24:00':e;
+  return wpDayList(tag).find(function(x){ var rid=(x._real||x).id; return rid!==ohneId&&(x.typ==='aufgabe'||x.typ==='fix')&&x.status!=='verschoben'&&x.lage!=='unterbruch'&&x.lage!=='parallel'&&lpT2M(x.start)<lpT2M(bis)&&lpT2M(x.ende)>lpT2M(s); })||null;
+}
+var _wpEditorSave_lg=wpEditorSave;
+wpEditorSave=function(){
+  var host=document.getElementById('wp-modal'), id=host&&host.getAttribute('data-id'), b=id?wpFind(id):null, g=document.getElementById('wpm-lage'), v=g?g.getAttribute('data-val'):null;
+  var gv=function(i){ return (document.getElementById(i)||{}).value||''; }, tag=gv('wpm-tag'), s=gv('wpm-start'), e=gv('wpm-ende'), et=gv('wpm-etag'), typ=(document.getElementById('wpm-typ')||{getAttribute:function(){return '';}}).getAttribute('data-val');
+  if(v==='haupt'&&typ!=='fenster'&&typ!=='belohnung'&&tag&&s&&e&&(!b||b.tag!==tag||b.start!==s||b.ende!==e||wpLage(b)!=='haupt')){
+    var k=lgKonflikt(tag,s,e,et||(lpT2M(e)<=lpT2M(s)?lpAdd(tag,1):''),b&&b.id);
+    if(k&&!window.confirm('Dieser Block überschneidet sich mit «'+k.titel+'» ('+k.start+'–'+k.ende+').\n\nTrotzdem so speichern?\n\nTipp: Als «Unterbruch» oder «Parallel» markiert gibt es keine Überschneidung.'))return;
+  }
+  LG.inSave=true; LG.val=v; var vorher=b?wpLage(b):null;
+  try{ if(b&&v){ if(v==='haupt')delete b.lage; else b.lage=v; } return _wpEditorSave_lg.apply(this,arguments); }
+  finally{ LG.inSave=false; if(b&&v&&vorher!==v&&wpFind(b.id)){ lpTouch(b); saveD(); try{ wpRender(); }catch(x){} } }
+};
+var _wpNew_lg=wpNew;
+wpNew=function(o){ var b=_wpNew_lg(o); if(LG.inSave&&LG.val&&LG.val!=='haupt')b.lage=LG.val; return b; };
+
+// Claude: Feld «lage» bei block_neu und block_aendern
+var _kcAendPrompt_lg=kcAendPrompt;
+kcAendPrompt=function(){ return _kcAendPrompt_lg()+'\n\nLage eines Blocks (Feld «lage» bei block_neu und block_aendern): haupt (Standard), unterbruch (liegt über einem Hauptblock, z. B. Mittagessen während des Dienstes; den Hauptblock dafür NICHT aufteilen) oder parallel (läuft gleichzeitig daneben, z. B. Podcast während der Zugfahrt oder ein Match während des Packens). Überschneidet ein neuer Hauptblock einen anderen, zeigt die App eine Warnung und hakt ihn nicht vor; wähle darum bei bewussten Überschneidungen unterbruch oder parallel.'; };
+var _kcAktInfo_lg=kcAktInfo;
+kcAktInfo=function(a){
+  var o=_kcAktInfo_lg(a); if(!a||(a.typ!=='block_neu'&&a.typ!=='block_aendern')||a.lage==null)return o;
+  if(['haupt','unterbruch','parallel'].indexOf(a.lage)<0){ if(!o.problem)o.problem='unbekannte Lage'; return o; }
+  if(a.typ==='block_neu'){ if(a.lage!=='haupt')o.text+=' · '+(a.lage==='unterbruch'?'Unterbruch':'parallel'); return o; }
+  var b=wpFind(a.id); if(!b)return o;
+  if(a.lage!==wpLage(b)){ o.text=o.text.replace(/: keine Änderung$/,':')+(o.text.indexOf('keine Änderung')>=0?'':' ·')+' wird '+(a.lage==='haupt'?'Hauptblock':a.lage==='unterbruch'?'Unterbruch':'parallel'); if(o.problem==='ändert nichts')o.problem=''; }
+  return o;
+};
+var _kcAktRun_lg=kcAktRun;
+kcAktRun=function(a,days){
+  var lg=(a&&(a.typ==='block_neu'||a.typ==='block_aendern')&&['haupt','unterbruch','parallel'].indexOf(a.lage)>=0)?a.lage:null;
+  if(a&&a.typ==='block_aendern'&&lg){ var b=wpFind(a.id); if(b&&lg!==wpLage(b)){ var snap=JSON.parse(JSON.stringify(b)), keys=Object.keys(a).filter(function(k){ return ['typ','id','lage','grund'].indexOf(k)<0; });
+    if(lg==='haupt')delete b.lage; else b.lage=lg; lpTouch(b); days[b.tag]=1;
+    if(!keys.length)return {undo:{typ:'block_restore',snap:snap}};
+    var r=_kcAktRun_lg(a,days); if(r&&r.undo&&r.undo.snap)r.undo.snap=snap; return r; } }
+  var r2=_kcAktRun_lg(a,days);
+  if(a&&a.typ==='block_neu'&&lg&&lg!=='haupt'&&r2&&r2.undo&&r2.undo.id){ var nb=wpFind(r2.undo.id); if(nb){ nb.lage=lg; lpTouch(nb); } }
+  return r2;
+};
+var _kcBlockLine_lg=kcBlockLine;
+kcBlockLine=function(b,dat){ var l=_kcBlockLine_lg(b,dat), lg=wpLage(b); return lg==='haupt'?l:l.replace(/ (—|#)/,' ('+(lg==='unterbruch'?'Unterbruch':'parallel')+') $1').replace(/(\])$/,'$1 ('+(lg==='unterbruch'?'Unterbruch':'parallel')+')'); };
 
 // ═══════════════════════════════════════════════════════════
 // MEHRTÄGIGE BLÖCKE — ein Block kann nach Mitternacht oder an einem späteren Tag enden (b.endTag > b.tag, höchstens 7 Tage).
