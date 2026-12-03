@@ -24576,6 +24576,54 @@ var _ckpParse_d=ckpParse;
 ckpParse=function(text){ var o=null; try{ o=JSON.parse(text); }catch(e){} if(o&&o.format==='sos-checkpoint'&&+o.version===2){ setTimeout(function(){ try{ ckpClose(); }catch(e){} wbdBuild&&wbdOpen(wbdBuild(o)); },0); return {err:'Version 2: wird in der Wochenvorschau geöffnet …'}; } return _ckpParse_d(text); };
 
 // ═══════════════════════════════════════════════════════════
+// MATCH-FENSTER IM WOCHENPLAN: antippen öffnet einen Dialog. «Schaue ich?» (live, im Hintergrund, nachschauen, nicht),
+// «Fest einplanen» macht daraus einen normalen, voll bearbeitbaren Block, «Spiel bearbeiten» öffnet das Spiel.
+// Gibt es am Tag schon einen eigenen Block mit beiden Teams zur gleichen Zeit, entfällt das automatische Fenster.
+// ═══════════════════════════════════════════════════════════
+function mfWort(s){ return dpNorm(s).split(' ').filter(function(w){ return w.length>=4&&['club','city','united','football'].indexOf(w)<0; }).sort(function(a,b){ return b.length-a.length; })[0]||dpNorm(s); }
+function mfEigenerBlock(s,d,w){
+  if(mdIstPlatzhalter(s))return null; var h=mfWort(s.heim), g=mfWort(s.gast); if(!h||!g)return null;
+  return wpBlocksOn(d).find(function(b){ if(b.status==='verschoben'||String(b.id).indexOf('md:')===0)return false; var t=dpNorm(b.titel); return t.indexOf(h)>=0&&t.indexOf(g)>=0&&lpT2M(b.start)<lpT2M(w.ende)&&lpT2M(b.ende)>lpT2M(w.start); })||null;
+}
+var _mdWindows_mf=mdWindows;
+mdWindows=function(d){
+  return _mdWindows_mf(d).filter(function(w){
+    if(String(w.id).indexOf('md:')!==0)return true; var s=mdFind(String(w.id).slice(3)); if(!s)return true;
+    if(mfEigenerBlock(s,d,w))return false; if(s.dabei==='nein')w._mfNein=true; else if(s.dabei==='ja')w._mfJa=true; return true;
+  });
+};
+var _wpBlockHTML_mf=wpBlockHTML;
+wpBlockHTML=function(b,z,now){
+  var h=_wpBlockHTML_mf.apply(this,arguments); if(!h||!b||String(b.id).indexOf('md:')!==0)return h;
+  h=h.replace('class="wp-b ','class="wp-b mf-win'+(b._mfNein?' dj-nein':b._mfJa?' dj-ja':'')+' ');
+  return h.replace('<span class="wp-bi">','<span class="wp-bi">'+(b._mfNein?'✗':b._mfJa?'✓':''));
+};
+(function(){ var st=document.createElement('style'); st.textContent='.wp-b.mf-win{cursor:pointer}'; document.head.appendChild(st); })();
+function mfFenster(id){ var s=mdFind(id); if(!s)return null; for(var i=-1;i<=1;i++){ var d=lpAdd(s.date,i), w=_mdWindows_mf(d).find(function(x){ return x.id==='md:'+id; }); if(w)return w; } return null; }
+var MF_WAHL=[['live','Ja, live'],['hintergrund','Im Hintergrund'],['nachschauen','Nachschauen'],['nein','Nein']];
+exMatchDlg=function(mid){
+  var s=mdFind(mid); if(!s)return; var w=mfFenster(mid), cur=s.dabei==='nein'?'nein':(s.status||'');
+  var lo=mdLokal(s.date,s.time);
+  syModal('ex-md','<div class="lp-cap">MATCH IM WOCHENPLAN</div><div style="font-size:15px;font-weight:500;margin:6px 0 2px">'+lpEsc(mdName(s))+'</div><div class="lp-mu" style="font-size:12px;margin-bottom:10px">'+lpEsc(lpDayLbl(s.date)+' '+lpFmt(s.date)+(s.time?' · '+s.time+' CH':'')+(lo?' · '+lo.zeit+' Lokalzeit':'')+(s.typ?' · '+s.typ:''))+(s.notiz?'<br><i class="ti ti-note"></i> '+lpEsc(s.notiz):'')+'</div>'
+    +'<div class="lp-mu" style="font-size:12px;margin-bottom:4px">Schaust du es?</div><div class="lp-seg" style="margin-bottom:6px">'+MF_WAHL.map(function(x){ return '<button type="button" class="'+(cur===x[0]?'on':'')+'" data-mf="wahl" data-v="'+x[0]+'" data-id="'+lpEsc(mid)+'">'+x[1]+'</button>'; }).join('')+'</div>'
+    +'<div class="lp-mu" style="font-size:11px;margin-bottom:12px">«Im Hintergrund» steht als paralleler Block daneben, «Nachschauen» erscheint nicht zur Anstosszeit, «Nein» bleibt durchgestrichen sichtbar.</div>'
+    +'<div class="lp-row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">'+(w?'<button type="button" class="lp-btn fill" data-mf="fest" data-id="'+lpEsc(mid)+'"><i class="ti ti-pencil"></i> Fest einplanen und bearbeiten</button>':'')+'<button type="button" class="lp-btn gray" data-mf="spiel" data-id="'+lpEsc(mid)+'">Spiel bearbeiten</button></div>'
+    +'<div class="lp-row" style="gap:6px;flex-wrap:wrap;justify-content:space-between;margin-top:10px"><span class="lp-row" style="gap:6px"><button type="button" class="lp-btn gray" data-ex="md-unfav" data-id="'+lpEsc(mid)+'">Favorit entfernen</button><button type="button" class="lp-btn gray" data-ex="md-hide" data-id="'+lpEsc(mid)+'">Aus dem Plan entfernen</button></span><button type="button" class="lp-btn gray" data-ex="close">Schliessen</button></div>');
+};
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest&&ev.target.closest('[data-mf]'); if(!el)return; ev.preventDefault(); ev.stopPropagation(); var a=el.getAttribute('data-mf'), id=el.getAttribute('data-id'), s=mdFind(id); if(!s)return;
+  var zu=function(){ var m=document.getElementById('ex-md'); if(m)m.remove(); };
+  if(a==='wahl'){ var v=el.getAttribute('data-v'), alt={status:s.status,dabei:s.dabei,planAus:s.planAus};
+    if(v==='nein'){ s.dabei='nein'; } else { delete s.dabei; s.status=v; if(v==='live')s.dabei='ja'; } s.planAus=false; s.updatedAt=Date.now(); s.ts=Date.now(); saveD(); zu(); try{ wpRender(); mdRender(); }catch(e){}
+    return pdUndoPush(v==='nein'?'Match: schaue ich nicht':'Match: '+(MF_WAHL.find(function(x){ return x[0]===v; })||['',''])[1],function(){ ['status','dabei','planAus'].forEach(function(k){ if(alt[k]==null)delete s[k]; else s[k]=alt[k]; }); saveD(); try{ wpRender(); }catch(e){} }); }
+  if(a==='spiel'){ zu(); return mdcDialog(id); }
+  if(a==='fest'){ var w=mfFenster(id); if(!w)return; var b=wpNew({tag:w.tag,start:w.start,ende:w.ende,titel:w.titel,kategorie:'freizeit',typ:'aufgabe',quelle:'match:'+id}); b.bereich='frei'; b.unter='fussball'; if(w.lage==='parallel')b.lage='parallel'; if(s.notiz)b.notiz=s.notiz;
+    wpAdd(b); saveD(); zu(); try{ wpRender(); }catch(e){} wpEditor(b.id); return showToast('Fest eingeplant: jetzt ein normaler Block, den du bearbeiten kannst.','ok'); }
+});
+// Antippen des Fensters öffnet den Dialog (nicht nur der Stift)
+document.addEventListener('click',function(ev){ var el=ev.target.closest&&ev.target.closest('#wp-root .wp-b[data-wpb^="md:"]'); if(!el||ev.target.closest('[data-wpe]'))return; if(typeof WD!=='undefined'&&WD.sup)return; ev.preventDefault(); ev.stopPropagation(); exMatchDlg(el.getAttribute('data-wpb').slice(3)); },true);
+
+// ═══════════════════════════════════════════════════════════
 // MEHRTÄGIGE BLÖCKE — ein Block kann nach Mitternacht oder an einem späteren Tag enden (b.endTag > b.tag, höchstens 7 Tage).
 // Er bleibt EIN Block (gehört zum Starttag, zählt dort einmal mit seiner ganzen Dauer). Im Raster wird er pro Tag als Stück
 // gezeichnet (wpDayList liefert Kopien mit _mt: a = Anfang, m = Mitte, e = Ende; die Kennung bleibt die des echten Blocks).
