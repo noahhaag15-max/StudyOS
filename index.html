@@ -24144,6 +24144,431 @@ var _kcUndoRun_sr=kcUndoRun;
 kcUndoRun=function(u,days){ if(u&&u.typ==='sr_restore'){ var d2=srRestore(u.snaps||[],!!u.geloescht,false); Object.keys(d2).forEach(function(d){ days[d]=1; }); return; } return _kcUndoRun_sr(u,days); };
 
 // ═══════════════════════════════════════════════════════════
+// WOCHENBEFEHL 2.0 · PAKET D1 — Sammelpaket (sos-checkpoint v2), Wochenvorschau, Anwenden, Bericht, Rückgängig.
+// Ein Paket = {format:'sos-checkpoint',version:2,range:{von,bis},titel,ops:[{op:'createBlock',…}],fragen:[…]}.
+// Die Operationen nutzen dieselben Felder wie die Claude-Aktionen (block_neu usw.), siehe WBD_OPS.
+// Nichts wird ohne Bestätigung in der Vorschau angewendet. Rückfrage-Fälle sind markiert und nicht vorgehakt.
+// ═══════════════════════════════════════════════════════════
+var WBD_OPS={createBlock:'block_neu',updateBlock:'block_aendern',deleteBlock:'block_loeschen',createTask:'aufgabe_neu',updateTask:'aufgabe_aendern',deleteTask:'aufgabe_loeschen',
+  createMatch:'spiel_neu',updateMatch:'spiel_aendern',deleteMatch:'spiel_loeschen',createEvent:'event_neu',editSeries:'serie_aendern',endSeries:'serie_beenden',createSpan:'spanne_neu',updateSpan:'spanne_aendern',
+  addPerson:'person_neu',replaceOccurrence:'termin_ersetzen',toBacklog:'in_backlog',replaceRange:'ersetzen'};
+var WBD={ctx:null,batch:null};
+// ── zusätzliche Aktionen: person_neu, termin_ersetzen ──
+var _kcAktInfo_d=kcAktInfo;
+kcAktInfo=function(a){
+  if(a&&a.typ==='person_neu'){ var n=String(a.name||'').trim(), da=psNamen().some(function(x){ return x.toLowerCase()===n.toLowerCase(); }); return {text:'Neue Person: '+n,sub:String(a.grund||''),problem:!n?'Name fehlt':(da?'gibt es schon':''),loeschen:false}; }
+  if(a&&a.typ==='termin_ersetzen'){
+    var b=wpFind(a.id), l=b?srMitglieder(b):[], t=l.find(function(x){ return x.tag===a.datum; });
+    if(!b||!t){ return {text:'Serientermin ersetzen'+(b?' «'+b.titel+'»':'')+(kcIsD(a.datum)?' am '+lpFmtShort(a.datum):''),sub:'',problem:!b?'Serie nicht gefunden':'kein Termin der Serie an diesem Datum',loeschen:false}; }
+    var x=JSON.parse(JSON.stringify(a)); x.typ='block_aendern'; x.id=t.id; delete x.datum; var o=kcAktInfo(x); o.text=o.text.replace(/^«/,'Serientermin «')+' (als Ausnahme)'; return o;
+  }
+  return _kcAktInfo_d(a);
+};
+var _kcAktRun_d=kcAktRun;
+kcAktRun=function(a,days){
+  if(a&&a.typ==='person_neu'){ var n=psAdd(a.name), p=psListe().find(function(x){ return x.name===n; }); return {undo:{typ:'person_weg',id:p&&p.id}}; }
+  if(a&&a.typ==='termin_ersetzen'){ var b=wpFind(a.id), t=srMitglieder(b).find(function(x){ return x.tag===a.datum; }); srFestigen(b); var x=JSON.parse(JSON.stringify(a)); x.typ='block_aendern'; x.id=t.id; delete x.datum; var r=kcAktRun(x,days); var t2=wpFind(t.id); if(t2){ t2.serieAusnahme=true; if(String(t2.quelle||'').indexOf('ics:')===0)t2.icsFest=true; } return r; }
+  return _kcAktRun_d(a,days);
+};
+var _kcUndoRun_d=kcUndoRun;
+kcUndoRun=function(u,days){ if(u&&u.typ==='person_weg'){ if(u.id){ markDeleted(u.id); D.personen=psListe().filter(function(p){ return p.id!==u.id; }); } return; } return _kcUndoRun_d(u,days); };
+// Überschneidungen innerhalb des Pakets: zu löschende Blöcke zählen nicht, neue Hauptblöcke schon
+var _kcUeberschn_d=kcUeberschn;
+kcUeberschn=function(tag,s,e,ohneId){
+  var C=WBD.ctx; if(!C)return _kcUeberschn_d(tag,s,e,ohneId);
+  var ov=function(a1,a2){ return lpT2M(a1)<lpT2M(e)&&lpT2M(a2)>lpT2M(s); };
+  var ex=wpDayList(tag).find(function(b){ var rid=(b._real||b).id; return !C.del[rid]&&rid!==ohneId&&(b.typ==='aufgabe'||b.typ==='fix')&&b.status!=='verschoben'&&b.lage!=='unterbruch'&&b.lage!=='parallel'&&KC_ALLTAG.indexOf(b.kategorie)<0&&ov(b.start,b.ende); });
+  if(ex)return ex;
+  var n=C.neu.find(function(x){ return x.a!==C.cur&&x.tag===tag&&ov(x.start,x.ende); }); return n?{titel:n.titel,start:n.start,ende:n.ende}:null;
+};
+function wbdNorm(o){ var a=JSON.parse(JSON.stringify(o)); a.typ=WBD_OPS[a.op]||a.typ; delete a.op; if(a.kategorie&&!a.kategorien)a.kategorien=[a.kategorie]; delete a.kategorie; if(a.typ==='block_neu'&&!a.bereich&&Array.isArray(a.kategorien)&&a.kategorien[0])a.bereich=wbBereich({kategorie:a.kategorien[0],titel:a.titel||'',typ:'aufgabe'}); return a; }
+function wbdZielTag(a){
+  if(a.typ==='block_neu')return a.tag; if(a.typ==='block_aendern'||a.typ==='block_loeschen'){ var b=wpFind(a.id); return a.tag||(b&&b.tag)||''; }
+  if(a.typ==='termin_ersetzen')return a.datum; if(/^aufgabe_/.test(a.typ)){ var t=a.id?kcTask(a.id):null; return a.faellig||(t&&clDate(t))||''; }
+  if(/^spiel_/.test(a.typ)){ var m=a.id?mdFind(a.id):null; return a.datum||(m&&m.date)||''; } return '';
+}
+function wbdGruppe(a){
+  if(/^block_|^termin_|^in_backlog/.test(a.typ)&&a.typ!=='in_backlog')return wbdZielTag(a)||'Ohne Datum';
+  if(a.typ==='in_backlog'||(a.typ==='aufgabe_neu'&&!a.faellig))return 'Backlog'; if(/^aufgabe_/.test(a.typ))return 'Aufgaben'; if(/^spiel_|^event_/.test(a.typ))return 'Matches und Events';
+  if(/^serie_/.test(a.typ))return 'Serien'; if(/^spanne_/.test(a.typ))return 'Zeitspannen'; if(a.typ==='person_neu')return 'Personen'; return 'Weitere';
+}
+var WBD_ORDER={block_loeschen:0,serie_beenden:1,serie_aendern:2,termin_ersetzen:3,person_neu:4,spanne_neu:5,spanne_aendern:5,block_neu:6,block_aendern:6,in_backlog:7,aufgabe_neu:8,aufgabe_aendern:8,aufgabe_loeschen:8,spiel_neu:9,spiel_aendern:9,spiel_loeschen:9,event_neu:9};
+// Paket → Einträge der Vorschau
+function wbdBuild(pkg){
+  var R=pkg.range||{}, ops=(pkg.ops||[]).map(wbdNorm), items=[], extra=[];
+  ops.forEach(function(a){
+    if(a.typ==='ersetzen'){ var kat=(a.kategorien||[]).filter(Boolean); for(var d=a.von;kcIsD(d)&&d<=a.bis;d=lpAdd(d,1)){ wpBlocksOn(d).forEach(function(b){ if(b.quelle==='vorlage'&&b.status==='offen'&&kat.indexOf(b.kategorie)>=0)extra.push({typ:'block_loeschen',id:b.id,_auto:'Vorlage ersetzt'}); }); } return; }
+    if(a.typ==='in_backlog'){ var b=wpFind(a.id); if(b){ extra.push({typ:'aufgabe_neu',name:b.titel,notiz:a.notiz,_auto:'aus dem Wochenplan in den Backlog'}); extra.push({typ:'block_loeschen',id:b.id,_auto:'in den Backlog verschoben'}); } else extra.push({typ:'block_loeschen',id:a.id}); return; }
+    extra.push(a);
+  });
+  // automatisch: Vorlagen-Mahlzeiten und -Schlaf an Tagen ersetzen, an denen das Paket eigene Blöcke dieser Kategorie hat
+  var eigene={}; extra.forEach(function(a){ if(a.typ==='block_neu'&&a.kategorien)eigene[a.tag+'|'+a.kategorien[0]]=1; });
+  Object.keys(eigene).forEach(function(k){ var p=k.split('|'); if(['mahlzeit','schlaf'].indexOf(p[1])<0)return; wpBlocksOn(p[0]).forEach(function(b){ if(b.quelle==='vorlage'&&b.status==='offen'&&b.kategorie===p[1]&&!extra.some(function(x){ return x.typ==='block_loeschen'&&x.id===b.id; }))extra.push({typ:'block_loeschen',id:b.id,_auto:'Vorlage ersetzt (eigener Block im Wochenbefehl)'}); }); });
+  // Blöcke, die es genau so schon gibt, werden ergänzt statt neu angelegt
+  extra=extra.map(function(a){ if(a.typ!=='block_neu')return a; var ex=wpBlocksOn(a.tag).find(function(b){ return b.start===a.start&&b.ende===a.ende&&dpNorm(b.titel)===dpNorm(a.titel)&&b.status!=='verschoben'; }); if(!ex)return a; var u=JSON.parse(JSON.stringify(a)); u.typ='block_aendern'; u.id=ex.id; ['tag','start','ende','titel','bereich'].forEach(function(k){ delete u[k]; }); u._dup=true; return u; });
+  var del={}; extra.forEach(function(a){ if(a.typ==='block_loeschen')del[a.id]=1; });
+  var neu=extra.filter(function(a){ return a.typ==='block_neu'&&!a.optional&&a.lage!=='unterbruch'&&a.lage!=='parallel'&&KC_ALLTAG.indexOf((a.kategorien||[])[0])<0; }).map(function(a){ var mt=kcIsT(a.start)&&kcIsT(a.ende)&&lpT2M(a.ende)<=lpT2M(a.start); return {a:a,tag:a.tag,start:a.start,ende:mt?'24:00':a.ende,titel:a.titel}; });
+  WBD.ctx={del:del,neu:neu,cur:null};
+  try{
+    extra.forEach(function(a,i){
+      WBD.ctx.cur=a; var info=kcAktInfo(a), flags=[], zt=wbdZielTag(a);
+      if(info.warnung)flags.push('Überschneidung mit einem Hauptblock');
+      if(R.von&&zt&&(zt<R.von||zt>R.bis)&&/^block_|_aendern|_loeschen|serie_|termin_/.test(a.typ))flags.push('ausserhalb des Zeitraums '+lpFmtShort(R.von)+'–'+lpFmtShort(R.bis));
+      if(a.typ==='serie_beenden'){ var sb=wpFind(a.id), ml=sb?srMitglieder(sb):[]; if(ml.length&&a.ab<=ml[0].tag)flags.push('löscht die ganze Serie'); }
+      if(/_aendern$|_loeschen$/.test(a.typ)&&pkg.quelle==='claude'&&!a._imBefehl&&R.von&&zt&&(zt<R.von||zt>R.bis))flags.push('kommt im Befehl nicht vor');
+      if(a._frage)flags.push(a._frage);
+      var lg=a.lage||(a.typ==='block_aendern'&&wpFind(a.id)?wpLage(wpFind(a.id)):'');
+      items.push({a:a,i:i,grp:wbdGruppe(a),text:info.text,sub:[info.sub,a._auto,a._dup?'gibt es schon: wird ergänzt':''].filter(Boolean).join(' · '),problem:info.problem,flags:flags,an:!info.problem&&!flags.length,status:'',lage:lg,sort:WBD_ORDER[a.typ]==null?10:WBD_ORDER[a.typ],zeit:a.start||(a.typ==='block_aendern'&&wpFind(a.id)?wpFind(a.id).start:'')||''});
+    });
+  } finally { WBD.ctx=null; }
+  return {pkg:pkg,items:items,unklar:(pkg.unklar||[]),fragen:(pkg.fragen||[])};
+}
+// ── Vorschau ──
+function wbdGruppenSort(items){ var g={}, order=[]; items.forEach(function(it,ix){ it.ix=ix; if(!g[it.grp]){ g[it.grp]=[]; order.push(it.grp); } g[it.grp].push(it); });
+  var rank=function(k){ return kcIsD(k)?'1'+k:({'Serien':'0a','Personen':'0b','Zeitspannen':'0c','Aufgaben':'2a','Backlog':'2b','Matches und Events':'2c','Weitere':'3'}[k]||'3'); };
+  order.sort(function(a,b){ return rank(a)<rank(b)?-1:1; });
+  order.forEach(function(k){ g[k].sort(function(x,y){ return (x.zeit||'99')<(y.zeit||'99')?-1:(x.zeit||'99')>(y.zeit||'99')?1:(x.lage==='haupt'||!x.lage?0:1)-(y.lage==='haupt'||!y.lage?0:1); }); });
+  return {g:g,order:order}; }
+function wbdOpen(batch,opt){
+  opt=opt||{}; WBD.batch=batch; batch.test=!!opt.test; var B=batch, P=B.pkg, n=B.items.length, ok=B.items.filter(function(x){ return !x.problem; }).length, fl=B.items.filter(function(x){ return x.flags.length&&!x.problem; }).length, S=wbdGruppenSort(B.items);
+  var h='<div class="lp-row" style="justify-content:space-between;align-items:center;margin-bottom:4px"><span class="lp-cap">'+(B.test?'PARSER-TEST · ':'')+'WOCHENVORSCHAU</span><button type="button" class="lp-x" data-wbd="zu">✕</button></div>'
+    +'<div style="font-size:15px;font-weight:500">'+lpEsc(P.titel||'Wochenbefehl')+'</div><div class="lp-mu" style="font-size:12px;margin-bottom:8px">'+(P.range&&P.range.von?lpEsc(lpFmtShort(P.range.von)+'–'+lpFmtShort(P.range.bis))+' · ':'')+n+' Einträge · '+(n-ok)+' nicht möglich · '+fl+' mit Rückfrage (nicht vorgehakt)'+(B.unklar.length?' · '+B.unklar.length+' unklar':'')+'</div>'
+    +'<div class="lp-row" style="gap:6px;margin-bottom:8px;flex-wrap:wrap"><button type="button" class="lp-btn gray" data-wbd="alle" style="padding:3px 10px">Alles annehmen</button><button type="button" class="lp-btn gray" data-wbd="keine" style="padding:3px 10px">Nichts</button></div><div id="wbd-list" style="max-height:56vh;overflow-y:auto;overscroll-behavior:contain">';
+  S.order.forEach(function(k){ var l=S.g[k];
+    h+='<div class="lp-row" style="justify-content:space-between;align-items:center;margin:10px 0 4px;position:sticky;top:0;background:var(--lp-card,#11161d);z-index:1;padding:2px 0"><span class="lp-cap">'+lpEsc(kcIsD(k)?lpDayLbl(k)+' '+lpFmtShort(k):k)+' <span class="lp-mu" style="text-transform:none;letter-spacing:0">· '+l.length+'</span></span><span class="lp-row" style="gap:4px"><button type="button" class="wp-pill" data-wbd="tag-an" data-g="'+lpEsc(k)+'" style="font-size:10px">alle</button><button type="button" class="wp-pill" data-wbd="tag-aus" data-g="'+lpEsc(k)+'" style="font-size:10px">keine</button></span></div>';
+    l.forEach(function(it){ var ein=(it.lage==='unterbruch'||it.lage==='parallel'), loe=/_loeschen$|serie_beenden/.test(it.a.typ);
+      h+='<label class="hg-ln" style="align-items:flex-start;gap:8px;'+(ein?'margin-left:18px;':'')+(it.problem?'opacity:.6;':'cursor:pointer;')+'"><input type="checkbox" data-wbdi="'+it.ix+'"'+(it.an?' checked':'')+(it.problem?' disabled':'')+' style="margin-top:3px"/><span style="flex:1;min-width:0"><span style="font-size:13px;overflow-wrap:anywhere'+(loe?';color:var(--c-danger)':'')+'">'+(ein?(it.lage==='unterbruch'?'↳ ':'∥ '):'')+lpEsc(it.text)+'</span>'
+        +((it.problem||it.flags.length||it.sub)?'<span class="lp-mu" style="display:block;font-size:11px">'+lpEsc([it.problem?'Nicht möglich: '+it.problem:'',it.flags.length?'Rückfrage: '+it.flags.join(', '):'',it.sub].filter(Boolean).join(' · '))+'</span>':'')+'</span></label>'; });
+  });
+  if(B.unklar.length)h+='<div class="lp-cap" style="margin:12px 0 4px;color:var(--c-work)">UNKLAR · NICHT IN DER VORSCHAU</div>'+B.unklar.map(function(u){ return '<div class="hg-ln" style="align-items:flex-start"><span style="flex:1;min-width:0;font-size:12px"><span class="lp-mono" style="font-size:11px">'+lpEsc(u.zeile)+'</span><span class="lp-mu" style="display:block;font-size:11px">'+lpEsc(u.grund)+'</span></span></div>'; }).join('');
+  if(B.fragen.length)h+='<div class="lp-cap" style="margin:12px 0 4px">RÜCKFRAGEN</div>'+B.fragen.map(function(f){ return '<div class="hg-ln"><span style="font-size:12px">'+lpEsc(f)+'</span></div>'; }).join('');
+  h+='</div>'+(B.unklar.length&&!B.test&&lbKiKey()?'<div class="lp-row" style="justify-content:flex-start;margin-top:8px"><button type="button" class="lp-btn gray" data-wbd="klaeren" style="padding:4px 10px"><i class="ti ti-sparkles"></i> Unklares von Claude klären lassen</button></div>':'')
+    +(B.test?'<div class="lp-mu" style="font-size:12px;margin-top:10px">Testmodus: Hier wird nichts angewendet.</div>':'<label class="lp-row" style="gap:6px;font-size:12px;margin-top:10px;cursor:pointer"><input type="checkbox" id="wbd-backup" checked/> vorher Backup herunterladen</label>')
+    +'<div class="lp-row" style="justify-content:flex-end;gap:6px;margin-top:8px"><button type="button" class="lp-btn gray" data-wbd="zu">'+(B.test?'Schliessen':'Abbrechen')+'</button>'+(B.test?'':'<button type="button" class="lp-btn fill" data-wbd="go">Anwenden (<span id="wbd-n">0</span>)</button>')+'</div>';
+  var m=syModal('wbd-dlg',h); m.firstChild.style.maxWidth='720px'; wbdZaehl();
+}
+function wbdZaehl(){ var B=WBD.batch, el=document.getElementById('wbd-n'); [].forEach.call(document.querySelectorAll('#wbd-dlg [data-wbdi]'),function(c){ var it=B.items[+c.getAttribute('data-wbdi')]; if(it)it.an=c.checked; }); if(el)el.textContent=B.items.filter(function(x){ return x.an&&!x.problem; }).length; }
+document.addEventListener('change',function(ev){ if(ev.target&&ev.target.getAttribute&&ev.target.getAttribute('data-wbdi')!=null)wbdZaehl(); });
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest&&ev.target.closest('[data-wbd]'); if(!el)return; ev.preventDefault(); var a=el.getAttribute('data-wbd'), B=WBD.batch;
+  var setze=function(f,v){ [].forEach.call(document.querySelectorAll('#wbd-dlg [data-wbdi]'),function(c){ var it=B.items[+c.getAttribute('data-wbdi')]; if(it&&!it.problem&&f(it))c.checked=v; }); wbdZaehl(); };
+  if(a==='zu'){ var m=document.getElementById('wbd-dlg'); if(m)m.remove(); return; }
+  if(a==='alle')return setze(function(){ return true; },true);
+  if(a==='keine')return setze(function(){ return true; },false);
+  if(a==='tag-an')return setze(function(it){ return it.grp===el.getAttribute('data-g'); },true);
+  if(a==='tag-aus')return setze(function(it){ return it.grp===el.getAttribute('data-g'); },false);
+  if(a==='go')return wbdApply(B);
+  if(a==='klaeren')return wbdKlaeren(B);
+  if(a==='undo')return wbdUndo();
+  if(a==='bericht')return wbdBerichtZeigen();
+});
+// ── Anwenden ──
+function wbdChk(a,r){
+  var id=null, art=null;
+  if(a.typ==='block_neu'){ art='block'; id=r&&r.undo&&r.undo.id; } else if(a.typ==='block_aendern'||a.typ==='termin_ersetzen'){ art='block'; id=a.typ==='block_aendern'?a.id:null; }
+  else if(a.typ==='aufgabe_neu'){ art='task'; id=r&&r.undo&&r.undo.id; } else if(a.typ==='aufgabe_aendern'){ art='task'; id=a.id; }
+  else if(a.typ==='spiel_neu'){ art='match'; id=r&&r.undo&&r.undo.id; } else if(a.typ==='spiel_aendern'){ art='match'; id=a.id; }
+  return id?{art:art,id:id}:null;
+}
+function wbdObj(c){ return c.art==='block'?wpFind(c.id):c.art==='task'?kcTask(c.id):c.art==='match'?mdFind(c.id):null; }
+function wbdApply(B){
+  var sel=B.items.filter(function(x){ return x.an&&!x.problem; }); if(!sel.length){ showToast('Nichts angehakt.'); return; }
+  if((document.getElementById('wbd-backup')||{}).checked){ try{ sosDownloadJson('study-os-vor-wochenbefehl'); }catch(e){} }
+  var q=B.items.slice().sort(function(x,y){ return x.sort-y.sort; }), days={}, done=[];
+  var m=document.getElementById('wbd-dlg'); if(m)m.remove();
+  var fertig=function(){
+    saveD(); B.items.forEach(function(it){ if(it.chk){ var o=wbdObj(it.chk); it.chk.ts=o?o.ts:null; } });
+    var undo=done.filter(function(it){ return it.status==='ok'&&it.undo; }).map(function(it){ return {text:it.text,undo:it.undo,chk:it.chk||null}; });
+    try{ localStorage.setItem('sos_wbd_last',JSON.stringify({ts:Date.now(),titel:B.pkg.titel||'Wochenbefehl',items:undo,rueck:false})); }catch(e){}
+    var ber=wbdBericht(B); if(!Array.isArray(D.wbImporte))D.wbImporte=[]; D.wbImporte.push({id:'imp:'+uid(),ts:Date.now(),format:'sos-checkpoint v2',datum:(B.pkg.range||{}).von||'',art:String(B.pkg.titel||'Wochenbefehl').slice(0,60),anzahl:ber.angewendet,bericht:ber});
+    KC.wbdNote=wbdBerichtText(ber); kcNachAenderung(days); try{ wpRender(); }catch(e){} wbdBerichtZeigen(ber);
+  };
+  var next=function(){
+    var it=q.shift(); if(!it)return fertig();
+    if(it.problem){ it.status='unmoeglich'; return next(); }
+    if(!it.an){ it.status='abgelehnt'; return next(); }
+    try{
+      var r=kcAktRun(it.a,days);
+      if(r&&r.pending){ var iv=setInterval(function(){ if(WBA.ctx)return; clearInterval(iv); it.status=r.check()?'ok':'abgelehnt'; it.antrag=true; done.push(it); next(); },300); return; }
+      it.status='ok'; it.undo=(r&&r.undo)||null; it.chk=wbdChk(it.a,r); kcLogAdd(it.text,'ok');
+      if(it.a.typ==='aufgabe_neu'&&it.a.notiz&&r&&r.undo){ var tn=kcTask(r.undo.id); if(tn&&!tn.notizen)tn.notizen=String(it.a.notiz).slice(0,300); }
+    }catch(e){ it.status='fehler'; it.grund=String((e&&e.message)||e).slice(0,140); }
+    done.push(it); next();
+  };
+  next();
+}
+function wbdBericht(B){
+  var r={titel:B.pkg.titel||'Wochenbefehl',range:B.pkg.range||{},perTag:{},matches:[],angewendet:0,abgelehnt:[],gescheitert:[],unklar:B.unklar.map(function(u){ return u.zeile+' — '+u.grund; })};
+  B.items.forEach(function(it){
+    if(it.status==='ok'){ r.angewendet++; if(it.a.typ==='block_neu')r.perTag[it.a.tag]=(r.perTag[it.a.tag]||0)+1; if(it.a.typ==='spiel_neu')r.matches.push(it.text.replace(/^Neue[rs]? (Spiel|Platzhalter): /,'')); }
+    else if(it.status==='abgelehnt')r.abgelehnt.push(it.text+(it.antrag?' (Änderungsantrag abgebrochen)':''));
+    else if(it.status==='unmoeglich'||it.status==='fehler')r.gescheitert.push(it.text+' — '+(it.problem||it.grund||'Fehler'));
+  });
+  return r;
+}
+function wbdBerichtText(r){ return '[Bericht der App zum letzten Wochenbefehl «'+r.titel+'»: '+r.angewendet+' angewendet; neue Blöcke pro Tag: '+(Object.keys(r.perTag).sort().map(function(d){ return lpDayLbl(d)+' '+lpFmtShort(d)+' '+r.perTag[d]; }).join(', ')||'keine')+'; Matches: '+(r.matches.join('; ')||'keine')+'; von Noah abgelehnt: '+(r.abgelehnt.join('; ')||'nichts')+'; gescheitert: '+(r.gescheitert.join('; ')||'nichts')+(r.unklar.length?'; unklar geblieben: '+r.unklar.join('; '):'')+'.]'; }
+function wbdLetzter(){ var l=(D.wbImporte||[]).filter(function(x){ return x&&x.bericht; }); return l.length?l[l.length-1]:null; }
+function wbdBerichtZeigen(r){
+  r=r||((wbdLetzter()||{}).bericht); if(!r){ showToast('Noch kein Bericht vorhanden.'); return; }
+  var last=null; try{ last=JSON.parse(localStorage.getItem('sos_wbd_last')||'null'); }catch(e){}
+  var tage=Object.keys(r.perTag).sort(), li=function(l){ return l.length?l.map(function(x){ return '<div class="hg-ln"><span style="font-size:12px;overflow-wrap:anywhere">'+lpEsc(x)+'</span></div>'; }).join(''):'<div class="lp-mu" style="font-size:12px">keine</div>'; };
+  syModal('wbd-ber','<div class="lp-row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><span class="lp-cap">BERICHT · '+lpEsc(r.titel)+'</span><button type="button" class="lp-x" data-wbd="ber-zu">✕</button></div>'
+    +'<div style="font-size:14px;margin-bottom:8px">'+r.angewendet+' angewendet · '+r.abgelehnt.length+' abgelehnt · '+r.gescheitert.length+' gescheitert</div>'
+    +'<div class="lp-cap" style="margin:8px 0 4px">NEUE BLÖCKE PRO TAG</div>'+(tage.length?'<div class="lp-row" style="flex-wrap:wrap;gap:6px">'+tage.map(function(d){ return '<span class="wp-pill">'+lpEsc(lpDayLbl(d)+' '+lpFmtShort(d))+' · '+r.perTag[d]+'</span>'; }).join('')+'</div>':'<div class="lp-mu" style="font-size:12px">keine</div>')
+    +'<div class="lp-cap" style="margin:10px 0 4px">MATCHES</div>'+li(r.matches)+'<div class="lp-cap" style="margin:10px 0 4px">VON DIR ABGELEHNT</div>'+li(r.abgelehnt)+'<div class="lp-cap" style="margin:10px 0 4px">GESCHEITERT</div>'+li(r.gescheitert)+(r.unklar&&r.unklar.length?'<div class="lp-cap" style="margin:10px 0 4px">UNKLAR GEBLIEBEN</div>'+li(r.unklar):'')
+    +'<div class="lp-row" style="justify-content:flex-end;gap:6px;margin-top:12px">'+(last&&!last.rueck&&last.items.length?'<button type="button" class="lp-btn gray" data-wbd="undo"><i class="ti ti-arrow-back-up"></i> Rückgängig: letzter Wochenbefehl</button>':'')+'<button type="button" class="lp-btn fill" data-wbd="ber-zu">Schliessen</button></div>');
+}
+document.addEventListener('click',function(ev){ var el=ev.target.closest&&ev.target.closest('[data-wbd="ber-zu"]'); if(el){ ev.preventDefault(); var m=document.getElementById('wbd-ber'); if(m)m.remove(); } });
+// ── Rückgängig: letzter Wochenbefehl (nur, was seither nicht von Hand geändert wurde) ──
+function wbdUndo(){
+  var L=null; try{ L=JSON.parse(localStorage.getItem('sos_wbd_last')||'null'); }catch(e){}
+  if(!L||L.rueck||!L.items.length){ showToast('Kein Wochenbefehl zum Rückgängigmachen.'); return; }
+  if(!window.confirm('Letzten Wochenbefehl «'+L.titel+'» rückgängig machen? '+L.items.length+' Änderungen werden zurückgesetzt, ausser was du seither von Hand geändert hast.'))return;
+  var days={}, n=0, skip=[];
+  L.items.slice().reverse().forEach(function(it){
+    if(it.chk&&it.chk.ts!=null){ var o=wbdObj(it.chk); if(o&&o.ts!==it.chk.ts){ skip.push(it.text); return; } }
+    try{ kcUndoRun(it.undo,days); n++; }catch(e){ skip.push(it.text+' (Fehler)'); }
+  });
+  L.rueck=true; try{ localStorage.setItem('sos_wbd_last',JSON.stringify(L)); }catch(e){}
+  kcNachAenderung(days); var m=document.getElementById('wbd-ber'); if(m)m.remove();
+  syModal('wbd-undo','<div class="lp-cap" style="margin-bottom:6px">WOCHENBEFEHL RÜCKGÄNGIG</div><div style="font-size:14px;margin-bottom:8px">'+n+' Änderungen zurückgesetzt.</div>'+(skip.length?'<div class="lp-mu" style="font-size:12px;margin-bottom:4px">Nicht zurückgesetzt, weil seither von Hand geändert:</div>'+skip.map(function(s){ return '<div class="hg-ln"><span style="font-size:12px">'+lpEsc(s)+'</span></div>'; }).join(''):'')+'<div class="lp-row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="lp-btn fill" data-wbd="undo-zu">Schliessen</button></div>');
+  KC.wbdNote='[Bericht der App: Noah hat den letzten Wochenbefehl rückgängig gemacht ('+n+' Änderungen'+(skip.length?', '+skip.length+' blieben, weil von Hand geändert':'')+').]';
+}
+document.addEventListener('click',function(ev){ var el=ev.target.closest&&ev.target.closest('[data-wbd="undo-zu"]'); if(el){ ev.preventDefault(); var m=document.getElementById('wbd-undo'); if(m)m.remove(); } });
+// Knopf im Wochenplan-Kopf
+var _wpRender_wbd=wpRender;
+wpRender=function(){
+  var r=_wpRender_wbd.apply(this,arguments);
+  try{ var root=document.getElementById('wp-root'), nb=root&&root.querySelector('[data-wp="new"]'); if(!nb||root.querySelector('[data-wbdk]'))return r; var L=null; try{ L=JSON.parse(localStorage.getItem('sos_wbd_last')||'null'); }catch(e){}
+    nb.insertAdjacentHTML('beforebegin','<button type="button" class="wp-pill" data-wbdk="einf" title="Wochenbefehl einfügen"><i class="ti ti-clipboard-text"></i> Wochenbefehl einfügen</button>'+(L&&!L.rueck&&L.items.length?'<button type="button" class="wp-pill" data-wbdk="ber" title="Bericht und Rückgängig"><i class="ti ti-arrow-back-up"></i> Letzter Wochenbefehl</button>':''));
+  }catch(e){}
+  return r;
+};
+document.addEventListener('click',function(ev){ var el=ev.target.closest&&ev.target.closest('[data-wbdk]'); if(!el)return; ev.preventDefault(); if(el.getAttribute('data-wbdk')==='ber')return wbdBerichtZeigen(); wbdEinfuegen(); });
+
+// ═══════════════════════════════════════════════════════════
+// PAKET D2 — Parser «Wochenbefehl v1» (Text → Sammelpaket). Liest wörtlich; was nicht eindeutig ist, kommt in «Unklar».
+// ═══════════════════════════════════════════════════════════
+var WBD_WD={mo:1,montag:1,di:2,dienstag:2,mi:3,mittwoch:3,do:4,donnerstag:4,fr:5,freitag:5,sa:6,samstag:6,so:0,sonntag:0};
+var WBD_ZONE={ch:0,cet:0,mez:0,de:0,at:0,it:0,fr:0,es:0,pt:-1,prt:-1,portugal:-1,uk:-1,gb:-1,gmt:-1,wet:-1,lisbon:-1,lissabon:-1,london:-1,gr:1,eet:1,us:-6};
+function wbdKat(n){
+  var x=dpNorm(String(n||'').replace(/★/g,'')); if(!x)return null;
+  var k=wpKats().find(function(k){ return dpNorm(String(k.name).replace(/★/g,''))===x||k.id===x; }); if(k)return k.id;
+  var al={essen:'mahlzeit',mittagessen:'mahlzeit',abendessen:'mahlzeit',fruehstueck:'mahlzeit',fruhstuck:'mahlzeit',schlafen:'schlaf',sport:'sport',training:'sport',lernen:'lernen',uni:'uni',arbeit:'arbeit',dienst:'arbeit',freizeit:'freizeit',belohnung:'belohnung',termin:'termin',aufgabe:'aufgabe',reise:'reise',familie:'familie',liv:'liv',routine:'routine'};
+  if(al[x]&&wpKats().some(function(k){ return k.id===al[x]; }))return al[x];
+  var t=wpKats().find(function(k){ return /termin/i.test(k.name); }); if(x==='termin'&&t)return t.id;
+  return null;
+}
+function wbdParse(text){
+  var L=String(text||'').replace(/\r/g,'').split('\n'), out={format:'sos-checkpoint',version:2,quelle:'wochenbefehl',titel:'',range:{},ops:[],unklar:[]}, sec='', tag='', zone='', zoneTage={}, Y=null, vonM=0;
+  var unk=function(z,g){ out.unklar.push({zeile:z.trim().slice(0,160),grund:g}); };
+  var dat=function(tt,mm){ tt=+tt; mm=+mm; if(!(tt>=1&&tt<=31&&mm>=1&&mm<=12))return ''; var y=Y||+today().slice(0,4); if(out.range.von){ var c=y+'-'+(mm<10?'0':'')+mm+'-'+(tt<10?'0':'')+tt; if(c<lpAdd(out.range.von,-200))y++; else if(c>lpAdd(out.range.bis,200))y--; } return y+'-'+(mm<10?'0':'')+mm+'-'+(tt<10?'0':'')+tt; };
+  var datIn=function(s){ var m=/(\d{1,2})\.(\d{1,2})\.(\d{4})?/.exec(s); return m?(m[3]?m[3]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[1]).slice(-2):dat(m[1],m[2])):''; };
+  var zeit=function(s){ var m=/^(\d{1,2})[:.](\d{2})$/.exec(String(s).trim()); if(!m||+m[1]>24||+m[2]>59)return ''; var h=+m[1]===24?'00':('0'+m[1]).slice(-2); return h+':'+m[2]; };
+  var felder=function(rest){ return rest.split('|').map(function(x){ return x.trim(); }); };
+  var kv=function(f){ var m=/^([a-zäöüA-ZÄÖÜ]+)\s*:\s*(.*)$/.exec(f); return m?{k:dpNorm(m[1]),v:m[2].trim()}:null; };
+  var liste=function(v,sep){ return String(v||'').split(sep||/\s*[,;]\s*/).map(function(x){ return x.trim(); }).filter(Boolean); };
+  L.forEach(function(raw){
+    var z=raw.replace(/\t/g,'  '); if(!z.trim())return;
+    var t=z.trim(), m;
+    if((m=/^#\s*Wochenbefehl\b(.*)$/i.exec(t))){ out.titel=t.replace(/^#\s*/,'').slice(0,80); var kw=/KW\s*(\d+)/i.exec(m[1]); if(kw)out.kw=+kw[1];
+      var r=/(\d{1,2})\.(\d{1,2})\.?(\d{4})?\s*[–\-]\s*(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(m[1]); if(r){ Y=+r[6]; var y1=r[3]?+r[3]:(+r[2]>+r[5]?Y-1:Y); out.range={von:y1+'-'+('0'+r[2]).slice(-2)+'-'+('0'+r[1]).slice(-2),bis:Y+'-'+('0'+r[5]).slice(-2)+'-'+('0'+r[4]).slice(-2)}; } else unk(t,'Zeitraum im Titel nicht erkannt (Form TT.MM.–TT.MM.JJJJ)'); return; }
+    if(/^zeitzone\s*:/i.test(t))return;
+    if((m=/^##\s*(.+)$/.exec(t))&&!/^###/.test(t)){ sec=dpNorm(m[1]); tag=''; return; }
+    if((m=/^###\s*(.+)$/.exec(t))){ tag=datIn(m[1]); var zm=/\[([^\]]+)\]/.exec(m[1]); zone=zm?dpNorm(zm[1]):''; if(!tag)unk(t,'Datum des Tages nicht erkannt'); else if(zone&&zone!=='ch'){ if(WBD_ZONE[zone]==null)unk(t,'Zeitzone «'+zm[1]+'» unbekannt'); else zoneTage[tag]=WBD_ZONE[zone]; } return; }
+    if(!/^\s*[-*•]/.test(z)){ unk(t,'Zeile ohne «-» am Anfang'); return; }
+    var body=t.replace(/^[-*•]\s*/,'');
+    if(sec==='ersetzen'){ var ks=/standard\s+(.+?)\s+(\d{1,2}\.\d{1,2}\.)\s*[–\-]\s*(\d{1,2}\.\d{1,2}\.(?:\d{4})?)/i.exec(body); if(!ks){ unk(t,'Ersetzen nicht erkannt (Form: Standard Mahlzeit/Schlaf TT.MM.–TT.MM. → ersetzen)'); return; }
+      var kats=ks[1].split(/\s*[\/,+]\s*/).map(wbdKat); if(kats.some(function(x){ return !x; })){ unk(t,'Kategorie unbekannt'); return; } out.ops.push({op:'replaceRange',von:datIn(ks[2]),bis:datIn(ks[3]),kategorien:kats}); return; }
+    if(sec==='serien'){ var sm=/^(.+?)\s+(?:\|\s*)?(beenden\s+ab|ab)\s+(\d{1,2}\.\d{1,2}\.(?:\d{4})?)\s*:?\s*(.*)$/i.exec(body); if(!sm){ unk(t,'Serienzeile nicht erkannt (Form: <Serie> ab TT.MM.: <Änderung> oder <Serie> beenden ab TT.MM.)'); return; }
+      var ser=wbdSerieFinden(sm[1]); if(!ser.b){ unk(t,ser.grund); return; } var ab=datIn(sm[3]);
+      if(/beenden/i.test(sm[2])||/^beenden/i.test(sm[4])){ out.ops.push({op:'endSeries',id:ser.b.id,ab:ab,_imBefehl:true}); return; }
+      var ch=sm[4], o={op:'editSeries',id:ser.b.id,ab:ab,_imBefehl:true}, tm=/(\d{1,2}[:.]\d{2})\s*[–\-]\s*(\d{1,2}[:.]\d{2})/.exec(ch); if(tm){ o.start=zeit(tm[1]); o.ende=zeit(tm[2]); }
+      var wdm=/\b(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|mo|di|mi|do|fr|sa|so)\b/i.exec(ch.replace(/\bstatt\b.*$/i,'')); if(wdm){ var w=WBD_WD[wdm[1].toLowerCase()]; o.wochentag=w===0?7:w; }
+      var tt=/titel\s*[«"]([^»"]+)[»"]/i.exec(ch); if(tt)o.titel=tt[1];
+      if(!o.start&&o.wochentag==null&&!o.titel){ unk(t,'Serienänderung nicht verstanden (erkannt werden Zeit HH:MM–HH:MM, Wochentag, Titel «…»)'); return; } out.ops.push(o); return; }
+    if(sec==='tage'){
+      if(!tag){ unk(t,'Block ohne Tag (### Mo TT.MM. fehlt davor)'); return; }
+      var lg='haupt'; if(/^↳/.test(body)){ lg='unterbruch'; body=body.replace(/^↳\s*/,''); } else if(/^∥|^\|\|/.test(body)){ lg='parallel'; body=body.replace(/^(∥|\|\|)\s*/,''); }
+      var bm=/^(\d{1,2}[:.]\d{2})\s*[–\-]\s*(\d{1,2}[:.]\d{2})\s*\|\s*(.*)$/.exec(body); if(!bm){ unk(t,'Blockzeile nicht erkannt (Form: HH:MM–HH:MM | Kategorie | Titel | …)'); return; }
+      var f=felder(bm[3]), kn=liste(f[0],/\s*\+\s*/), kat=kn.map(wbdKat), titel=f[1]||'';
+      if(!titel){ unk(t,'Titel fehlt'); return; } if(kat.some(function(x){ return !x; })){ unk(t,'Kategorie unbekannt: '+kn.filter(function(n,i){ return !kat[i]; }).join(', ')); return; }
+      var op={op:'createBlock',tag:tag,start:zeit(bm[1]),ende:zeit(bm[2]),titel:titel.slice(0,120),kategorien:kat,lage:lg,_imBefehl:true}; if(!op.start||!op.ende){ unk(t,'Zeit ungültig'); return; }
+      f.slice(2).forEach(function(x){ var p=kv(x); if(!p){ if(/^(optional|fenster)$/i.test(x))op.optional=true; else op.notiz=(op.notiz?op.notiz+' · ':'')+x; return; }
+        if(p.k==='mit')op.mit=liste(p.v); else if(p.k==='notiz')op.notiz=(op.notiz?op.notiz+' · ':'')+p.v; else if(p.k==='check'||p.k==='checkliste')op.checkliste=liste(p.v,/\s*[·;]\s*/); else if(p.k==='prio')op.prio=dpNorm(p.v); else if(p.k==='ort')op.notiz=(op.notiz?op.notiz+' · ':'')+'Ort: '+p.v; else op.notiz=(op.notiz?op.notiz+' · ':'')+x; });
+      out.ops.push(op); return; }
+    if(sec==='aufgaben'){ var f2=felder(body), head=f2[0], am=/^(?:(\d{1,2}\.\d{1,2}\.(?:\d{4})?)\s*)?(?:(\d{1,2}[:.]\d{2})\s*)?(?:\((\d+)\s*'?\s*(?:min)?\))?\s*$/i.exec(head), o2={op:'createTask',_imBefehl:true};
+      var rest=f2.slice(1); if(!am||(!am[1]&&!am[2])){ rest=f2; } else { if(am[1])o2.faellig=datIn(am[1]); if(am[2])o2.zeit=zeit(am[2]); if(am[3])o2.dauer=+am[3]; }
+      o2.name=(rest.shift()||'').slice(0,200); if(!o2.name){ unk(t,'Titel der Aufgabe fehlt'); return; }
+      rest.forEach(function(x){ var p=kv(x); if(p&&p.k==='sperre'){ var sp=/(\d{1,2}\.\d{1,2}\.(?:\d{4})?)\s*[–\-]\s*(\d{1,2}\.\d{1,2}\.(?:\d{4})?)/.exec(p.v); if(sp){ o2.gesperrt_von=datIn(sp[1]); o2.gesperrt_bis=datIn(sp[2]); } else unk(t,'Sperre nicht erkannt'); } else if(p&&p.k==='notiz')o2.notiz=p.v; else if(x)o2.notiz=(o2.notiz?o2.notiz+' · ':'')+x; });
+      out.ops.push(o2); return; }
+    if(sec==='matches'){ var f3=felder(body), hm=/^(\d{1,2}\.\d{1,2}\.(?:\d{4})?)\s*(\d{1,2}[:.]\d{2})?$/.exec(f3[0]); if(!hm){ unk(t,'Datum/Zeit des Matches nicht erkannt (Form: TT.MM. HH:MM | Heim – Gast | …)'); return; }
+      var o3={op:'createMatch',datum:datIn(hm[1]),zeit:hm[2]?zeit(hm[2]):'',_imBefehl:true}, paar=f3[1]||'', pl=/^platzhalter\s*:\s*(.+)$/i.exec(paar);
+      if(pl){ o3.titel=pl[1].trim(); o3.heim=''; o3.gast=''; } else { var tm2=paar.split(/\s+[–\-]\s+|\s+vs\.?\s+/i); if(tm2.length!==2){ unk(t,'Paarung nicht erkannt (Heim – Gast oder Platzhalter: …)'); return; } o3.heim=tm2[0].trim(); o3.gast=tm2[1].trim(); }
+      f3.slice(2).forEach(function(x){ var p=kv(x), lx=dpNorm(x); if(x==='★'||lx==='favorit'||lx==='fav')o3.favorit=true; else if(['live','hintergrund','nachschauen'].indexOf(lx)>=0)o3.status=lx; else if(p&&p.k==='notiz')o3.notiz=p.v; else if(p&&p.k==='status'&&['live','hintergrund','nachschauen'].indexOf(dpNorm(p.v))>=0)o3.status=dpNorm(p.v); else if(!o3.wettbewerb&&!p)o3.wettbewerb=x; else o3.notiz=(o3.notiz?o3.notiz+' · ':'')+x; });
+      o3.sport=/nfl|super\s?bowl|wild\s?card|divisional|conference|regular season/i.test((o3.wettbewerb||'')+' '+paar)?'nfl':'fussball'; out.ops.push(o3); return; }
+    if(sec==='backlog'){ var f4=felder(body), o4={op:'createTask',name:(f4[0]||'').slice(0,200),_imBefehl:true}; if(!o4.name){ unk(t,'Titel fehlt'); return; } f4.slice(1).forEach(function(x){ var p=kv(x); o4.notiz=(o4.notiz?o4.notiz+' · ':'')+(p&&p.k==='notiz'?p.v:x); }); out.ops.push(o4); return; }
+    if(sec==='loschen'||sec==='loeschen'){ var r2=wbdLoeschFinden(body); if(r2.op)out.ops.push(r2.op); else unk(t,r2.grund); return; }
+    if(sec==='personen'){ liste(body).forEach(function(n){ out.ops.push({op:'addPerson',name:n}); }); return; }
+    unk(t,sec?'Abschnitt «'+sec+'» unbekannt':'Zeile ausserhalb eines Abschnitts');
+  });
+  // Zeitzone beim Tag: Zeitspanne mit Zeitunterschied vorschlagen (nicht vorgehakt), wo es noch keine gibt
+  var zt=Object.keys(zoneTage).sort(), grp=[];
+  zt.forEach(function(d){ var g=grp[grp.length-1]; if(g&&g.diff===zoneTage[d]&&lpAdd(g.bis,1)===d)g.bis=d; else grp.push({von:d,bis:d,diff:zoneTage[d]}); });
+  grp.forEach(function(g){ var hat=spList().some(function(s){ return s.von<=g.von&&s.bis>=g.bis&&+s.zeitDiff===g.diff; }); if(!hat)out.ops.push({op:'createSpan',von:g.von,bis:g.bis,art:'reise',titel:'Aufenthalt ('+(g.diff>0?'+':'')+g.diff+' h)',zeitdiff:g.diff,_frage:'Vorschlag wegen Zeitzone beim Tag'}); });
+  return out;
+}
+function wbdSerieFinden(name){
+  var n=dpNorm(name.replace(/\(.*?\)/g,'')), wdm=/\b(mo|di|mi|do|fr|sa|so|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\b/i.exec(name), wd=wdm?WBD_WD[wdm[1].toLowerCase()]:null;
+  var idx=srIndex(), kand=[];
+  Object.keys(idx).forEach(function(k){ var l=idx[k]; if(l.length<(k.indexOf('s:')===0?2:3))return; var b=l[l.length-1], tn=dpNorm(b.titel); if(!tn)return; if(!(tn===n||tn.indexOf(n)>=0||n.indexOf(tn)>=0))return; if(wd!=null&&lpWd(b.tag)!==wd)return; kand.push(b); });
+  if(kand.length===1)return {b:kand[0]};
+  return {b:null,grund:kand.length?'Serie nicht eindeutig: '+kand.map(function(b){ return '«'+b.titel+'» '+srWdName(lpWd(b.tag))+' '+b.start; }).join(', ')+' (Wochentag oder Zeit dazuschreiben)':'Keine Serie «'+name+'» gefunden'};
+}
+function wbdLoeschFinden(txt){
+  var id=txt.replace(/^#/,'').trim();
+  if(wpFind(id))return {op:{op:'deleteBlock',id:id,_imBefehl:true}}; if(kcTask(id))return {op:{op:'deleteTask',id:id,_imBefehl:true}}; if(mdFind(id))return {op:{op:'deleteMatch',id:id,_imBefehl:true}};
+  var dm=/(\d{1,2})\.(\d{1,2})\./.exec(txt), tm=/(?:^|\s)(\d{1,2}:\d{2})/.exec(txt); if(!dm)return {grund:'Weder Kennung noch Datum erkannt'};
+  var d=String(new Date().getFullYear()), dd=null; [0,1,-1].some(function(o){ var c=(+d+o)+'-'+('0'+dm[2]).slice(-2)+'-'+('0'+dm[1]).slice(-2); if(wpBlocksOn(c).length){ dd=c; return true; } return false; }); if(!dd)return {grund:'Am '+dm[1]+'.'+dm[2]+'. gibt es keine Blöcke'};
+  var rest=dpNorm(txt.replace(/^.*?\d{1,2}\.\d{1,2}\.(\d{4})?/,'').replace(/\d{1,2}[:.]\d{2}(\s*[–\-]\s*\d{1,2}[:.]\d{2})?/,'').replace(/\b(mo|di|mi|do|fr|sa|so)\b/i,''));
+  var l=wpBlocksOn(dd).filter(function(b){ if(b.status==='verschoben')return false; if(tm&&b.start!==('0'+tm[1]).slice(-5))return false; if(rest&&dpNorm(b.titel).indexOf(rest)<0&&rest.indexOf(dpNorm(b.titel))<0)return false; return true; });
+  if(l.length===1)return {op:{op:'deleteBlock',id:l[0].id,_imBefehl:true}};
+  return {grund:l.length?'Nicht eindeutig: '+l.map(function(b){ return b.start+' '+b.titel; }).join(', '):'Kein passender Block am '+lpFmtShort(dd)};
+}
+function wbdAusText(text,opt){ var p=wbdParse(text); if(!p.range.von&&!p.ops.length){ showToast('Kein Wochenbefehl erkannt (erste Zeile: # Wochenbefehl KW xx · TT.MM.–TT.MM.JJJJ).'); return null; } var B=wbdBuild(p); B.text=text; wbdOpen(B,opt); return B; }
+function wbdEinfuegen(){
+  syModal('wbd-in','<div class="lp-row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><span class="lp-cap">WOCHENBEFEHL EINFÜGEN</span><button type="button" class="lp-x" data-wbdin="zu">✕</button></div><div class="lp-mu" style="font-size:12px;margin-bottom:8px">Text im Format «Wochenbefehl v1» (beginnt mit «# Wochenbefehl») oder ein Paket «sos-checkpoint» Version 2 einfügen. Danach siehst du die ganze Woche als Vorschau.</div>'
+    +'<textarea class="lp-in lp-mono" id="wbd-txt" rows="12" style="width:100%;font-size:11px" placeholder="# Wochenbefehl KW 50 · 07.12.–13.12.2026"></textarea><div class="lp-row" style="justify-content:space-between;gap:6px;margin-top:8px;flex-wrap:wrap"><button type="button" class="lp-btn gray" data-wbdin="test">Parser-Test</button><span class="lp-row" style="gap:6px"><button type="button" class="lp-btn gray" data-wbdin="zu">Abbrechen</button><button type="button" class="lp-btn fill" data-wbdin="go">Vorschau</button></span></div>');
+}
+function wbdText(t){ t=String(t||'').trim(); if(/^\{/.test(t)){ var o=null; try{ o=JSON.parse(t); }catch(e){ showToast('Das ist kein gültiges JSON.'); return; } if(!o||o.format!=='sos-checkpoint'||+o.version!==2){ showToast('Erwartet: «sos-checkpoint» Version 2.'); return; } var B=wbdBuild(o); wbdOpen(B); return B; } return wbdAusText(t); }
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest&&ev.target.closest('[data-wbdin]'); if(!el)return; ev.preventDefault(); var a=el.getAttribute('data-wbdin'), m=document.getElementById('wbd-in');
+  if(a==='zu'){ if(m)m.remove(); return; }
+  if(a==='test'){ if(m)m.remove(); return wbdParserTest(); }
+  if(a==='go'){ var t=(document.getElementById('wbd-txt')||{}).value||''; if(!t.trim()){ showToast('Bitte den Wochenbefehl einfügen.'); return; } if(m)m.remove(); wbdText(t); }
+});
+// Parser-Test: eingebautes Beispiel (nur Beispielnamen) wird ohne Anwenden in eine Vorschau übersetzt
+function wbdBeispiel(){
+  var mo=lpAdd(lpMonday(today()),7), d=function(i){ var x=lpAdd(mo,i); return x.slice(8)+'.'+x.slice(5,7)+'.'; }, y=lpAdd(mo,6).slice(0,4);
+  return ['# Wochenbefehl KW '+getKW(new Date(mo+'T00:00:00Z'))+' · '+d(0)+'–'+d(6)+y,'Zeitzone: Lokalzeit (CH, ausser wo beim Tag anders vermerkt)','','## Ersetzen','- Standard Mahlzeit/Schlaf '+d(0)+'–'+d(6)+' → ersetzen','',
+    '## Tage','### Mo '+d(0),'- 07:30–17:00 | Arbeit | Dienst | notiz: Uniform mitnehmen','  - ↳ 12:00–12:45 | Mahlzeit | Mittagessen | mit: Person A','- 18:00–20:30 | Aufgabe + ★ Belohnung | Packen | check: Ausweis · Ladegerät · Schuhe','  - ∥ 19:00–20:45 | Freizeit | Match schauen | notiz: läuft im Hintergrund','- 23:30–07:00 | Schlaf | Schlafen',
+    '### Di '+d(1)+' [PT]','- 09:00–12:00 | Lernen | Analysis Serie 3 | check: A1 · A2 · A3','- 12:00–13:00 | Mahlzeit + Familie | Mittagessen mit Gruppe | mit: Person A, Person B','- 20:00–21:00 | Freizeit + Liv | Call | optional','',
+    '## Aufgaben','- '+d(2)+' 08:15 (5\') | Formular abschicken','- '+d(3)+' | Schrank-Projekt | sperre: '+d(4)+'–'+d(6),'',
+    '## Matches','- '+d(2)+' 21:00 | Team A – Team B | Champions League | ★ | live | notiz: 1. HZ live, 2. HZ im Bus','- '+d(3)+' | Platzhalter: Europa League, Donnerstagsspiele | Europa League','',
+    '## Backlog','- Velo pumpen','','## Löschen','- '+d(5)+' 10:00 Gibtsnicht'].join('\n');
+}
+function wbdParserTest(){ var t=wbdBeispiel(), p=wbdParse(t), B=wbdBuild(p); B.text=t; wbdOpen(B,{test:true}); var n=t.split('\n').filter(function(z){ return /^\s*-/.test(z); }).length; showToast('Parser-Test: '+n+' Zeilen gelesen, '+p.ops.length+' Operationen, '+p.unklar.length+' unklar','ok'); return {zeilen:n,ops:p.ops.length,unklar:p.unklar,items:B.items.length,probleme:B.items.filter(function(x){ return x.problem; }).map(function(x){ return x.text+': '+x.problem; })}; }
+
+// ═══════════════════════════════════════════════════════════
+// PAKET D3/D4 — Einstiege und Werkzeuge des internen Claude
+// ═══════════════════════════════════════════════════════════
+// Chat: «# Wochenbefehl …» liest die App selbst
+var _kcSend_d=kcSend;
+kcSend=function(text){
+  var t=String(text||'').trim();
+  if(/^#\s*Wochenbefehl\b/i.test(t)||(/^\{/.test(t)&&/"sos-checkpoint"/.test(t))){
+    var msgs=kcLoad(); msgs.push({role:'user',text:t.length>400?t.slice(0,400)+' …':t,ts:Date.now()});
+    var B=wbdText(t), n=B?B.items.length:0, u=B?B.unklar.length:0;
+    msgs.push({role:'assistant',text:B?('Den Wochenbefehl hat die App selbst gelesen: '+n+' Einträge, '+u+' unklar. Die Vorschau ist offen'+(u?'; mit «Unklares von Claude klären lassen» gehe ich die unklaren Zeilen durch.':'.')):'Das war kein lesbarer Wochenbefehl.',ts:Date.now(),teile:[]}); kcStore(); if(KC.open)kcRender(true); return;
+  }
+  var nt=KC.wbdNote; if(nt){ KC.wbdNote=null; text=nt+'\n\n'+text; }
+  return _kcSend_d(text);
+};
+function wbdKlaeren(B){
+  var m=document.getElementById('wbd-dlg'); if(m)m.remove();
+  var txt='Die App hat diesen Wochenbefehl gelesen, aber diese Zeilen nicht eindeutig umsetzen können:\n'+B.unklar.map(function(u){ return '- '+u.zeile+' (Grund: '+u.grund+')'; }).join('\n')+'\n\nKläre sie mit den Lese-Werkzeugen und rufe applyBatch nur mit den Operationen für diese Zeilen auf. Was du nicht sicher klären kannst, schreib als Rückfrage in «fragen». Zeitraum: '+((B.pkg.range||{}).von||'?')+' bis '+((B.pkg.range||{}).bis||'?')+'.\n\nVollständiger Wochenbefehl:\n'+(B.text||'').slice(0,12000);
+  KC.open=true; kcRender(); _kcSend_d(txt);
+}
+// ── Werkzeuge ──
+function kcBlockJson(b){ var R=b._real||b, l=srMitglieder(R); return {id:R.id,tag:R.tag,start:R.start,ende:R.ende,endTag:R.endTag||undefined,titel:R.titel,kategorien:[R.kategorie].concat(pxMix(R)),lage:wpLage(R),bereich:wbBereich(R),unterart:wbUnter(R)||undefined,optional:R.typ==='fenster'||undefined,fix:R.typ==='fix'||undefined,status:R.status,mit:R.mit?psSplit(R.mit):undefined,notiz:R.notiz||undefined,checkliste:pkItems(R).length?pkItems(R).map(function(c){ return {text:c.text,erledigt:!!c.done}; }):undefined,serie:l.length>=(R.serie?2:3)?{termine:l.length,ausnahme:!!R.serieAusnahme}:undefined,vorlage:R.quelle==='vorlage'||undefined,kalender:String(R.quelle||'').indexOf('ics:')===0||undefined,freigegeben:kcGeschuetzt(R)||undefined}; }
+var KC_TOOLS=[
+  {name:'listBlocks',description:'Alle Blöcke im Wochenplan zwischen von und bis (inklusive), mit Kennung (id), Zeit, Lage (haupt/unterbruch/parallel), Kategorien, Titel, Mit, Notiz, Checkliste, Serie und Herkunft (vorlage, kalender). Höchstens 62 Tage pro Abfrage.',input_schema:{type:'object',properties:{von:{type:'string',description:'JJJJ-MM-TT'},bis:{type:'string',description:'JJJJ-MM-TT'}},required:['von','bis']}},
+  {name:'listTasks',description:'Aufgaben mit Kennung. filter: offen (Standard), alle oder erledigt; optional nur fällig zwischen von und bis.',input_schema:{type:'object',properties:{filter:{type:'string',enum:['offen','alle','erledigt']},von:{type:'string'},bis:{type:'string'}}}},
+  {name:'listBacklog',description:'Offene Aufgaben ohne Fälligkeit (Backlog), mit Kennung.',input_schema:{type:'object',properties:{}}},
+  {name:'listMatches',description:'Spiele (Fussball, NFL, Platzhalter), Events und Flugshows zwischen von und bis, mit Kennung, Favorit, Status, Notiz, Tipp. Resultate werden nie geliefert.',input_schema:{type:'object',properties:{von:{type:'string'},bis:{type:'string'}},required:['von','bis']}},
+  {name:'listSeries',description:'Serien von Blöcken (gleicher Titel, Wochentag, Zeit), optional nur mit Terminen zwischen von und bis. Liefert pro Serie eine Kennung eines Termins (für editSeries/endSeries), Anzahl, Zeitraum und Ausnahmen.',input_schema:{type:'object',properties:{von:{type:'string'},bis:{type:'string'}}}},
+  {name:'listPeople',description:'Personenliste für das Feld «mit».',input_schema:{type:'object',properties:{}}},
+  {name:'listCategories',description:'Gültige Kategorien (id, Name) und Bereiche mit Unterarten.',input_schema:{type:'object',properties:{}}},
+  {name:'getLastApplyReport',description:'Bericht des letzten angewendeten Wochenbefehls: angewendet, von Noah abgelehnt, gescheitert mit Grund.',input_schema:{type:'object',properties:{}}},
+  {name:'applyBatch',description:'Zeigt Noah ein Sammelpaket als Wochenvorschau. Führt nichts aus: Noah bestätigt oder lehnt pro Eintrag ab. Ein Aufruf pro Auftrag mit allen Operationen. ops: Liste von Operationen {op, …Felder}. op ist eine von createBlock, updateBlock, deleteBlock, createTask, updateTask, deleteTask, createMatch, updateMatch, deleteMatch, editSeries, endSeries, replaceOccurrence, replaceRange, toBacklog, addPerson, createSpan, updateSpan. Felder wie bei den Änderungs-Aktionen (block_neu usw.), z. B. createBlock {tag,start,ende,titel,kategorien,lage,mit,notiz,checkliste,optional}, updateBlock {id,…}, replaceRange {von,bis,kategorien}, editSeries {id,ab,start,ende,wochentag,titel}, endSeries {id,ab}, replaceOccurrence {id,datum,start,ende,titel,…}, toBacklog {id}, createTask {name,faellig,zeit,dauer,gesperrt_von,gesperrt_bis}, createMatch {sport,heim,gast,titel,datum,zeit,wettbewerb,favorit,status,notiz}.',input_schema:{type:'object',properties:{titel:{type:'string'},von:{type:'string'},bis:{type:'string'},ops:{type:'array',items:{type:'object'}},fragen:{type:'array',items:{type:'string'},description:'Gesammelte Rückfragen zu Unklarem, erscheinen am Ende der Vorschau'}},required:['ops']}}
+];
+function kcToolRun(name,inp){
+  inp=inp||{}; var td=today(), okD=function(s){ return kcIsD(s); };
+  if(name==='listBlocks'){ if(!okD(inp.von)||!okD(inp.bis)||inp.bis<inp.von)return {fehler:'von und bis als JJJJ-MM-TT angeben'}; var bis=lpDayDiff(inp.von,inp.bis)>61?lpAdd(inp.von,61):inp.bis, out=[], seen={}; for(var d=inp.von;d<=bis;d=lpAdd(d,1)){ wpBlocksOn(d).forEach(function(b){ if(seen[b.id])return; seen[b.id]=1; out.push(kcBlockJson(b)); }); } return {von:inp.von,bis:bis,bloecke:out}; }
+  if(name==='listTasks'){ var f=inp.filter||'offen'; return {aufgaben:clTasks().filter(function(t){ var dn=ckTaskDone(t); if(f==='offen'&&dn)return false; if(f==='erledigt'&&!dn)return false; var d=clDate(t); if(inp.von&&(!d||d<inp.von))return false; if(inp.bis&&(!d||d>inp.bis))return false; return true; }).slice(0,200).map(function(t){ return {id:t.id,name:t.name,faellig:clDate(t)||undefined,zeit:t.zeit||undefined,dauer:t.dauer||undefined,gesperrt_von:t.gesperrtVon||undefined,gesperrt_bis:t.gesperrtBis||undefined,erledigt:ckTaskDone(t),notiz:t.notizen||undefined}; })}; }
+  if(name==='listBacklog')return {backlog:clTasks().filter(function(t){ return !ckTaskDone(t)&&!clDate(t); }).map(function(t){ return {id:t.id,name:t.name,notiz:t.notizen||undefined}; })};
+  if(name==='listMatches'){ if(!okD(inp.von)||!okD(inp.bis))return {fehler:'von und bis angeben'}; var sp=[]; ['fussball','nfl'].forEach(function(n){ kcFzListe(n).forEach(function(s){ if(s&&s.date>=inp.von&&s.date<=inp.bis)sp.push({id:s.id,sport:n,heim:s.heim||undefined,gast:s.gast||undefined,platzhalter:mdIstPlatzhalter(s)?mdName(s):undefined,datum:s.date,zeit:s.time||undefined,wettbewerb:s.typ||undefined,favorit:!!s.interesting,status:s.status||undefined,notiz:s.notiz||undefined,tipp:s.tipp?s.tipp.h+':'+s.tipp.g:undefined}); }); });
+    var ev=[]; ['miscEvents','flugshows'].forEach(function(n){ kcFzListe(n).forEach(function(e){ if(e&&e.date>=inp.von&&e.date<=inp.bis)ev.push({id:e.id,art:n==='flugshows'?'Flugshow':(e.kategorie||'Event'),name:e.name,datum:e.date,zeit:e.time||undefined,ort:e.ort||undefined}); }); }); return {spiele:sp,events:ev}; }
+  if(name==='listSeries'){ var idx=srIndex(), out2=[]; Object.keys(idx).forEach(function(k){ var l=idx[k]; if(l.length<(k.indexOf('s:')===0?2:3))return; if(inp.von&&!l.some(function(x){ return x.tag>=inp.von&&(!inp.bis||x.tag<=inp.bis); }))return; var b=l[l.length-1]; out2.push({id:b.id,titel:b.titel,wochentag:srWdName(lpWd(b.tag)),start:b.start,ende:b.ende,termine:l.length,von:l[0].tag,bis:b.tag,ausnahmen:l.filter(function(x){ return x.serieAusnahme; }).map(function(x){ return x.tag; })}); }); return {serien:out2.slice(0,80)}; }
+  if(name==='listPeople')return {personen:psNamen()};
+  if(name==='listCategories')return {kategorien:wpKats().map(function(k){ return {id:k.id,name:k.name}; }),bereiche:wbBereicheAlle().map(function(b){ return {id:b[0],name:b[1],unterarten:(WB_UNTER[b[0]]||[]).map(function(u){ return u[0]; })}; })};
+  if(name==='getLastApplyReport'){ var r=wbdLetzter(); return r?{datum:new Date(r.ts).toISOString().slice(0,16),bericht:r.bericht}:{bericht:null}; }
+  if(name==='applyBatch'){ var pkg={format:'sos-checkpoint',version:2,quelle:'claude',titel:inp.titel||'Vorschlag von Claude',range:{von:inp.von||'',bis:inp.bis||''},ops:Array.isArray(inp.ops)?inp.ops:[],fragen:Array.isArray(inp.fragen)?inp.fragen:[]};
+    if(!pkg.ops.length&&!pkg.fragen.length)return {fehler:'ops ist leer'}; var B=wbdBuild(pkg); setTimeout(function(){ wbdOpen(B); },50); var p=B.items.filter(function(x){ return x.problem; }).map(function(x){ return x.text+': '+x.problem; });
+    return {angezeigt:true,eintraege:B.items.length,nicht_moeglich:p.slice(0,40),mit_rueckfrage:B.items.filter(function(x){ return x.flags.length&&!x.problem; }).length,hinweis:'Noah sieht jetzt die Vorschau und entscheidet. Den Bericht bekommst du mit seiner nächsten Nachricht. Schreib jetzt nur noch eine kurze Zusammenfassung und gesammelte Rückfragen.'}; }
+  return {fehler:'unbekanntes Werkzeug'};
+}
+var KC_WBD_PROMPT='\n\nWERKZEUGE: Du hast Lese-Werkzeuge (listBlocks, listTasks, listBacklog, listMatches, listSeries, listPeople, listCategories, getLastApplyReport) und applyBatch. Kennungen nimmst du nur aus diesen Abfragen oder den mitgeschickten Daten, nie geraten. Für grössere Aufträge (viele Änderungen, eine ganze Woche) rufst du einmal applyBatch mit allen Operationen auf statt eines «aenderungen»-Blocks; für einzelne kleine Änderungen genügt der «aenderungen»-Block.\n\n'
+  +'Wochenbefehl: Wenn Noah einen Text einfügt, der mit «# Wochenbefehl» beginnt, setzt du ihn vollständig und wörtlich um. Du erfindest nichts, lässt nichts weg und entscheidest nichts selbst.\n1. Lies zuerst mit den Lese-Werkzeugen alle Einträge im genannten Zeitraum.\n2. Baue ein einziges Sammelpaket mit allen Operationen und zeig die Wochen-Vorschau.\n3. Unklares und Konflikte fragst du gesammelt am Ende der Vorschau.\n4. Nach dem Anwenden lieferst du den Bericht: Blöcke pro Tag, Matches mit Favoriten, angewendet, von Noah abgelehnt, gescheitert mit Grund.\n5. Gibt es etwas, das die App nicht kann, schreibst du eine Liste «Was StudyOS noch nicht kann»: was fehlt, wofür es gebraucht wurde und wie es aussehen könnte.\n'
+  +'(Hinweis der App: Einen eingefügten «# Wochenbefehl» liest die App selbst; du bekommst nur die Zeilen, die sie nicht eindeutig umsetzen konnte.)';
+var _kcAendPrompt_d=kcAendPrompt;
+kcAendPrompt=function(){ return _kcAendPrompt_d()+KC_WBD_PROMPT; };
+// Werkzeug-Schleife (Streaming): liest content-Blöcke (Text, Denken, Werkzeug-Aufrufe), führt Lese-Werkzeuge lokal aus, max. 10 Runden
+function kcToolLoop(opts,cb){
+  var key=lbKiKey(); if(!key)return cb('Kein API-Schlüssel auf diesem Gerät. Im Hangar › Wochenbefehl › Claude eintragen.');
+  var model=kcModell(), msgs=opts.messages.slice(), runde=0, gesamt='', ctrl=(typeof AbortController!=='undefined')?new AbortController():null, done=false;
+  var fin=function(e,t,i){ if(done)return; done=true; KC.abort=null; cb(e,t,i); };
+  KC.abort=function(){ if(ctrl)ctrl.abort(); };
+  var eineRunde=function(){
+    runde++; if(runde>10)return fin('Zu viele Werkzeug-Runden, abgebrochen.',gesamt);
+    var body={model:model,max_tokens:64000,stream:true,system:opts.system,messages:msgs,tools:KC_TOOLS,output_config:{effort:'medium'}};
+    fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':key,'anthropic-version':'2026-10-21','content-type':'application/json','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify(body),signal:ctrl?ctrl.signal:undefined}).then(function(res){
+      if(!res.ok)return res.json().catch(function(){ return {}; }).then(function(j){ fin(kcFehler(res.status,j),gesamt); });
+      var blocks=[], stop='', buf='', dec=new TextDecoder(), usedModel=model, vorText=gesamt;
+      var feed=function(chunk){ buf+=chunk; var lines=buf.split('\n'); buf=lines.pop(); lines.forEach(function(ln){ if(ln.indexOf('data:')!==0)return; var ev; try{ ev=JSON.parse(ln.slice(5)); }catch(e){ return; }
+        if(ev.type==='message_start'&&ev.message&&ev.message.model)usedModel=ev.message.model;
+        else if(ev.type==='content_block_start'){ var cbk=JSON.parse(JSON.stringify(ev.content_block||{})); if(cbk.type==='tool_use'){ cbk._json=''; cbk.input={}; } if(cbk.type==='text'&&cbk.text==null)cbk.text=''; if(cbk.type==='thinking'&&cbk.thinking==null)cbk.thinking=''; blocks[ev.index]=cbk; if(cbk.type==='tool_use'&&opts.onTool)opts.onTool(cbk.name); }
+        else if(ev.type==='content_block_delta'){ var b=blocks[ev.index], dl=ev.delta||{}; if(!b)return; if(dl.type==='text_delta'){ b.text+=dl.text; gesamt=vorText+blocks.filter(function(x){ return x&&x.type==='text'; }).map(function(x){ return x.text; }).join(''); if(opts.onText)opts.onText(gesamt); } else if(dl.type==='thinking_delta')b.thinking+=dl.thinking; else if(dl.type==='signature_delta')b.signature=(b.signature||'')+dl.signature; else if(dl.type==='input_json_delta')b._json+=dl.partial_json; }
+        else if(ev.type==='message_delta'&&ev.delta&&ev.delta.stop_reason)stop=ev.delta.stop_reason;
+        else if(ev.type==='error')stop='error:'+((ev.error&&ev.error.type)||''); }); };
+      var ende=function(){
+        if(stop==='refusal')return fin('Claude hat diese Anfrage abgelehnt.',gesamt);
+        if(stop.indexOf('error:')===0)return fin('Die Antwort wurde unterbrochen ('+stop.slice(6)+').',gesamt);
+        blocks=blocks.filter(Boolean); blocks.forEach(function(b){ if(b.type==='tool_use'){ try{ b.input=b._json?JSON.parse(b._json):{}; }catch(e){ b.input={}; b._bad=true; } delete b._json; } });
+        if(gesamt&&blocks.some(function(b){ return b.type==='text'; }))gesamt+='\n\n';
+        if(stop!=='tool_use')return fin(null,gesamt.trim(),{model:usedModel,gekuerzt:stop==='max_tokens'});
+        msgs.push({role:'assistant',content:blocks});
+        msgs.push({role:'user',content:blocks.filter(function(b){ return b.type==='tool_use'; }).map(function(b){ var r; try{ r=b._bad?{fehler:'Eingabe war kein gültiges JSON'}:kcToolRun(b.name,b.input); }catch(e){ r={fehler:String(e&&e.message||e)}; } return {type:'tool_result',tool_use_id:b.id,content:JSON.stringify(r).slice(0,180000)}; })});
+        eineRunde();
+      };
+      if(!res.body||!res.body.getReader)return res.text().then(function(t){ feed(t+'\n'); ende(); });
+      var rd=res.body.getReader(); var pump=function(){ return rd.read().then(function(r){ if(r.done){ feed(dec.decode()+'\n'); return ende(); } feed(dec.decode(r.value,{stream:true})); return pump(); }); }; return pump();
+    }).catch(function(e){ fin(e&&e.name==='AbortError'?'Abgebrochen.':kcFehler(0),gesamt); });
+  };
+  eineRunde();
+}
+// Chat nutzt die Werkzeug-Schleife, wenn Claude Änderungen vorbereiten darf
+var _kcCall_d=kcCall;
+kcCall=function(opts,cb){
+  if(!opts||opts.schema||!opts.chat||!kcAend())return _kcCall_d(opts,cb);
+  var t0=[]; return kcToolLoop({system:opts.system,messages:opts.messages,onText:opts.onText,onTool:function(n){ t0.push(n); if(opts.onText)opts.onText(KC.lastText||''); var el=document.querySelector('#kc-host [data-kcm="'+(kcLoad().length-1)+'"]'); if(el&&!KC.lastText)el.innerHTML='<span class="lp-mu">Claude liest: '+lpEsc(t0.slice(-3).join(', '))+' …</span>'; }},cb);
+};
+// kcSend ruft kcCall mit dem Chat-Kennzeichen auf
+var _kcCall_chatflag=kcCall;
+(function(){ var orig=_kcSend_d; _kcSend_d=function(text){ KC._chat=true; try{ return orig(text); } finally { KC._chat=false; } }; })();
+var _kcCall_d2=kcCall;
+kcCall=function(opts,cb){ if(KC._chat&&opts&&!opts.schema){ opts.chat=true; var on=opts.onText; opts.onText=function(t){ KC.lastText=t; if(on)on(t); }; KC.lastText=''; } return _kcCall_d2(opts,cb); };
+// Hangar › Wochenbefehl: Wochenbefehl einfügen und Parser-Test
+var _waHgMehr_d=waHgMehr;
+waHgMehr=function(){ return _waHgMehr_d()+'<div class="lp-cd" style="margin-top:12px"><div class="lp-cap" style="margin-bottom:6px">WOCHENBEFEHL EINFÜGEN</div><div class="lp-mu" style="font-size:12px;margin-bottom:8px">Text im Format «Wochenbefehl v1» oder ein Paket «sos-checkpoint» v2 einfügen, die ganze Woche als Vorschau prüfen und einmal bestätigen. Danach gibt es einen Bericht und «Rückgängig». Der Parser-Test übersetzt ein eingebautes Beispiel, ohne etwas anzuwenden.</div><div class="lp-row" style="gap:6px;flex-wrap:wrap"><button type="button" class="lp-btn fill" data-wbdk="einf">Wochenbefehl einfügen</button><button type="button" class="lp-btn gray" data-wbdin="test">Parser-Test</button><button type="button" class="lp-btn gray" data-wbd="bericht">Letzter Bericht</button></div></div>'; };
+// Wochenbefehl-Dialog, Schritt «Freie Planung»: Feld zum Einfügen
+var _wbfFrei_d=wbfFrei;
+wbfFrei=function(mon){ return _wbfFrei_d(mon)+'<div class="lp-cd" style="margin-top:12px;padding:10px"><div class="lp-cap" style="margin-bottom:6px"><i class="ti ti-clipboard-text"></i> WOCHENBEFEHL EINFÜGEN</div><div class="lp-mu" style="font-size:12px;margin-bottom:6px">Den fertigen Wochenbefehl (# Wochenbefehl …) einfügen: Die App zeigt die ganze Woche als Vorschau.</div><button type="button" class="lp-btn gray" data-wbdk="einf">Einfügen …</button></div>'; };
+// Checkpoint-Import: Version 2 öffnet die Wochenvorschau
+var _ckpParse_d=ckpParse;
+ckpParse=function(text){ var o=null; try{ o=JSON.parse(text); }catch(e){} if(o&&o.format==='sos-checkpoint'&&+o.version===2){ setTimeout(function(){ try{ ckpClose(); }catch(e){} wbdBuild&&wbdOpen(wbdBuild(o)); },0); return {err:'Version 2: wird in der Wochenvorschau geöffnet …'}; } return _ckpParse_d(text); };
+
+// ═══════════════════════════════════════════════════════════
 // MEHRTÄGIGE BLÖCKE — ein Block kann nach Mitternacht oder an einem späteren Tag enden (b.endTag > b.tag, höchstens 7 Tage).
 // Er bleibt EIN Block (gehört zum Starttag, zählt dort einmal mit seiner ganzen Dauer). Im Raster wird er pro Tag als Stück
 // gezeichnet (wpDayList liefert Kopien mit _mt: a = Anfang, m = Mitte, e = Ende; die Kennung bleibt die des echten Blocks).
