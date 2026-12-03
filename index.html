@@ -23539,7 +23539,9 @@ kcUndoRun=function(u,days){
 // ═══════════════════════════════════════════════════════════
 var KC_MAXAKT=250;
 // Mindestdauer fürs Layout = gezeichnete Mindesthöhe (19 px + Abstand) in Minuten der aktuellen Stundenhöhe
-function wpMinMin(){ var hp=(typeof WP_HP==='number'&&WP_HP>0)?WP_HP:26; return Math.max(15,Math.ceil(22/hp*60)); }
+// Nebeneinander nur bei echter Überschneidung (Ende 23:30 und Start 23:30 = untereinander). Kurze Blöcke werden dafür
+// beim Zeichnen nicht höher als bis zum nächsten Block darunter (siehe «Untereinander ohne Überdecken»).
+function wpMinMin(){ return 1; }
 (function(){ var st=document.createElement('style'); st.textContent='.wp-b .wp-bl{white-space:nowrap;overflow:hidden}.wp-b .wp-bt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto;min-width:0}.wp-b .wp-bh{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'; document.head.appendChild(st); })();
 var WP_LAGEN=[['haupt','Hauptblock'],['unterbruch','Unterbruch'],['parallel','Parallel']];
 function wpLage(b){ return (b&&(b.lage==='unterbruch'||b.lage==='parallel'))?b.lage:'haupt'; }
@@ -24670,6 +24672,21 @@ document.addEventListener('click',function(ev){
   if(a==='tk-edit'){ zu(); return clTaskEdit(id); }
   if(a==='bl-edit'){ zu(); return wpEditor(id); }
 },true);
+
+// ── Untereinander ohne Überdecken: ein kurzer Block wird höchstens bis zum Beginn des nächsten Blocks in derselben Spalte gezeichnet ──
+var _wpLanes_ue=wpLanes;
+wpLanes=function(list){
+  var res=_wpLanes_ue(list), st=function(b){ return lpT2M(b.start); }, hp=(typeof WP_HP==='number'&&WP_HP>0)?WP_HP:26, minMin=19/hp*60;
+  var lr=function(b){ var l=b._ol?b._ox:(b._c||0)*100/(b._n||1), w=b._ol?b._ow:100*(b._sp||1)/(b._n||1); return [l,l+w]; };
+  res.forEach(function(b){ b._maxMin=null; var dur=lpT2M(b.ende)-st(b); if(!(dur<minMin))return; var A=lr(b), best=null;
+    res.forEach(function(x){ if(x===b||st(x)<=st(b)||st(x)>=st(b)+minMin)return; var X=lr(x); if(X[1]<=A[0]+0.5||X[0]>=A[1]-0.5)return; if(best==null||st(x)<best)best=st(x); });
+    if(best!=null)b._maxMin=best-st(b); });
+  return res;
+};
+var _wpBlockHTML_ue=wpBlockHTML;
+wpBlockHTML=function(b,z,now){ var h=_wpBlockHTML_ue.apply(this,arguments); if(!h||!b||b._maxMin==null)return h; var hp=(typeof WP_HP==='number'&&WP_HP>0)?WP_HP:26, mx=Math.max(9,b._maxMin/60*hp-1);
+  return h.replace(/height:([\d.]+)px/,function(m,v){ return +v>mx?'height:'+mx.toFixed(1)+'px':m; }).replace('class="wp-b ','class="wp-b ue-kurz '); };
+(function(){ var st=document.createElement('style'); st.textContent='.wp-b.ue-kurz{padding-top:1px;padding-bottom:0;line-height:1.1}.wp-b.ue-kurz .wp-bh{display:none}'; document.head.appendChild(st); })();
 
 // ═══════════════════════════════════════════════════════════
 // MEHRTÄGIGE BLÖCKE — ein Block kann nach Mitternacht oder an einem späteren Tag enden (b.endTag > b.tag, höchstens 7 Tage).
