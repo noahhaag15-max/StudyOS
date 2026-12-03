@@ -3419,7 +3419,7 @@ var D = {
 // nichts, was nur lokal existiert, geht verloren. Einzige Ausnahme: bewusst lokal gelöschte
 // Einträge können durch einen älteren Snapshot wieder auftauchen — das ist der bewusste
 // Kompromiss (lieber ein Karteileichen-Eintrag zurück als echte Daten verloren).
-var MERGE_ARRAY_COLLECTIONS = ['livTermine','kpLog','kpRegel','kpLeit','kpGeld','kpBuch','kpFlug','wbWochen','wbAntraege','wbRapporte','wbRegeln','wbBuecher','wbVerschiebungen','wbNotizen','wbImporte','hallOfFame','lbMeldungen','lbLaender','lbBeziehungen','lbKonflikte','lbBuendnisse','lpAufgaben','lpLabs','spannen','lernplan','woechentlich','monatsziele','jahresziele','habits','calEvs','deadlines','fussball','nfl','flugshows','miscEvents','bucket','films','orte','countdowns','birthdays','tomorrow'];
+var MERGE_ARRAY_COLLECTIONS = ['personen','livTermine','kpLog','kpRegel','kpLeit','kpGeld','kpBuch','kpFlug','wbWochen','wbAntraege','wbRapporte','wbRegeln','wbBuecher','wbVerschiebungen','wbNotizen','wbImporte','hallOfFame','lbMeldungen','lbLaender','lbBeziehungen','lbKonflikte','lbBuendnisse','lpAufgaben','lpLabs','spannen','lernplan','woechentlich','monatsziele','jahresziele','habits','calEvs','deadlines','fussball','nfl','flugshows','miscEvents','bucket','films','orte','countdowns','birthdays','tomorrow'];
 // wplan & track sind hier bewusst NICHT drin — die brauchen einen ECHTEN Tiefen-Merge (siehe
 // mergeWplan/mergeTrack unten), weil ihre Werte pro Woche/Tag komplexe, häufig aktiv bearbeitete
 // Strukturen sind. Ein einfacher Object.assign auf oberster Ebene hätte (und hat!) eine ganze
@@ -5353,7 +5353,7 @@ function wpHeaderStats(d){
 function wpLegendHTML(){
   var h='<div class="wp-leg">';
   wpKats().forEach(function(k){ h+='<span class="wp-lg"><i style="background:'+wpKatHex(k)+'"></i>'+lpEsc(k.name)+'</span>'; });
-  h+='<span class="wp-lg"><i style="background:'+WP_BELOHNUNG_FARBE+';box-shadow:0 0 0 2px #fff3b0"></i>★ Belohnung</span></div>';
+  h+='<span class="wp-lg"><i style="background:'+WP_BELOHNUNG_FARBE+';box-shadow:0 0 0 2px #fff3b0"></i>★ eingelöst (Meilen)</span></div>';
   return h;
 }
 var _wpRender=wpRender;
@@ -23640,6 +23640,121 @@ var _kcBlockLine_lg=kcBlockLine;
 kcBlockLine=function(b,dat){ var l=_kcBlockLine_lg(b,dat), lg=wpLage(b); return lg==='haupt'?l:l.replace(/ (—|#)/,' ('+(lg==='unterbruch'?'Unterbruch':'parallel')+') $1').replace(/(\])$/,'$1 ('+(lg==='unterbruch'?'Unterbruch':'parallel')+')'); };
 
 // ═══════════════════════════════════════════════════════════
+// WOCHENBEFEHL 2.0 · PAKET B — «Mit» aus einer Personenliste, Notiz und Checkliste in der Tagesansicht,
+// mehrere Kategorien für Claude, Kategorie «★ Belohnung» (ohne Meilen; «Belohnung einlösen» mit Meilen bleibt).
+// Personen: D.personen [{id,name}] (im Gist synchronisiert, NIE Namen im Code). b.mit bleibt ein Text «Liv, Mami».
+// ═══════════════════════════════════════════════════════════
+WP_KAT_DEFAULT.push({id:'belohnung',name:'★ Belohnung',farbe:WP_BELOHNUNG_FARBE});
+WB_MAP_DEFAULT.belohnung='erholung';
+function psListe(){ if(!Array.isArray(D.personen))D.personen=[]; return D.personen; }
+function psSplit(s){ return String(s||'').split(/\s*[,;+&\/]\s*|\s+und\s+/i).map(function(x){ return x.trim(); }).filter(Boolean); }
+function psNamen(){ return psListe().filter(function(p){ return p&&p.name; }).map(function(p){ return p.name; }); }
+function psAdd(name){ name=String(name||'').trim().slice(0,40); if(!name)return null; var ex=psListe().find(function(p){ return p.name.toLowerCase()===name.toLowerCase(); }); if(ex)return ex.name; psListe().push({id:uid(),name:name,ts:Date.now()}); return name; }
+// Einmalig: Namen, die schon in «Mit wem» stehen, in die Liste übernehmen
+setTimeout(function(){ try{ if(psListe().length||localStorage.getItem('sos_ps_seed'))return; var seen={}; Object.keys(wpEnsure().wochen).forEach(function(k){ (wpEnsure().wochen[k].bloecke||[]).forEach(function(b){ psSplit(b.mit).forEach(function(n){ if(n.length<=40)seen[n]=1; }); }); }); var n=Object.keys(seen); n.forEach(psAdd); localStorage.setItem('sos_ps_seed','1'); if(n.length)saveD(); }catch(e){} },2500);
+// Editor: «Mit wem» als Auswahl
+var _poFieldHTML_ps=poFieldHTML;
+poFieldHTML=function(k,b){
+  if(k!=='mit')return _poFieldHTML_ps(k,b);
+  var sel=psSplit(b&&b.mit), alle=psNamen().slice(); sel.forEach(function(n){ if(!alle.some(function(x){ return x.toLowerCase()===n.toLowerCase(); }))alle.push(n); });
+  return '<input type="hidden" id="wpm-mit" value="'+lpEsc(sel.join(', '))+'"/><div class="lp-row" id="ps-chips" style="flex-wrap:wrap;gap:5px">'+alle.map(function(n){ var on=sel.some(function(x){ return x.toLowerCase()===n.toLowerCase(); }); return '<button type="button" class="wp-pill'+(on?' on':'')+'" data-ps="t" data-n="'+lpEsc(n)+'">'+lpEsc(n)+'</button>'; }).join('')+'</div>'
+    +'<div class="lp-row" style="gap:6px;margin-top:6px"><input class="lp-in" id="ps-neu" placeholder="Neue Person …" style="flex:1;min-width:0"/><button type="button" class="lp-btn gray" data-ps="add">+</button></div>'+(alle.length?'':'<div class="lp-mu" style="font-size:11px;margin-top:4px">Noch keine Personen. Neue Namen landen in deiner Liste (Hangar › Wochenbefehl › Personen).</div>');
+};
+function psSync(){ var h=document.getElementById('wpm-mit'), c=document.getElementById('ps-chips'); if(!h||!c)return; h.value=[].slice.call(c.querySelectorAll('.wp-pill.on')).map(function(x){ return x.getAttribute('data-n'); }).join(', '); }
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest&&ev.target.closest('[data-ps]'); if(!el)return; ev.preventDefault(); ev.stopPropagation(); var a=el.getAttribute('data-ps');
+  if(a==='t'){ el.classList.toggle('on'); return psSync(); }
+  if(a==='add'){ var i=document.getElementById('ps-neu'), n=psAdd(i&&i.value); if(!n)return; saveD(); i.value=''; var c=document.getElementById('ps-chips'), ex=c&&[].slice.call(c.querySelectorAll('[data-n]')).find(function(x){ return x.getAttribute('data-n').toLowerCase()===n.toLowerCase(); }); if(ex)ex.classList.add('on'); else if(c)c.insertAdjacentHTML('beforeend','<button type="button" class="wp-pill on" data-ps="t" data-n="'+lpEsc(n)+'">'+lpEsc(n)+'</button>'); return psSync(); }
+  if(a==='hg-del'){ var id=el.getAttribute('data-id'); markDeleted(id); D.personen=psListe().filter(function(p){ return p.id!==id; }); saveD(); try{ waHgRender(); }catch(e){} return; }
+  if(a==='hg-add'){ var t=document.getElementById('ps-hg'), l=psSplit(t&&t.value); if(!l.length){ showToast('Bitte Namen eingeben (mehrere mit Komma).'); return; } l.forEach(psAdd); saveD(); try{ waHgRender(); }catch(e){} return showToast(l.length+' Person'+(l.length===1?'':'en')+' gespeichert ✓','ok'); }
+},true);
+document.addEventListener('keydown',function(ev){ if(ev.key==='Enter'&&ev.target&&(ev.target.id==='ps-neu'||ev.target.id==='ps-hg')){ ev.preventDefault(); var bt=document.querySelector(ev.target.id==='ps-neu'?'[data-ps="add"]':'[data-ps="hg-add"]'); if(bt)bt.click(); } });
+// Neue Namen aus dem Editor in die Liste übernehmen
+var _poApply_ps=poApply;
+poApply=function(b,v){ _poApply_ps(b,v); if(v&&v.mit){ var neu=0; psSplit(v.mit).forEach(function(n){ var vor=psListe().length; psAdd(n); if(psListe().length>vor)neu++; }); } };
+var _waHgMehr_ps=waHgMehr;
+waHgMehr=function(){
+  var l=psListe();
+  return _waHgMehr_ps()+'<div class="lp-cd" style="margin-top:12px"><div class="lp-cap" style="margin-bottom:6px">PERSONEN («MIT» IM BLOCK)</div><div class="lp-mu" style="font-size:11px;margin-bottom:8px">Auswahl im Block-Editor unter «Zusätzlich › Mit wem». Die Liste liegt nur in deinen Daten (Gist), nie im Code.</div>'
+    +'<div class="lp-row" style="flex-wrap:wrap;gap:5px;margin-bottom:8px">'+(l.length?l.map(function(p){ return '<span class="wp-pill" style="gap:4px">'+lpEsc(p.name)+' <button type="button" class="lp-x" data-ps="hg-del" data-id="'+lpEsc(p.id)+'" title="Entfernen" style="padding:0 2px">✕</button></span>'; }).join(''):'<span class="lp-mu" style="font-size:12px">Noch leer.</span>')+'</div>'
+    +'<div class="lp-row" style="gap:6px"><input class="lp-in" id="ps-hg" placeholder="Namen, mehrere mit Komma" style="flex:1;min-width:0"/><button type="button" class="lp-btn gray" data-ps="hg-add">Hinzufügen</button></div></div>';
+};
+
+// Block: ★ bei Kategorie Belohnung; Tagesansicht: Notiz-Zeile und Checkliste direkt abhakbar
+function bkIstBelohnung(b){ return b&&b.typ!=='belohnung'&&(b.kategorie==='belohnung'||pxMix(b).indexOf('belohnung')>=0); }
+var _wpBlockHTML_bk=wpBlockHTML;
+wpBlockHTML=function(b,z,now){
+  var h=_wpBlockHTML_bk.apply(this,arguments); if(!h||!b||b.typ==='vorschlag')return h;
+  if(bkIstBelohnung(b))h=h.replace('<span class="wp-bt">','<span class="wp-bt">★ ');
+  try{
+    if(typeof wpvView!=='function'||wpvView()!=='tag')return h; var R=b._real||b, m=/height:([\d.]+)px/.exec(h), hh=m?+m[1]:0, frei=hh-(hh>=44?36:22), add='';
+    if(R.notiz&&frei>=14){ add+='<div class="wp-bh bk-notiz" data-po="det" data-id="'+lpEsc(R.id)+'" title="Notiz ganz anzeigen"><i class="ti ti-note"></i> '+lpEsc(String(R.notiz).replace(/\s+/g,' ').slice(0,140))+'</div>'; frei-=15; }
+    var l=pkIsPlain(R)?pkItems(R):[], n=Math.floor(frei/16);
+    if(l.length&&n>0){ add+='<div class="bk-ck">'+l.slice(0,n).map(function(c,i){ return '<div class="bk-ckit'+(c.done?' done':'')+'" data-pki="'+lpEsc(R.id)+'|'+i+'">'+(c.done?'☑':'☐')+' '+lpEsc(c.text)+'</div>'; }).join('')+(l.length>n?'<div class="bk-ckit more" data-pk="open" data-id="'+lpEsc(R.id)+'">+'+(l.length-n)+' weitere</div>':'')+'</div>'; }
+    if(add)h=h.replace(/<\/div>$/,add+'</div>');
+  }catch(e){}
+  return h;
+};
+(function(){ var st=document.createElement('style'); st.textContent='.wp-b .bk-notiz{cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wp-b .bk-ck{margin-top:2px}.wp-b .bk-ckit{font-size:11px;line-height:15px;padding:0 2px;border-radius:4px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.95}.wp-b .bk-ckit:hover{background:rgba(0,0,0,.18)}.wp-b .bk-ckit.done{opacity:.6;text-decoration:line-through}.wp-b .bk-ckit.more{opacity:.75;font-style:italic}'; document.head.appendChild(st); })();
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest&&ev.target.closest('[data-pki]'); if(!el)return; ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
+  var p=el.getAttribute('data-pki').split('|'), b=wpFind(p[0]), c=b&&pkItems(b)[+p[1]]; if(!c)return; c.done=!c.done; pkAfter(b);
+  if(b.checkliste.every(function(x){ return x.done; }))showToast('Checkliste komplett ✓'+(b.status==='offen'&&(b.typ==='aufgabe'||b.typ==='fix')?' — Block noch abhaken':''),'ok');
+},true);
+
+// Claude: mit, notiz, checkliste, kategorien (Haupt + weitere) bei block_neu und block_aendern
+var BK_F=['mit','notiz','checkliste','kategorien'];
+function bkHat(a){ return a&&(a.typ==='block_neu'||a.typ==='block_aendern')&&BK_F.some(function(k){ return a[k]!=null; }); }
+function bkMit(v){ return (Array.isArray(v)?v:psSplit(v)).map(function(x){ return String(x).trim().slice(0,40); }).filter(Boolean); }
+function bkCk(v){ return (Array.isArray(v)?v:String(v||'').split(/\n/)).map(function(x){ return String(x&&x.text||x).trim().slice(0,160); }).filter(Boolean).slice(0,40); }
+function bkKatOk(l){ return Array.isArray(l)&&l.length>0&&l.every(function(k){ return !!kcKatName(k); }); }
+function bkTeile(a,b){
+  var t=[];
+  if(a.kategorien!=null){ var cur=b?[b.kategorie].concat(pxMix(b)).join(','):''; if(!b||a.kategorien.join(',')!==cur)t.push('Kategorien '+(Array.isArray(a.kategorien)?a.kategorien.map(function(k){ return kcKatName(k)||k; }).join(' + '):'?')); }
+  if(a.mit!=null){ var m=bkMit(a.mit).join(', '); if(!b||m!==(b.mit||''))t.push(m?'mit '+m:'ohne «Mit»'); }
+  if(a.notiz!=null&&(!b||String(a.notiz)!==(b.notiz||'')))t.push(a.notiz?'Notiz':'Notiz entfernt');
+  if(a.checkliste!=null){ var c=bkCk(a.checkliste); if(!b||c.join('\n')!==pkText(b))t.push(c.length?'Checkliste '+c.length+' Punkte':'Checkliste entfernt'); }
+  return t;
+}
+var _kcAktInfo_bk=kcAktInfo;
+kcAktInfo=function(a){
+  var o=_kcAktInfo_bk(a); if(!bkHat(a))return o;
+  if(a.kategorien!=null&&!bkKatOk(a.kategorien)){ o.problem=o.problem||'unbekannte Kategorie'; return o; }
+  var b=a.typ==='block_aendern'?wpFind(a.id):null; if(a.typ==='block_aendern'&&!b)return o;
+  var t=bkTeile(a,b); if(!t.length)return o;
+  if(o.problem==='ändert nichts'){ o.problem=''; o.text=o.text.replace(/keine Änderung$/,t.join(' · ')); } else o.text+=' · '+t.join(' · ');
+  return o;
+};
+function bkSetzen(b,a){
+  if(a.kategorien!=null&&bkKatOk(a.kategorien)){ b.kategorie=a.kategorien[0]; delete b.kategorie2; var mx=a.kategorien.slice(1).filter(function(k,i,l){ return k!==b.kategorie&&l.indexOf(k)===i; }); if(mx.length)b.mix=mx; else delete b.mix; }
+  if(a.mit!=null){ var m=bkMit(a.mit); if(m.length){ b.mit=m.join(', '); m.forEach(psAdd); } else delete b.mit; }
+  if(a.notiz!=null){ var n=String(a.notiz).trim().slice(0,1000); if(n)b.notiz=n; else delete b.notiz; }
+  if(a.checkliste!=null){ var c=bkCk(a.checkliste), alt={}; pkItems(b).forEach(function(x){ alt[x.text]=x; }); if(c.length)b.checkliste=c.map(function(t){ return alt[t]||{id:uid(),text:t,done:false}; }); else delete b.checkliste; }
+  lpTouch(b);
+}
+var _kcAktRun_bk=kcAktRun;
+kcAktRun=function(a,days){
+  if(!bkHat(a))return _kcAktRun_bk(a,days);
+  if(a.typ==='block_aendern'){ var b=wpFind(a.id), snap=b?JSON.parse(JSON.stringify(b)):null; if(b)bkSetzen(b,a); var r=_kcAktRun_bk(a,days); if(r&&r.undo&&r.undo.snap&&snap)r.undo.snap=snap; return r; }
+  var a2=a; if(a.kategorien!=null&&bkKatOk(a.kategorien)){ a2=JSON.parse(JSON.stringify(a)); a2.kategorie=a.kategorien[0]; }
+  var r2=_kcAktRun_bk(a2,days); if(r2&&r2.undo&&r2.undo.id){ var nb=wpFind(r2.undo.id); if(nb)bkSetzen(nb,a); } return r2;
+};
+var _kcBlockLine_bk=kcBlockLine;
+kcBlockLine=function(b,dat){
+  var l=_kcBlockLine_bk(b,dat); if(wbBereich(b)==='liv'&&!dat.liv)return l;
+  var mx=pxMix(b), x=[];
+  if(mx.length)l=l.replace('; Kategorie '+kcKatName(b.kategorie),'; Kategorien '+[b.kategorie].concat(mx).map(function(k){ return kcKatName(k)||k; }).join(' + '));
+  if(b.mit)x.push('mit '+b.mit); if(pkIsPlain(b)){ var c=pkItems(b); x.push('Checkliste '+c.filter(function(y){ return y.done; }).length+'/'+c.length+': '+c.map(function(y){ return y.text; }).join('; ').slice(0,160)); } if(b.notiz)x.push('Notiz: '+String(b.notiz).replace(/\s+/g,' ').slice(0,120));
+  if(!x.length)return l; var i=l.lastIndexOf(' #'); return i>0?l.slice(0,i)+' · '+x.join(' · ')+l.slice(i):l+' · '+x.join(' · ');
+};
+var _kcAendPrompt_bk=kcAendPrompt;
+kcAendPrompt=function(){
+  var p=psNamen();
+  return _kcAendPrompt_bk()+'\n\nWeitere Felder bei block_neu und block_aendern: kategorien (Liste von Kategorie-Ids, die erste ist die Hauptkategorie und bestimmt Farbe und Zählung, die weiteren sind Markierungen, z. B. ["freizeit","liv"] oder ["mahlzeit","termin"] oder ["freizeit","belohnung"]), mit (Liste von Personen), notiz (Text), checkliste (Liste von Punkten; ersetzt eine bestehende, bereits abgehakte Punkte mit gleichem Text bleiben abgehakt). Die Kategorie «belohnung» markiert eine Belohnung ohne Meilen.'
+    +(p.length?' Personen in der Liste des Nutzers: '+p.join(', ')+'. Neue Namen werden automatisch in die Liste aufgenommen.':'');
+};
+
+// ═══════════════════════════════════════════════════════════
 // MEHRTÄGIGE BLÖCKE — ein Block kann nach Mitternacht oder an einem späteren Tag enden (b.endTag > b.tag, höchstens 7 Tage).
 // Er bleibt EIN Block (gehört zum Starttag, zählt dort einmal mit seiner ganzen Dauer). Im Raster wird er pro Tag als Stück
 // gezeichnet (wpDayList liefert Kopien mit _mt: a = Anfang, m = Mitte, e = Ende; die Kennung bleibt die des echten Blocks).
@@ -23662,7 +23777,7 @@ function wpDayList(date){
   return l;
 }
 (function(){ var st=document.createElement('style'); st.textContent='.wp-b.mt-a{border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom-style:dashed}.wp-b.mt-e{border-top-left-radius:0;border-top-right-radius:0;border-top-style:dashed}.wp-b.mt-m{border-radius:0;border-top-style:dashed;border-bottom-style:dashed}.wp-b .wp-mt{position:absolute;right:4px;bottom:1px;font-size:9px;opacity:.85;white-space:nowrap;pointer-events:none}'
-  +'#wp-root.wp-tv .wp-head,#wp-root.wp-tv .wp-grid{grid-template-columns:24px minmax(0,1fr) !important;min-width:0 !important}#wp-root.wp-tv .wp-dh:not(.wp-tvsel),#wp-root.wp-tv .wp-col:not(.wp-tvsel){display:none}#wp-root.wp-tv .wp-b{font-size:12px}.wp-tvbar{display:flex;gap:4px;align-items:center;margin-bottom:8px;overflow-x:auto}.wp-tvbar .wp-pill{flex:1;min-width:0;padding-left:2px;padding-right:2px;text-align:center;justify-content:center;white-space:nowrap}@media(max-width:480px){.wp-tvbar{gap:3px}.wp-tvbar .wp-pill{font-size:11px;letter-spacing:-.2px}}.wp-tvbar .wp-pill.nav{flex:0 0 auto}.wp-tvbar .wp-pill.heute:not(.on){border-color:color-mix(in srgb,var(--c-accent) 55%,transparent)}';
+  +'#wp-root.wp-tv .wp-head,#wp-root.wp-tv .wp-grid{grid-template-columns:24px minmax(0,1fr) !important;min-width:0 !important}#wp-root.wp-tv .wp-dh:not(.wp-tvsel),#wp-root.wp-tv .wp-col:not(.wp-tvsel){display:none}#wp-root.wp-tv .wp-b{font-size:12px}#wp-root.wp-tv [data-wpz="reset"]{display:none}.wp-tvbar{display:flex;gap:4px;align-items:center;margin-bottom:8px;overflow-x:auto}.wp-tvbar .wp-pill{flex:1;min-width:0;padding-left:2px;padding-right:2px;text-align:center;justify-content:center;white-space:nowrap}@media(max-width:480px){.wp-tvbar{gap:3px}.wp-tvbar .wp-pill{font-size:11px;letter-spacing:-.2px}}.wp-tvbar .wp-pill.nav{flex:0 0 auto}.wp-tvbar .wp-pill.heute:not(.on){border-color:color-mix(in srgb,var(--c-accent) 55%,transparent)}';
   document.head.appendChild(st); })();
 var _wpBlockHTML_mt=wpBlockHTML;
 wpBlockHTML=function(b,z,now){
@@ -23703,7 +23818,7 @@ function wpvTag(){ var mon=WP_UI.week||lpMonday(today()), t=WP_UI.tag, td=today(
 function wpvGo(d){ WP_UI.tag=d; WP_UI.week=lpMonday(d); wpRender(); }
 var _wpRender_tv=wpRender;
 wpRender=function(){
-  var tv=wpvView()==='tag'; if(tv)WP_UI.zoom=null;
+  var tv=wpvView()==='tag'; if(tv){ var _m0=WP_UI.week||lpMonday(today()); WP_UI.zoom={i:lpDayDiff(_m0,wpvTag()),k:2.2}; } else if(WP_UI._tvZoom){ WP_UI.zoom=null; } WP_UI._tvZoom=tv;
   var r=_wpRender_tv.apply(this,arguments);
   try{
     var root=document.getElementById('wp-root'); if(!root)return r; root.classList.toggle('wp-tv',tv);
