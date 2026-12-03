@@ -4773,7 +4773,7 @@ function wpZeit(){ return {von:+cfg('zeiten.zeitleisteVon'),bis:+cfg('zeiten.zei
 function wpZeitPlan(){ return {von:0,bis:24}; }
 function wpLanes(list){
   var s=list.slice().sort(function(a,b){ return lpT2M(a.start)-lpT2M(b.start)||lpT2M(a.ende)-lpT2M(b.ende); }), cl=[], cur=null;
-  var en=function(b){ return Math.max(lpT2M(b.ende),lpT2M(b.start)+15); };
+  var en=function(b){ return Math.max(lpT2M(b.ende),lpT2M(b.start)+wpMinMin()); };
   s.forEach(function(b){ var st=lpT2M(b.start); if(!cur||st>=cur.end){ cur={end:en(b),items:[b]}; cl.push(cur); } else { cur.items.push(b); cur.end=Math.max(cur.end,en(b)); } });
   cl.forEach(function(c){
     var cols=[]; c.items.forEach(function(b){ var st=lpT2M(b.start), k=cols.findIndex(function(e){return e<=st;}); if(k<0){k=cols.length;cols.push(0);} cols[k]=en(b); b._c=k; });
@@ -22201,7 +22201,7 @@ var _wpLanes_wb24=wpLanes;
 wpLanes=function(list){
   var fen=list.filter(function(b){ return b.typ==='fenster'&&b.status!=='verschoben'&&b.lage!=='parallel'&&b.lage!=='unterbruch'; }), sol=list.filter(function(b){ return fen.indexOf(b)<0; });
   if(!fen.length||!sol.length)return _wpLanes_wb24(list);
-  var st=function(b){ return lpT2M(b.start); }, en=function(b){ return Math.max(lpT2M(b.ende),st(b)+15); };
+  var st=function(b){ return lpT2M(b.start); }, en=function(b){ return Math.max(lpT2M(b.ende),st(b)+wpMinMin()); };
   var res=_wpLanes_wb24(sol).slice(), W=62;
   var ueber=function(f){ return sol.some(function(s){ return s.status!=='verschoben'&&s.typ!=='vorschlag'&&st(s)<en(f)&&en(s)>st(f); }); };
   _wpLanes_wb24(fen).forEach(function(f){
@@ -23538,6 +23538,9 @@ kcUndoRun=function(u,days){
 // Überschneidungen zweier Hauptblöcke: Warnung mit Rückfrage (Editor) bzw. nicht vorgehakt (Claude-Karte), keine Sperre.
 // ═══════════════════════════════════════════════════════════
 var KC_MAXAKT=250;
+// Mindestdauer fürs Layout = gezeichnete Mindesthöhe (19 px + Abstand) in Minuten der aktuellen Stundenhöhe
+function wpMinMin(){ var hp=(typeof WP_HP==='number'&&WP_HP>0)?WP_HP:26; return Math.max(15,Math.ceil(22/hp*60)); }
+(function(){ var st=document.createElement('style'); st.textContent='.wp-b .wp-bl{white-space:nowrap;overflow:hidden}.wp-b .wp-bt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto;min-width:0}.wp-b .wp-bh{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'; document.head.appendChild(st); })();
 var WP_LAGEN=[['haupt','Hauptblock'],['unterbruch','Unterbruch'],['parallel','Parallel']];
 function wpLage(b){ return (b&&(b.lage==='unterbruch'||b.lage==='parallel'))?b.lage:'haupt'; }
 // Spuren: Unterbrüche nach allen anderen Regeln über die Blöcke legen, die sie überschneiden
@@ -23545,12 +23548,16 @@ var _wpLanes_lg=wpLanes;
 wpLanes=function(list){
   var U=list.filter(function(b){ return b.lage==='unterbruch'&&b.status!=='verschoben'; }); if(!U.length)return _wpLanes_lg(list);
   var res=_wpLanes_lg(list.filter(function(b){ return U.indexOf(b)<0; })).slice();
-  var st=function(b){ return lpT2M(b.start); }, en=function(b){ return Math.max(lpT2M(b.ende),st(b)+15); };
-  U.forEach(function(u){
-    var ov=res.filter(function(b){ return b.typ!=='vorschlag'&&b.status!=='verschoben'&&st(b)<en(u)&&en(b)>st(u); });
-    u._c=0; u._n=1; u._sp=1; u._ol=false;
-    if(ov.length){ var L=100, R=0; ov.forEach(function(b){ var l=b._ol?b._ox:(b._c||0)*100/(b._n||1), w=b._ol?b._ow:100*(b._sp||1)/(b._n||1); if(l<L)L=l; if(l+w>R)R=l+w; }); u._ol=true; u._ox=L+(R-L)*0.07; u._ow=(R-L)*0.86; }
-    res.push(u);
+  var st=function(b){ return lpT2M(b.start); }, en=function(b){ return Math.max(lpT2M(b.ende),st(b)+wpMinMin()); };
+  // Unterbrüche, die sich optisch berühren, kommen untereinander in Spalten
+  U.sort(function(a,b){ return st(a)-st(b); }); var cl=[], cur=null;
+  U.forEach(function(u){ if(!cur||st(u)>=cur.end){ cur={end:en(u),l:[]}; cl.push(cur); } cur.l.push(u); cur.end=Math.max(cur.end,en(u)); });
+  cl.forEach(function(c){
+    var cols=[], L=100, R=0;
+    c.l.forEach(function(u){ var k=cols.findIndex(function(e){ return e<=st(u); }); if(k<0){ k=cols.length; cols.push(0); } cols[k]=en(u); u._k=k;
+      res.forEach(function(b){ if(b.typ==='vorschlag'||b.status==='verschoben'||!(st(b)<en(u)&&en(b)>st(u)))return; var l=b._ol?b._ox:(b._c||0)*100/(b._n||1), w=b._ol?b._ow:100*(b._sp||1)/(b._n||1); if(l<L)L=l; if(l+w>R)R=l+w; }); });
+    if(R<=L){ L=0; R=100; } var n=cols.length, x0=L+(R-L)*0.07, W=(R-L)*0.86/n;
+    c.l.forEach(function(u){ u._c=0; u._n=1; u._sp=1; u._ol=true; u._ox=x0+u._k*W; u._ow=W; res.push(u); });
   });
   return res;
 };
