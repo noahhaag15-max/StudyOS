@@ -24665,7 +24665,9 @@ wpBlockHTML=function(b,z,now){
 function wpgDialog(id){
   var l=WPG[id]||[]; if(!l.length)return;
   var row=function(x){ var t=x.tk?clTasks().find(function(y){ return y.id===x.id; }):wpFind(x.id); if(!t)return ''; var dn=x.tk?ckTaskDone(t):t.status==='ok';
-    return '<div class="hg-ln" style="gap:8px"><button type="button" class="ck-box'+(dn?' on':'')+'" data-wpg="'+(x.tk?'tk':'bl')+'" data-id="'+lpEsc(x.id)+'" data-g="'+lpEsc(id)+'" aria-label="abhaken"></button><span style="flex:1;min-width:0;font-size:13px;overflow-wrap:anywhere'+(dn?';text-decoration:line-through;opacity:.6':'')+'">'+lpEsc(x.titel)+'<span class="lp-mu lp-mono" style="display:block;font-size:10px">'+lpEsc(x.start+'–'+x.ende+(x.tk?' · Aufgabe':''))+'</span></span><button type="button" class="lp-x" data-wpg="'+(x.tk?'tk-edit':'bl-edit')+'" data-id="'+lpEsc(x.id)+'" title="Bearbeiten"><i class="ti ti-pencil"></i></button></div>'; };
+    return '<div class="hg-ln" style="gap:8px"><button type="button" class="ck-box'+(dn?' on':'')+'" data-wpg="'+(x.tk?'tk':'bl')+'" data-id="'+lpEsc(x.id)+'" data-g="'+lpEsc(id)+'" aria-label="abhaken"></button><span style="flex:1;min-width:0;font-size:13px;overflow-wrap:anywhere'+(dn?';text-decoration:line-through;opacity:.6':'')+'">'+lpEsc(x.titel)+'<span class="lp-mu lp-mono" style="display:block;font-size:10px">'+lpEsc(x.start+'–'+x.ende+(x.tk?' · Aufgabe':''))+'</span></span><button type="button" class="lp-x" data-wpg="'+(x.tk?'tk-edit':'bl-edit')+'" data-id="'+lpEsc(x.id)+'" title="Bearbeiten"><i class="ti ti-pencil"></i></button></div>'
+      // Checkliste des Blocks direkt hier zum Abhaken
+      +(x.tk?'':pkItems(t).map(function(c,i){ return '<div class="hg-ln" style="gap:8px;padding-left:30px;min-height:0"><button type="button" class="ck-box'+(c.done?' on':'')+'" data-wpg="ck" data-id="'+lpEsc(x.id)+'" data-i="'+i+'" data-g="'+lpEsc(id)+'" aria-label="abhaken" style="transform:scale(.85)"></button><span style="flex:1;min-width:0;font-size:12px;overflow-wrap:anywhere'+(c.done?';text-decoration:line-through;opacity:.6':'')+'">'+lpEsc(c.text)+'</span></div>'; }).join('')); };
   syModal('wpg-dlg','<div class="lp-row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><span class="lp-cap">'+l.length+' PENDENZEN · '+lpEsc(l[0].start+'–'+l[l.length-1].ende)+'</span><button type="button" class="lp-x" data-wpg="zu">✕</button></div>'+l.map(row).join(''));
 }
 document.addEventListener('click',function(ev){
@@ -24674,6 +24676,7 @@ document.addEventListener('click',function(ev){
   if(a==='zu')return zu();
   if(a==='tk'){ ckToggleTask(id); try{ wpRender(); }catch(e){} return wpgDialog(g); }
   if(a==='bl'){ var x=wpFind(id); if(!x)return; if(x.status==='ok')wpSetStatus(x,'offen'); else if(wpNeedsData(x)){ zu(); return wpComplete(x,'ok'); } else wpSetStatus(x,'ok'); return wpgDialog(g); }
+  if(a==='ck'){ var y=wpFind(id), c=y&&pkItems(y)[+b.getAttribute('data-i')]; if(!c)return; c.done=!c.done; pkAfter(y); if(y.checkliste.every(function(z){ return z.done; }))showToast('Checkliste komplett ✓'+(y.status==='offen'?' — Block noch abhaken':''),'ok'); return wpgDialog(g); }
   if(a==='tk-edit'){ zu(); return clTaskEdit(id); }
   if(a==='bl-edit'){ zu(); return wpEditor(id); }
 },true);
