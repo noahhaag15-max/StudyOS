@@ -5342,9 +5342,9 @@ function wpBlockHTML(b,z,now){
   if(wpIsRoutine(b)&&(b.checkliste||[]).length&&b.status!=='ok'&&b.status!=='nein'&&b.status!=='verschoben'){ var c=b.checkliste; icon=c.filter(function(x){return x.done;}).length+'/'+c.length; }
   var blend=hex; var lumOffen=wpLum(hex)*.62+wpLum('#0c1a24')*.38;
   var cls='wp-b t-'+b.typ+' s-'+(b.typ==='fenster'||isRew?'offen':b.status)+(jetzt?' now':'');
-  var lock=b.typ==='fix'?'<i class="ti ti-lock" style="font-size:9px;opacity:.7"></i> ':'';
+  var lock=b.pruefDatum?'<i class="ti ti-certificate" style="font-size:11px"></i> ':wpLocked(b)?'<i class="ti ti-lock" style="font-size:9px;opacity:.7"></i> ':'';
   return '<div class="'+cls+'" draggable="false" data-wpb="'+lpEsc(b.id)+'" title="'+lpEsc(kat.name+': '+b.titel+' · '+b.start+'–'+b.ende)+'" style="--bc:'+hex+';--bto:'+(lumOffen>120?'#07121a':'#ffffff')+';--btk:'+(wpLum(hex)>150?'#07121a':'#ffffff')+';top:'+top.toFixed(1)+'px;height:'+h.toFixed(1)+'px;left:calc('+(b._c*w).toFixed(2)+'% + 2px);width:calc('+(w*(b._sp||1)).toFixed(2)+'% - 4px)">'
-    +'<div class="wp-bl"><span class="wp-bt">'+lock+lpEsc(b.titel)+'</span>'+(h>=28&&b.typ!=='fix'&&b.typ!=='vorschlag'?'<span class="wp-e" data-wpe="'+lpEsc(b.id)+'">✎</span>':'')+'<span class="wp-bi">'+icon+'</span></div>'
+    +'<div class="wp-bl"><span class="wp-bt">'+lock+lpEsc(b.titel)+'</span>'+(h>=28&&!wpLocked(b)&&b.typ!=='vorschlag'?'<span class="wp-e" data-wpe="'+lpEsc(b.id)+'">✎</span>':'')+'<span class="wp-bi">'+icon+'</span></div>'
     +(h>=44?'<div class="wp-bh">'+(jetzt&&b.status==='offen'?'jetzt':b.start+'–'+b.ende)+(isRew&&b.preis?' · '+b.preis+' Meilen'+(rwZu(b)?' ✓':''):'')+'</div>':'')+'</div>';
 }
 function wpHeaderStats(d){
@@ -5433,19 +5433,21 @@ function wpDlgOk(st){
 }
 
 // ── Editor ──
-function wpTypHint(t){ return t==='aufgabe'?'Wird bewertet: ✓ ◐ ✗ ↻ — gibt Punkte.':t==='fenster'?'Zeitraum ohne Wertung — kein ✗, keine Punkte (z. B. Liv, Freizeit, Match).':'★ Belohnung: Einplanen kostet nichts, bezahlt wird erst beim Einlösen.'; }
+// Stundenplan (ics:), Prüfungen (pruef:) und alte Kalendertermine (cal:) sind bearbeitbar, übrige Fix-Blöcke nur an ihrer Quelle
+function wpLocked(b){ return !!b&&b.typ==='fix'&&!/^(ics|pruef|cal):/.test(String(b.quelle||'')); }
+function wpTypHint(t){ return t==='aufgabe'||t==='fix'?'Wird bewertet: ✓ ◐ ✗ ↻ — gibt Punkte.':t==='fenster'?'Zeitraum ohne Wertung — kein ✗, keine Punkte (z. B. Liv, Freizeit, Match).':'★ Belohnung: Einplanen kostet nichts, bezahlt wird erst beim Einlösen.'; }
 function wpEditor(id,def){
   var b=id?wpFind(id):null, o=b||def||{}, host=document.getElementById('wp-modal');
   if(!host){ host=document.createElement('div'); host.id='wp-modal'; host.className='lp'; host.style.cssText='position:fixed;inset:0;z-index:1800;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:14px;overflow-y:auto'; document.body.appendChild(host); }
   host.style.display='flex'; host.setAttribute('data-id',id||'');
-  var fix=b&&b.typ==='fix', typ=o.typ||'aufgabe', kat=o.kategorie||(typ==='belohnung'?'freizeit':'aufgabe'), rew=cfg('lounge.belohnungen');
+  var fix=wpLocked(b), typ=o.typ||'aufgabe', kat=o.kategorie||(typ==='belohnung'?'freizeit':'aufgabe'), rew=cfg('lounge.belohnungen');
   var h='<div class="lp-cd" style="max-width:460px;width:100%"><div class="lp-cap" style="margin-bottom:4px">'+(b?'BLOCK BEARBEITEN':(typ==='belohnung'?'BELOHNUNG EINPLANEN':'NEUER BLOCK'))+'</div>'
     +(fix?'<div class="lp-mu" style="margin-bottom:8px"><i class="ti ti-lock"></i> Fix-Block aus «'+lpEsc(b.quelle)+'» — Inhalt und Zeit nur an der Quelle bearbeitbar. Status abhaken geht hier.</div>':'')
     +'<div class="lp-fld"><label>Titel</label><input class="lp-in" id="wpm-titel" value="'+lpEsc(o.titel||'')+'"'+(fix?' disabled':'')+' placeholder="z. B. Gym, LA Etappe, Familie"/></div>'
     +'<div class="lp-fld" style="align-items:flex-start"><label>Kategorie</label><div class="wp-katgrid" id="wpm-kat" data-val="'+kat+'">'
     +wpKats().map(function(k){ return '<button type="button" class="wp-kat'+(kat===k.id?' on':'')+'" data-wp="kat" data-id="'+k.id+'" style="--bc:'+wpKatHex(k)+'"'+(fix?' disabled':'')+'><i></i>'+lpEsc(k.name)+'</button>'; }).join('')+'</div></div>'
     +'<div class="lp-fld"><label>Typ</label><div class="lp-seg" id="wpm-typ" data-val="'+typ+'">'
-    +[['aufgabe','Aufgabe'],['fenster','Fenster'],['belohnung','★ Belohnung']].map(function(t){ return '<button type="button" class="'+(typ===t[0]?'on':'')+'" data-wp="typ" data-val="'+t[0]+'"'+(fix||(b&&b.typ==='belohnung')?' disabled':'')+'>'+t[1]+'</button>'; }).join('')+'</div></div>'
+    +[['aufgabe','Aufgabe'],['fenster','Fenster'],['belohnung','★ Belohnung']].map(function(t){ return '<button type="button" class="'+((typ==='fix'?'aufgabe':typ)===t[0]?'on':'')+'" data-wp="typ" data-val="'+t[0]+'"'+(fix||(b&&b.typ==='belohnung')?' disabled':'')+'>'+t[1]+'</button>'; }).join('')+'</div></div>'
     +'<div class="lp-mu" id="wpm-typhint" style="margin:-4px 0 8px;font-size:10px">'+wpTypHint(typ)+'</div>'
     +'<div id="wpm-rew" style="display:'+(typ==='belohnung'?'block':'none')+';margin-bottom:8px">'+rwEdHTML(b,o)+'</div>'
     +'<div id="wpm-routine" style="display:'+(kat==='routine'?'block':'none')+';margin-bottom:8px"><div class="lp-mu" style="margin-bottom:4px">Was gehört zur Routine? Ein Punkt pro Zeile — beim ersten Mal eingeben, danach wird sie vorgeschlagen.</div>'
@@ -5468,7 +5470,8 @@ function wpEditorSave(){
   var titel=document.getElementById('wpm-titel').value.trim(), kat=document.getElementById('wpm-kat').getAttribute('data-val'), typ=document.getElementById('wpm-typ').getAttribute('data-val');
   var tag=document.getElementById('wpm-tag').value, s=document.getElementById('wpm-start').value, e=document.getElementById('wpm-ende').value;
   var items=wpItemsFromText(document.getElementById('wpm-items').value), preis=Math.max(0,parseInt((document.getElementById('wpm-preis')||{}).value,10)||0), bed=(document.getElementById('wpm-bed')||{}).value||'';
-  if(b&&b.typ==='fix'){ wpEditorClose(); return; }
+  if(wpLocked(b)){ wpEditorClose(); return; }
+  if(b&&b.typ==='fix'&&typ==='aufgabe'&&kat!=='routine')typ='fix';
   if(!titel){ showToast('Bitte einen Titel eingeben.'); return; }
   if(!tag||!s||!e){ showToast('Tag und Zeit ausfüllen.'); return; }
   var etag=wpEtagForm(tag,s,e); if(etag===null){ showToast('Das Ende muss nach dem Start liegen (höchstens 7 Tage später).'); return; }
@@ -7407,7 +7410,7 @@ document.addEventListener('mousedown',function(ev){
   if(ev.button!==0||WD.id)return;
   var el=ev.target.closest&&ev.target.closest('#wp-root .wp-b[data-wpb]'); if(!el||ev.target.closest('[data-wpe]'))return;
   var id=el.getAttribute('data-wpb'); if(id.indexOf('sug:')===0)return;
-  var b=wpFind(id); if(!b||b.typ==='fix')return;
+  var b=wpFind(id); if(!b||wpLocked(b))return;
   var multi=wpIsMulti(b); if(multi&&el.getAttribute('data-mt')!=='a')return;   // mehrtägig: nur am ersten Stück ziehen, Länge im Editor
   var r=el.getBoundingClientRect(), st=lpT2M(b.start), dur=multi?wpDurMin(b):Math.max(15,lpT2M(b.ende)-st);
   WD={id:id,on:false,el:el,x0:ev.clientX,y0:ev.clientY,multi:multi,resize:(!multi&&ev.clientY>r.bottom-7&&r.height>=28),dur:dur,st:st,offY:ev.clientY-r.top,w:r.width,h:r.height,sup:false};
@@ -8503,6 +8506,7 @@ function icsPruef(e,n,days){
   var weg=function(x){ var w=wpWeek(lpMonday(x.tag)); if(w)w.bloecke=w.bloecke.filter(function(y){return y.id!==x.id;}); };
   var alt=wpFindByQuelle('ics:'+e[0]), b=wpFindByQuelle(q);
   if(b&&alt){ markDeleted(alt.id); weg(alt); days[alt.tag]=1; }
+  if(b&&b.icsFest){ n.akt++; return true; }
   if(!b)b=alt;
   if(b)n.akt++;
   else {
@@ -11195,7 +11199,7 @@ wpEditor=function(id,pre){
   var r=_wpEditor_px(id,pre);
   try{
     var host=document.getElementById('wp-modal'), g=document.getElementById('wpm-kat'); if(!host||!g||document.getElementById('wpm-mixbtn'))return r;
-    var b=id?wpFind(id):null; if(b&&(b.typ==='fix'||b.typ==='belohnung'))return r;
+    var b=id?wpFind(id):null; if(b&&(wpLocked(b)||b.typ==='belohnung'))return r;
     var o=b||pre||{}, main=b?b.kategorie:(o.kategorie||'aufgabe'), mix=b?pxMix(b):(o.mix||[]);
     var fld=g.closest('.lp-fld'), lab=fld&&fld.querySelector('label');
     var btn=document.createElement('button'); btn.type='button'; btn.id='wpm-mixbtn'; btn.className='wp-pill'; btn.setAttribute('data-px','mix'); btn.style.cssText='display:block;margin-top:6px'; btn.textContent='Gemischt';
@@ -11216,7 +11220,7 @@ wpEditorSave=function(){
   }
   PX.inSave=true;
   try{ _wpEditorSave_px(); }finally{ PX.inSave=false; }
-  if(id&&PX.mix!==null){ var b=wpFind(id); if(b&&b.typ!=='fix'){ var cur=pxMix(b).join(','); if(cur!==PX.mix.join(',')){ delete b.kategorie2; if(PX.mix.length)b.mix=PX.mix.slice(); else delete b.mix; lpTouch(b); saveD(); try{ wpRender(); }catch(e){} } } }
+  if(id&&PX.mix!==null){ var b=wpFind(id); if(b&&!wpLocked(b)){ var cur=pxMix(b).join(','); if(cur!==PX.mix.join(',')){ delete b.kategorie2; if(PX.mix.length)b.mix=PX.mix.slice(); else delete b.mix; lpTouch(b); saveD(); try{ wpRender(); }catch(e){} } } }
   PX.mix=null;
 };
 var _wpNew_px=wpNew;
@@ -18451,7 +18455,7 @@ function wpImpPreviewHTML(l){
     +l.map(function(r){
       var ic=r.fehler?'<span style="color:var(--lp-review)">⚠</span>':r.doppelt?'<span class="lp-mu">↷</span>':'<span style="color:var(--c-ok)">＋</span>';
       var txt=r.art==='spanne'?lpFmtShort(r.von)+'–'+lpFmtShort(r.bis)+' · '+lpEsc(r.titel)+' <span class="lp-mu">(Zeitspanne)</span>'
-        :(r.tag?lpDayLbl(r.tag)+' '+lpFmtShort(r.tag):'?')+' '+(r.start||'?')+'–'+(r.ende||'?')+' · '+lpEsc(r.titel)+(r.kategorie?' <span class="lp-mu">('+lpEsc(wpKat(r.kategorie).name)+')</span>':'');
+        :(r.tag?lpDayLbl(r.tag)+' '+lpFmtShort(r.tag):'?')+' '+(r.start||'?')+'–'+(r.ende||'?')+' · '+lpEsc(r.titel)+(prfAusTitel(r.titel)?' <span class="lp-mu">(Prüfung, kommt in den Notenrechner)</span>':r.kategorie?' <span class="lp-mu">('+lpEsc(wpKat(r.kategorie).name)+')</span>':'');
       return '<div class="lp-row" style="gap:6px;font-size:12px;padding:2px 0'+(r.doppelt?';opacity:.55':'')+'">'+ic+'<span style="flex:1;min-width:0">'+txt+(r.fehler?' <span style="color:var(--lp-review)">— Zeile '+r.zeile+': '+lpEsc(r.fehler)+'</span>':r.doppelt?' <span class="lp-mu">— '+lpEsc(r.doppelt)+'</span>':'')+'</span></div>';
     }).join('');
 }
@@ -19344,7 +19348,7 @@ wpEditorSave=function(){
   var host=document.getElementById('wp-modal'), id=host&&host.getAttribute('data-id'), g=document.getElementById('wpm-prio');
   PZ.prio=g?(g.getAttribute('data-val')||''):(document.getElementById('wpm-opts')?'':null); PZ.inSave=true;
   try{ _wpEditorSave_pz(); }finally{ PZ.inSave=false; }
-  if(id&&PZ.prio!==null){ var b=wpFind(id); if(b&&b.typ!=='fix'&&(b.prio||'')!==PZ.prio){ if(PZ.prio)b.prio=PZ.prio; else delete b.prio; lpTouch(b); saveD(); try{ wpRender(); }catch(e){} } }
+  if(id&&PZ.prio!==null){ var b=wpFind(id); if(b&&!wpLocked(b)&&(b.prio||'')!==PZ.prio){ if(PZ.prio)b.prio=PZ.prio; else delete b.prio; lpTouch(b); saveD(); try{ wpRender(); }catch(e){} } }
   PZ.prio=null;
 };
 var _wpNew_pz=wpNew;
@@ -19448,7 +19452,7 @@ wpEditorSave=function(){
   var items=(ta&&row&&row.style.display!=='none')?wpItemsFromText(ta.value):((document.getElementById('wpm-opts')&&!ta)?[]:null), tt=((document.getElementById('wpm-titel')||{}).value||'').trim();
   PK.items=items; PK.inSave=true;
   try{ _wpEditorSave_pk(); }finally{ PK.inSave=false; }
-  if(id&&items!==null){ var b=wpFind(id); if(b&&b.typ!=='fix'&&!wpIsRoutine(b)&&pkText(b)!==items.join('\n')){ if(items.length)wpRoutineSetItems(b,items); else delete b.checkliste; lpTouch(b); saveD(); try{ wpRender(); }catch(e){} } }
+  if(id&&items!==null){ var b=wpFind(id); if(b&&!wpLocked(b)&&!wpIsRoutine(b)&&pkText(b)!==items.join('\n')){ if(items.length)wpRoutineSetItems(b,items); else delete b.checkliste; lpTouch(b); saveD(); try{ wpRender(); }catch(e){} } }
   if(items&&items.length&&tt){ wpRoutineSave(tt,items); saveD(); }   // Liste als Vorlage merken (wie bei Routinen)
   PK.items=null;
 };
@@ -19524,7 +19528,7 @@ wpEditor=function(id,pre){
   var r=_wpEditor_po(id,pre);
   try{
     var host=document.getElementById('wp-modal'), g=document.getElementById('wpm-kat'); if(!host||!g||document.getElementById('wpm-opts'))return r;
-    var b=id?wpFind(id):null; if(b&&(b.typ==='fix'||b.typ==='belohnung'))return r;
+    var b=id?wpFind(id):null; if(b&&(wpLocked(b)||b.typ==='belohnung'))return r;
     var row=document.createElement('div'); row.className='lp-fld'; row.style.alignItems='flex-start';
     row.innerHTML='<label>Zusätzlich</label><div style="flex:1;min-width:0"><div class="lp-row" id="wpm-opts" style="flex-wrap:wrap;gap:6px">'
       +PO_OPT.map(function(o){ return '<button type="button" class="wp-pill" data-po="'+o[0]+'"><i class="ti ti-'+o[2]+'"></i> '+o[1]+'</button>'; }).join('')+'</div><div id="wpm-optfields" style="display:flex;flex-direction:column;gap:8px;margin-top:8px"></div></div>';
@@ -19545,7 +19549,7 @@ wpEditorSave=function(){
   }
   PO.vals=vals; PO.inSave=true;
   try{ _wpEditorSave_po(); }finally{ PO.inSave=false; }
-  if(id&&vals){ var b=wpFind(id); if(b&&b.typ!=='fix'){ poApply(b,vals); lpTouch(b); saveD(); try{ wpRender(); }catch(e){} } }
+  if(id&&vals){ var b=wpFind(id); if(b&&!wpLocked(b)){ poApply(b,vals); lpTouch(b); saveD(); try{ wpRender(); }catch(e){} } }
   PO.vals=null;
 };
 function poApply(b,v){ ['ort','ziel','notiz','link','mit'].forEach(function(k){ if(v[k])b[k]=v[k]; else delete b[k]; }); if(v.erinn>0)b.erinn=v.erinn; else delete b.erinn; }
@@ -19870,7 +19874,7 @@ wpEditor=function(id,pre){
   var r=_wpEditor_wa(id,pre);
   try{
     var host=document.getElementById('wp-modal'), g=document.getElementById('wpm-kat'); if(!host||!g||document.getElementById('wpm-bereich'))return r;
-    var b=id?wpFind(id):null; if(b&&(b.typ==='fix'||b.typ==='belohnung'))return r;
+    var b=id?wpFind(id):null; if(b&&(wpLocked(b)||b.typ==='belohnung'))return r;
     var row=document.createElement('div'); row.className='lp-fld'; row.style.alignItems='flex-start';
     row.innerHTML='<label title="Jeder Block gehört zu genau einem Bereich. Daraus entstehen Ampel, Regeln und Rapport.">Bereich</label><div class="lp-row" style="gap:6px;flex-wrap:wrap;flex:1;min-width:0"><select class="lp-in" id="wpm-bereich" style="width:auto"><option value="">Automatisch</option>'
       +WB_BEREICHE.map(function(x){ return '<option value="'+x[0]+'"'+((b&&b.bereich===x[0])?' selected':'')+'>'+x[1]+'</option>'; }).join('')+'</select><select class="lp-in" id="wpm-unter" style="width:auto"></select></div>';
@@ -19886,7 +19890,7 @@ wpEditorSave=function(){
   var host=document.getElementById('wp-modal'), id=host&&host.getAttribute('data-id'), sb=document.getElementById('wpm-bereich'), su=document.getElementById('wpm-unter');
   WA.vals=sb?{bereich:sb.value||'',unter:(su&&su.style.display!=='none')?su.value||'':''}:null; WA.inSave=true;
   try{ _wpEditorSave_wa(); }finally{ WA.inSave=false; }
-  if(id&&WA.vals){ var b=wpFind(id); if(b&&b.typ!=='fix'){ waApply(b,WA.vals); lpTouch(b); saveD(); try{ wpRender(); }catch(e){} } }
+  if(id&&WA.vals){ var b=wpFind(id); if(b&&!wpLocked(b)){ waApply(b,WA.vals); lpTouch(b); saveD(); try{ wpRender(); }catch(e){} } }
   WA.vals=null;
 };
 function waApply(b,v){ if(v.bereich)b.bereich=v.bereich; else delete b.bereich; if(v.unter)b.unter=v.unter; else delete b.unter; }
@@ -23621,7 +23625,7 @@ wpEditor=function(id,pre){
   try{
     var b=id?wpFind(id):null, tag=document.getElementById('wpm-tag'); if(!tag||document.getElementById('wpm-lage'))return r;
     var cur=wpLage(b||pre||{}), fld=tag.closest('.lp-fld'), row=document.createElement('div'); row.className='lp-fld';
-    row.innerHTML='<label>Lage</label><div style="flex:1;min-width:0"><div class="lp-seg" id="wpm-lage" data-val="'+cur+'">'+WP_LAGEN.map(function(l){ return '<button type="button" class="'+(cur===l[0]?'on':'')+'" data-lg="'+l[0]+'"'+(b&&b.typ==='fix'?' disabled':'')+'>'+l[1]+'</button>'; }).join('')+'</div><div class="lp-mu" id="wpm-lagehint" style="font-size:10px;margin-top:3px"></div></div>';
+    row.innerHTML='<label>Lage</label><div style="flex:1;min-width:0"><div class="lp-seg" id="wpm-lage" data-val="'+cur+'">'+WP_LAGEN.map(function(l){ return '<button type="button" class="'+(cur===l[0]?'on':'')+'" data-lg="'+l[0]+'"'+(wpLocked(b)?' disabled':'')+'>'+l[1]+'</button>'; }).join('')+'</div><div class="lp-mu" id="wpm-lagehint" style="font-size:10px;margin-top:3px"></div></div>';
     fld.parentNode.insertBefore(row,fld); lgHint();
   }catch(e){}
   return r;
@@ -24137,11 +24141,11 @@ wpEditor=function(id,pre){
   return r;
 };
 // Einzelner Termin geändert → bleibt in der Serie, wird Ausnahme
-function srEinzel(b,neu){ try{ if(!b||!srIstSerie(b))return; if(neu.tag===b.tag&&neu.start===b.start&&neu.ende===b.ende&&(neu.titel==null||neu.titel===b.titel))return; srFestigen(b); b.serieAusnahme=true; if(String(b.quelle||'').indexOf('ics:')===0)b.icsFest=true; }catch(e){} }
+function srEinzel(b,neu){ try{ if(!b||(neu.tag===b.tag&&neu.start===b.start&&neu.ende===b.ende&&(neu.titel==null||neu.titel===b.titel)))return; if(/^(ics|pruef):/.test(String(b.quelle||'')))b.icsFest=true; if(!srIstSerie(b))return; srFestigen(b); b.serieAusnahme=true; if(String(b.quelle||'').indexOf('ics:')===0)b.icsFest=true; }catch(e){} }
 var _wpEditorSave_sr=wpEditorSave;
 wpEditorSave=function(){
   var host=document.getElementById('wp-modal'), id=host&&host.getAttribute('data-id'), b=id?wpFind(id):null, g=function(i){ return (document.getElementById(i)||{}).value; };
-  if(b&&b.typ!=='fix')srEinzel(b,{tag:g('wpm-tag'),start:g('wpm-start'),ende:g('wpm-ende'),titel:(g('wpm-titel')||'').trim()});
+  if(b&&!wpLocked(b))srEinzel(b,{tag:g('wpm-tag'),start:g('wpm-start'),ende:g('wpm-ende'),titel:(g('wpm-titel')||'').trim()});
   var r=_wpEditorSave_sr.apply(this,arguments); srReset(); return r;
 };
 var _wpMoveBlock_sr=wpMoveBlock;
@@ -24773,7 +24777,7 @@ wpEditor=function(id,pre){
     var b=id?wpFind(id):null, en=document.getElementById('wpm-ende');
     if(en&&!document.getElementById('wpm-etag')){
       var fld=en.closest('.lp-fld'), row=document.createElement('div'); row.className='lp-fld';
-      row.innerHTML='<label>Endet am</label><input class="lp-in" type="date" id="wpm-etag" value="'+lpEsc(b&&wpIsMulti(b)?b.endTag:((pre&&pre.endTag)||''))+'"'+(b&&b.typ==='fix'?' disabled':'')+' style="width:auto"/><span class="lp-mu" id="wpm-ethint" style="font-size:11px"></span>';
+      row.innerHTML='<label>Endet am</label><input class="lp-in" type="date" id="wpm-etag" value="'+lpEsc(b&&wpIsMulti(b)?b.endTag:((pre&&pre.endTag)||''))+'"'+(wpLocked(b)?' disabled':'')+' style="width:auto"/><span class="lp-mu" id="wpm-ethint" style="font-size:11px"></span>';
       fld.parentNode.insertBefore(row,fld.nextSibling); wpEtHint();
     }
   }catch(e){}
@@ -24839,7 +24843,7 @@ function stItems(d){
     var lage=wpLage(R), rt=wpIsRoutine(R), bew=b.typ==='aufgabe'||b.typ==='fix', rew=b.typ==='belohnung'?rwStatus(R):null;
     // angefangene Routinen («teil») laufen weiter, alles andere mit Bewertung ist abgeschlossen
     var zu=tk?ckTaskDone(tk):(rt?(R.status==='ok'||R.status==='nein'):(bew||b.typ==='fenster')&&!!R.status&&R.status!=='offen');
-    return {id:b.id,R:R,tk:tk,md:md,titel:tk?tk.name:(R.titel||wpKat(R.kategorie).name),kat:b.typ==='belohnung'?'Belohnung':wpKat(R.kategorie).name,hex:b.typ==='belohnung'?WP_BELOHNUNG_FARBE:wpKatHex(wpKat(R.kategorie)),
+    return {id:b.id,R:R,tk:tk,md:md,titel:tk?tk.name:(R.titel||wpKat(R.kategorie).name),kat:b.typ==='belohnung'?'Belohnung':R.pruefDatum?'Prüfung':wpKat(R.kategorie).name,hex:b.typ==='belohnung'?WP_BELOHNUNG_FARBE:wpKatHex(wpKat(R.kategorie)),
       s:s,e:e,von:R.start,bis:R.ende,mt:mt,lage:lage,rt:rt,fen:b.typ==='fenster'&&lage==='haupt',rew:rew,xp:tk||md||!bew?0:rwXp(R,d),zu:zu,st:tk?(zu?'ok':'offen'):(R.status||'offen')}; });
 }
 function stModel(d,now){
@@ -25421,7 +25425,7 @@ ckMenu=function(){ _ckMenu_pau(); var m=document.querySelector('#ck-menu .ck-men
 // Alles nur Anzeige: Punkte kommen weiterhin allein aus den Blöcken und Aufgaben.
 // ═══════════════════════════════════════════════════════════
 var ST_ICO={uni:'school',lernen:'book',arbeit:'briefcase',sport:'barbell',liv:'heart',familie:'users',freizeit:'device-gamepad-2',mahlzeit:'tools-kitchen-2',routine:'repeat',schlaf:'moon',reise:'train',aufgabe:'checklist'}, ST_GROSS=180;
-function stIcon(x){ return x.rew?'gift':ST_ICO[x.R.kategorie]||'flag'; }
+function stIcon(x){ return x.rew?'gift':x.R.pruefDatum?'certificate':ST_ICO[x.R.kategorie]||'flag'; }
 function stStreckeHTML(M){
   var cid=M.cur&&M.cur.id, L=stItems(M.d).filter(function(x){ return !x.fen&&!x.md&&!x.tk&&(x.lage==='haupt'||x.id===cid); }).sort(function(a,b){ return a.s-b.s||a.e-b.e; }); if(!L.length)return '';
   var W=L.filter(function(x){ return !x.rew; }), ok=W.filter(function(x){ return x.st==='ok'; }).length;
@@ -25520,6 +25524,82 @@ var _kcBlockLine_pau=kcBlockLine;
 kcBlockLine=function(b,dat){ var l=_kcBlockLine_pau(b,dat), p=(b._real||b).pause; if(!p)return l; var t=' · Pause: '+pauTxt(p)+(p.am?' (vorbei)':''), i=l.lastIndexOf(' #'); return i>0?l.slice(0,i)+t+l.slice(i):l+t; };
 var _kcAendPrompt_pau=kcAendPrompt;
 kcAendPrompt=function(){ return _kcAendPrompt_pau()+'\n\nPausen und Spontanes: pause_planen: id (Block), wann («ende» = nach dem Block, «mitte» = in der Mitte, «keine» = entfernen), min (Standard 5) oder belohnung (id aus der Lounge-Liste, kostet beim Start Meilen). pause_starten: min oder belohnung, startet sofort einen Countdown; nur wenn der Nutzer jetzt eine Pause will. spontan_einbauen: titel, dauer (Minuten), wann («jetzt», «danach» oder «HH:MM», immer heute), freiwillig kategorie und umgang bei Überschneidung: «schieben» (Rest des Tages rückt nach hinten, feste Termine bleiben), «unterbruch» oder «parallel». Nimm spontan_einbauen, wenn heute kurzfristig etwas dazukommt, sonst block_neu.'; };
+
+// ═══════════════════════════════════════════════════════════
+// PRÜFUNGEN IM BLOCK-EDITOR — ein Block kann als Semesterend- oder Zwischenprüfung eines Fachs markiert werden. Er trägt dann
+// quelle «pruef:<Fach>|sep/zp» und b.pruefDatum; das Datum gehört dem Notenrechner und folgt in beide Richtungen (exSync).
+// Importierte Termine mit passendem Titel werden automatisch zur Prüfung, ausser man hat es abgewählt (b.pruefAus).
+// ═══════════════════════════════════════════════════════════
+var PRF={arten:[['sep','Semesterendprüfung','sepDatum'],['zp','Zwischenprüfung','zpDatum']],inSave:false,neu:null};
+function prfArt(key){ return PRF.arten.find(function(a){ return a[0]===key; }); }
+function prfInfo(b){ var m=/^pruef:(.+)\|(sep|zp)$/.exec(String((b&&b.quelle)||'')); return m?{fach:m[1],key:m[2]}:null; }
+function prfAusTitel(t){ var m=/^(Semesterendprüfung|Zwischenprüfung) (.+)$/.exec(String(t||'').trim()); return m&&nrEntry(m[2])?{fach:m[2],key:m[1]==='Zwischenprüfung'?'zp':'sep'}:null; }
+function prfDatum(i){ var en=nrEntry(i.fach); return (en&&en[prfArt(i.key)[2]])||''; }
+function prfDatumSetzen(i,v){ var en=nrEntry(i.fach), f=prfArt(i.key)[2]; if(!en||(en[f]||'')===v)return; en[f]=v; nrTouch(i.fach); nrSyncTermine(i.fach); }
+function prfAndere(b,i){ var o=wpFindByQuelle('pruef:'+i.fach+'|'+i.key); return o&&o.id!==b.id?o:null; }
+function prfSetzen(b,i){
+  var alt=prfInfo(b), o=prfAndere(b,i), q='pruef:'+i.fach+'|'+i.key;
+  if(o){ markDeleted(o.id); var w=wpWeek(lpMonday(o.tag)); if(w)w.bloecke=w.bloecke.filter(function(x){ return x.id!==o.id; }); }
+  if(String(b.quelle||'').indexOf('ics:')===0)markDeleted('q:'+b.quelle);
+  b.quelle=q; b.typ='fix'; b.pruefDatum=b.tag; delete b.pruefAus; delete b.termin; if(b.kategorie==='aufgabe')b.kategorie='uni'; lpTouch(b);
+  if(alt&&(alt.fach!==i.fach||alt.key!==i.key))prfDatumSetzen(alt,'');
+  prfDatumSetzen(i,b.tag);
+}
+function prfLoesen(b){
+  var alt=prfInfo(b); if(!alt)return;
+  b.quelle='manuell'; b.typ='aufgabe'; b.termin=true; b.pruefAus=true; delete b.pruefDatum; lpTouch(b); prfDatumSetzen(alt,'');
+}
+// Importierte Termine, deren Titel eine Prüfung nennt
+function prfHeilen(){
+  var W=wpEnsure(), L=[];
+  Object.keys(W.wochen).forEach(function(k){ (W.wochen[k].bloecke||[]).forEach(function(b){ if(b.pruefAus||b.status==='verschoben'||!/^(import$|ics:)/.test(String(b.quelle||'')))return; var i=prfAusTitel(b.titel); if(i)L.push([b,i]); }); });
+  var n=0; L.forEach(function(x){ var d=prfDatum(x[1]), o=prfAndere(x[0],x[1]); if((d&&d!==x[0].tag)||(o&&String(o.id).indexOf('wpb:pruef:')!==0))return; prfSetzen(x[0],x[1]); n++; });
+  return n;
+}
+var _exSync_prf=exSync;
+exSync=function(){ var n=0; if(!EX.busy){ try{ n=prfHeilen(); }catch(e){} } var r=_exSync_prf(); if(n&&!r){ saveD(); try{ wpRender(); }catch(e){} try{ ckRender(); }catch(e){} } return r||n>0; };
+// Eine Prüfung, die schon an einem anderen Tag steht, wird beim Einfügen nicht ein zweites Mal angelegt
+var _wpImpParse_prf=wpImpParse;
+wpImpParse=function(t){ var L=_wpImpParse_prf(t); L.forEach(function(r){ if(r.fehler||r.doppelt||r.art!=='block')return; var i=prfAusTitel(r.titel), d=i&&prfDatum(i); if(d&&d!==r.tag)r.doppelt='Prüfung steht schon am '+lpFmt(d); }); return L; };
+var _wpImpRun_prf=wpImpRun;
+wpImpRun=function(){ var r=_wpImpRun_prf.apply(this,arguments); try{ exSync(); }catch(e){} return r; };
+
+// ── Editor ──
+var _wpEditor_prf=wpEditor;
+wpEditor=function(id,pre){
+  var r=_wpEditor_prf.apply(this,arguments);
+  try{
+    var b=id?wpFind(id):null, t=document.getElementById('wpm-titel'); if(!t||t.disabled||document.getElementById('wpm-prf')||(b&&b.typ==='belohnung')||(pre&&pre.typ==='belohnung'))return r;
+    var i=prfInfo(b)||null, vor=i||prfAusTitel(b&&b.titel)||{}, f=t.closest('.lp-fld'), z=document.createElement('div'), o=function(v,x,on){ return '<option value="'+lpEsc(v)+'"'+(on?' selected':'')+'>'+lpEsc(x)+'</option>'; };
+    z.className='lp-fld'; z.id='wpm-prf';
+    z.innerHTML='<label>Prüfung</label><div style="flex:1;min-width:0"><div style="display:flex;flex-wrap:wrap;gap:6px"><select class="lp-in" id="wpm-prfa" aria-label="Art der Prüfung">'+o('','Keine Prüfung',!i)+PRF.arten.map(function(a){ return o(a[0],a[1],!!i&&i.key===a[0]); }).join('')+'</select><select class="lp-in" id="wpm-prff" aria-label="Fach der Prüfung" style="min-width:0;max-width:100%">'
+      +Object.keys(nrEnsure().f).map(function(x){ return o(x,x,vor.fach===x); }).join('')+'</select></div><div class="lp-mu" id="wpm-prfh" style="font-size:10px;margin-top:3px">Das Datum steht auch im Notenrechner und zieht bei Änderungen mit.</div></div>';
+    f.parentNode.insertBefore(z,f.nextSibling);
+    var A=document.getElementById('wpm-prfa'), F=document.getElementById('wpm-prff'), zeig=function(){ F.style.display=document.getElementById('wpm-prfh').style.display=A.value?'':'none'; };
+    var name=function(){ zeig(); if(A.value&&(!t.value.trim()||/^(Semesterendprüfung|Zwischenprüfung)( |$)/.test(t.value.trim())))t.value=prfArt(A.value)[1]+' '+F.value; };
+    A.onchange=name; F.onchange=name; zeig();
+    if(i){ var c=document.querySelector('#wp-modal .lp-cap'); if(c)c.textContent='PRÜFUNG BEARBEITEN'; }
+  }catch(e){}
+  return r;
+};
+var _wpNew_prf=wpNew;
+wpNew=function(o){ var b=_wpNew_prf(o); if(PRF.inSave&&!PRF.neu)PRF.neu=b; return b; };
+var _wpEditorSave_prf=wpEditorSave;
+wpEditorSave=function(){
+  var h=document.getElementById('wp-modal'), id=h&&h.getAttribute('data-id'), b=id?wpFind(id):null, A=document.getElementById('wpm-prfa'), F=document.getElementById('wpm-prff'), ty=document.getElementById('wpm-typ');
+  if(!A)return _wpEditorSave_prf.apply(this,arguments);
+  var neu=A.value&&F.value?{fach:F.value,key:A.value}:null, alt=prfInfo(b), tag=(document.getElementById('wpm-tag')||{}).value;
+  if(neu&&ty&&['fenster','belohnung'].indexOf(ty.getAttribute('data-val'))>=0){ showToast('Eine Prüfung muss vom Typ «Aufgabe» sein.'); return; }
+  var gleich=!!neu&&!!alt&&neu.fach===alt.fach&&neu.key===alt.key;
+  if(neu&&!gleich){ var o=prfAndere(b||{id:''},neu), d=o?o.tag:prfDatum(neu); if(d&&d!==tag&&!window.confirm('«'+prfArt(neu.key)[1]+' '+neu.fach+'» steht schon am '+lpFmt(d)+'.\n\nDurch diesen Termin ersetzen?'))return; }
+  PRF.inSave=!b; PRF.neu=null; var r;
+  try{ r=_wpEditorSave_prf.apply(this,arguments); }finally{ PRF.inSave=false; }
+  var x=id?wpFind(id):(PRF.neu&&wpFind(PRF.neu.id)); PRF.neu=null;
+  if(!x||(h&&h.style.display!=='none')||gleich||(!neu&&!alt))return r;
+  if(neu)prfSetzen(x,neu); else prfLoesen(x);
+  saveD(); try{ exSync(); }catch(e){} try{ wpRender(); }catch(e){} try{ ckRender(); }catch(e){} try{ stRender(true); }catch(e){}
+  return r;
+};
 
 // ═══════════════════════════════════════════════════════════
 // INIT
