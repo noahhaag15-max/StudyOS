@@ -496,7 +496,7 @@ select.lp-v { width: auto; min-width: 74px; }
 .lp-two { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px; }
 .lp-kzgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
 .lp-kz { background: var(--lp-bg); border-radius: 6px; padding: 8px; }
-/* ── Fokusmodus ── */
+/* ── Lern-Timer ── */
 body.lp-lm-on { overflow: hidden; }
 #lp-lm.lm-host { position: fixed; inset: 0; z-index: 2000; overflow-y: auto; overscroll-behavior: contain; }
 #lp-lm.lm-lock { background: rgba(5, 8, 12, .94); padding: 16px; }
@@ -3824,7 +3824,7 @@ var SOS_MIGRATION_PENDING=false;
 
 // ── Bereiche & Reiter ──
 var SOS_AREAS=[
-  {id:'cockpit',label:'Cockpit',icon:'gauge',fixed:true,tabs:[{id:'dash',label:'Dashboard'},{id:'strasse',label:'Strasse'}]},
+  {id:'cockpit',label:'Cockpit',icon:'gauge',fixed:true,tabs:[{id:'dash',label:'Dashboard'},{id:'strasse',label:'Fokusmodus'}]},
   {id:'wochenplan',label:'Wochenplan',icon:'calendar-week',tabs:[{id:'wplan',label:'Wochenplan'},{id:'planung',label:'Planung'},{id:'aufgaben',label:'Backlog'},{id:'countdown',label:'Countdowns'}]},
   {id:'lernen',label:'Lernen',icon:'school',tabs:[{id:'faecher',label:'Fächer'},{id:'noten',label:'Noten'},{id:'lernplan',label:'Lernplan'},{id:'lp-woche',label:'Woche & Statistik'},{id:'ppl',label:'PPL'}]},
   {id:'logbuch',label:'Logbuch',icon:'notebook',tabs:[{id:'tracking',label:'Tracking'},{id:'leben',label:'Vorsätze & Ziele'}]},
@@ -4273,7 +4273,7 @@ var PUNKTE_DEF=[
   ['block_nein','Block ✗ nicht gemacht','Meilen',-10,'Wochenplan'],
   ['etappe','Lern-Etappe abgeschlossen','XP',40,'Lernen'],
   ['etappe_bonus','Drill ✓ allein gelöst (Bonus)','XP',10,'Lernen'],
-  ['session','Fokusmodus-Session abgeschlossen','XP',15,'Lernen'],
+  ['session','Lern-Timer-Session abgeschlossen','XP',15,'Lernen'],
   ['sport','Sport','XP',30,'Logbuch'],
   ['schlaf7','Schlaf ≥ 7 h','XP',20,'Logbuch'],
   ['schlaf75','Schlaf ≥ 7,5 h und Bettzeit vor 00:00','XP',35,'Logbuch'],
@@ -4498,7 +4498,7 @@ function spielTagesbilanz(date){
   var sess=lpSessionsOn(date), nEt=0, nAlleine=0;
   sess.forEach(function(s){ if(s.ergebnis==='ok'||s.ergebnis==='hilfe'||s.ergebnis==='erledigt')nEt++; if(s.ergebnis==='ok')nAlleine++; });
   add('etappen','Lern-Etappen ('+nEt+'×)',nEt*P.etappe+nAlleine*P.etappe_bonus,'XP','Lernen');
-  add('sessions','Fokusmodus-Sessions ('+sess.length+'×)',sess.length*P.session,'XP','Lernen');
+  add('sessions','Lern-Timer-Sessions ('+sess.length+'×)',sess.length*P.session,'XP','Lernen');
   var tr=D.track&&D.track[date];
   if(tr&&tr.sports&&tr.sports.length)add('sport','Sport',P.sport,'XP','Logbuch');
   var sl=tr&&tr.sleep;
@@ -4983,7 +4983,7 @@ function wpTaRender(){
   bil.zeilen.forEach(function(l){ h+='<div class="lp-row" style="justify-content:space-between;font-size:12px"><span class="lp-mu">'+lpEsc(l.label)+'</span><span class="lp-mono" style="color:'+(l.betrag<0?'var(--c-danger)':'var(--lp-text)')+'">'+(l.betrag>0?'+':'')+l.betrag+'</span></div>'; });
   h+='<div class="lp-row" style="justify-content:space-between;font-size:12px"><span class="lp-mu">Tagesabschluss</span><span class="lp-mono">+'+bil.abschluss+'</span></div>'
     +'<div style="height:1px;background:var(--lp-border);margin:6px 0"></div><div class="lp-row" style="justify-content:space-between"><span style="font-size:13px">Tagesbilanz</span><span class="lp-mono" style="font-size:18px;color:'+(bil.meilen+bil.abschluss>=0?'var(--c-ok)':'var(--c-danger)')+'">'+(bil.meilen+bil.abschluss>=0?'+':'')+(bil.meilen+bil.abschluss)+'</span></div></div>'
-    +(offen.length?'<div class="lp-mu" style="margin-top:6px">Unbewertete Blöcke bleiben offen und geben keine Punkte — es gibt nie Abzug fürs Weglassen.</div>':'')
+    +(offen.length?'<div class="lp-mu" style="margin-top:6px">'+axHinweis(d)+'</div>':'')
     +'<div class="lp-row" style="margin-top:10px;gap:8px"><button type="button" class="lp-btn gray" data-wp="ta-close">'+(closed?'Schliessen':'Später')+'</button><button type="button" class="lp-btn fill" style="flex:1;border-radius:99px" data-wp="ta-fin">'+(closed?'Neu buchen':'Tag abschliessen')+'</button></div></div>';
   host.innerHTML=h;
 }
@@ -5575,7 +5575,7 @@ function wpTaRender(){
   bil.zeilen.forEach(function(l){ h+='<div class="lp-row" style="justify-content:space-between;font-size:12px"><span class="lp-mu">'+lpEsc(l.label)+'</span><span class="lp-mono" style="color:'+(l.betrag<0?'var(--c-danger)':'var(--lp-text)')+'">'+(l.betrag>0?'+':'')+l.betrag+'</span></div>'; });
   h+='<div class="lp-row" style="justify-content:space-between;font-size:12px"><span class="lp-mu">Tagesabschluss</span><span class="lp-mono">+'+bil.abschluss+'</span></div>'
     +'<div style="height:1px;background:var(--lp-border);margin:6px 0"></div><div class="lp-row" style="justify-content:space-between"><span style="font-size:13px">Tagesbilanz</span><span class="lp-mono" style="font-size:18px;color:'+(bil.meilen+bil.abschluss>=0?'var(--c-ok)':'var(--c-danger)')+'">'+(bil.meilen+bil.abschluss>=0?'+':'')+(bil.meilen+bil.abschluss)+'</span></div></div>'
-    +((offen.length||routinen.length)?'<div class="lp-mu" style="margin-top:6px">Unbewertete Blöcke bleiben offen und geben keine Punkte — es gibt nie Abzug fürs Weglassen.</div>':'')
+    +((offen.length||routinen.length)?'<div class="lp-mu" style="margin-top:6px">'+axHinweis(d)+'</div>':'')
     +'<div class="lp-row" style="margin-top:10px;gap:8px"><button type="button" class="lp-btn gray" data-wp="ta-close">'+(closed?'Schliessen':'Später')+'</button><button type="button" class="lp-btn fill" style="flex:1;border-radius:99px" data-wp="ta-fin">'+(closed?'Neu buchen':'Tag abschliessen')+'</button></div></div>';
   host.innerHTML=h;
 }
@@ -5714,12 +5714,12 @@ function ckJetztHTML(){
   if(!b){
     var it=lpHeuteItems()[0];
     if(it){ var e=it.e, cp=lpCpProg(e); h='<div class="lp-row" style="justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px"><div><div class="lp-cap">JETZT · VORSCHLAG</div><div style="font-size:19px;font-weight:500;margin-top:5px">'+lpEsc(e.titel)+'</div><div class="lp-mu" style="margin-top:3px">'+lpEsc(it.fach)+' · '+(e.dauerMin||45)+' Min'+(cp.total?' · '+cp.done+'/'+cp.total+' Checkpoints':'')+' · <span style="color:var(--c-ok)">+'+(P.etappe+P.session)+' XP</span></div></div>'
-      +'<button type="button" class="ck-go" data-lpa="lm-start" data-id="'+lpEsc(e.id)+'"><i class="ti ti-player-play"></i> Fokusmodus starten</button></div>'; }
+      +'<button type="button" class="ck-go" data-lpa="lm-start" data-id="'+lpEsc(e.id)+'"><i class="ti ti-player-play"></i> Lern-Timer starten</button></div>'; }
     else h+='<div style="font-size:19px;font-weight:500;margin-top:5px">Alles erledigt</div><div class="lp-mu" style="margin-top:3px">Nichts Offenes mehr für heute — Pause gehört dazu.</div>';
   } else {
     var kat=wpKat(b.kategorie), lern=b.kategorie==='lernen', it2=lern?lpHeuteItems()[0]:null, titel=b.titel, sub, btn;
     if(it2){ var e2=it2.e, cp2=lpCpProg(e2); titel=e2.titel; sub=lpEsc(it2.fach)+' · '+(e2.dauerMin||45)+' Min'+(cp2.total?' · '+cp2.done+'/'+cp2.total+' Checkpoints':'')+' · <span style="color:var(--c-ok)">+'+(P.etappe+P.session)+' XP</span>';
-      btn='<button type="button" class="ck-go" data-lpa="lm-start" data-id="'+lpEsc(e2.id)+'"><i class="ti ti-player-play"></i> Fokusmodus starten</button>'; }
+      btn='<button type="button" class="ck-go" data-lpa="lm-start" data-id="'+lpEsc(e2.id)+'"><i class="ti ti-player-play"></i> Lern-Timer starten</button>'; }
     else {
       sub=lpEsc(kat.name)+' · '+b.start+'–'+b.ende+' · <span style="color:var(--c-ok)">+'+P.block_ok+' XP</span>'+(c.laufend?'':' · <span class="lp-mono">'+(lpT2M(b.ende)<=ckNowMin()?'geplant ':'startet ')+b.start+'</span>');
       var isR=wpIsRoutine(b), bid=lpEsc(b.id), started=!!b.gestartet, gs=started?new Date(b.gestartet):null;
@@ -6925,7 +6925,7 @@ function loBucketOpen(){
 
 // ── Wochenmission ──
 var MO_STATIC=[
-  {id:'schlaf',name:'Schlaf Ø ≥ 7 h',ziel:7,einheit:'h'},{id:'sessions',name:'5 Fokusmodus-Sessions',ziel:5,einheit:'Sessions'},
+  {id:'schlaf',name:'Schlaf Ø ≥ 7 h',ziel:7,einheit:'h'},{id:'sessions',name:'5 Lern-Timer-Sessions',ziel:5,einheit:'Sessions'},
   {id:'bloecke',name:'20 Wochenplan-Blöcke ✓',ziel:20,einheit:'Blöcke'},{id:'sport',name:'3× Sport',ziel:3,einheit:'×'},
   {id:'lernen',name:'10 h Lernen',ziel:10,einheit:'h'},{id:'abschluss',name:'6 Tage sauber abschliessen',ziel:6,einheit:'Tage'}
 ];
@@ -7208,7 +7208,7 @@ function cpHighlight(mon){
   for(i=1;i<=12;i++){ var pm=lpAdd(mon,-7*i); if(pm<lpMonday(S.startDatum))break; n++; if(ckWeekStats(pm).lernen>=cur)best=false; }
   var sess=0, end=lpAdd(mon,6); lpEnsure().sessions.forEach(function(x){ var d=lpSessDate(x); if(x.status==='abgeschlossen'&&d>=mon&&d<=end)sess++; });
   if(cur>=1&&n>=1&&best)return 'Beste Lernwoche seit Semesterstart: '+lpDec(cur)+' h';
-  if(sess>=3)return sess+' Fokusmodus-Sessions — du bist drangeblieben';
+  if(sess>=3)return sess+' Lern-Timer-Sessions — du bist drangeblieben';
   var st=spielStreak(); if(st>=7)return 'Streak: '+st+' Tage in Folge';
   return 'Woche geschafft — jede Woche zählt, auch die ruhigen';
 }
@@ -7379,7 +7379,7 @@ function boBericht(mon){
   if(!any)L.push('- keine Einträge');
   var cp=cpEnsure().find(function(c){return c.mon===mon;}), st=cpState(lpMonday(today())), rf=cp?cp.reflexion:(st.mon===mon?st:null);
   L.push('','REFLEXION'); if(rf&&(rf.gut||rf.schlecht||rf.anders)){ L.push('- Was lief gut: '+(rf.gut||'–')); L.push('- Was hat nicht geklappt: '+(rf.schlecht||'–')); L.push('- Nächste Woche anders: '+(rf.anders||'–')); } else L.push('- noch nicht erfasst');
-  L.push('','INBOX'); if(Array.isArray(D.inbox)&&D.inbox.length)D.inbox.forEach(function(x){ L.push('- '+x.text); }); else L.push('- leer');
+  L.push('','INBOX'); if(Array.isArray(D.inbox)&&D.inbox.length)D.inbox.forEach(function(x){ L.push('- '+x.text+(x.fokus?' ['+fokMeta(x)+(x.claude===1?' · für Claude':'')+']':'')); }); else L.push('- leer');
   var P=punkteAt(end); L.push('','GELTENDE PUNKTEREGELN (Referenz, Stand '+lpFmt(end)+')');
   PUNKTE_DEF.forEach(function(d){ if(d[5])return; L.push('- '+d[1]+': '+(P[d[0]]>0?'+':'')+P[d[0]]+' '+(d[2]==='Meilen'?'Meilen':'XP')); });
   L.push('- Multiplikator: '+(P.mult||[]).map(function(m){ return 'Streak ≥ '+m.ab+' Tage ×'+m.f; }).join(', ')+'; max. Abzug pro Tag: −'+P.maxAbzug+' Meilen');
@@ -7516,7 +7516,7 @@ ckAgenda=function(){
 // ── Freizeit: Matchday-Einstellungen, Spoiler-Schutz, Tippspiel, Fenster im Wochenplan ──
 CFG_DEFAULTS['matchday.nurFavoriten']=true; CFG_DEFAULTS['matchday.spoiler']=true; CFG_DEFAULTS['matchday.countdown']=true; CFG_DEFAULTS['matchday.lernmodusAus']=true;
 CFG_META['matchday.nurFavoriten']={gruppe:'Matchday',label:'Nur Favoriten (Cockpit, Wochenplan)'}; CFG_META['matchday.spoiler']={gruppe:'Matchday',label:'Spoiler-Schutz'};
-CFG_META['matchday.countdown']={gruppe:'Matchday',label:'Anpfiff-Countdown'}; CFG_META['matchday.lernmodusAus']={gruppe:'Matchday',label:'Im Fokusmodus ausblenden'};
+CFG_META['matchday.countdown']={gruppe:'Matchday',label:'Anpfiff-Countdown'}; CFG_META['matchday.lernmodusAus']={gruppe:'Matchday',label:'Im Lern-Timer ausblenden'};
 function mdMask(txt){
   if(txt==null)return ''; var s=String(txt); if(!cfg('matchday.spoiler'))return s;
   var keep=[]; s=s.replace(/Tipp:\s*\d+\s*[:\-–]\s*\d+/gi,function(m){ keep.push(m); return ''+(keep.length-1)+''; });
@@ -7583,7 +7583,7 @@ hgSectionHTML=function(){
     +row('nurFavoriten','Nur Favoriten','Cockpit, Agenda und Wochenplan zeigen nur markierte Spiele (🔥). Aus: alle eingetragenen Spiele.')
     +row('spoiler','Spoiler-Schutz','Resultate in Titeln oder Ortsangaben werden überall maskiert; nur dein eigener Tipp und das von dir bestätigte Resultat sind sichtbar.')
     +row('countdown','Anpfiff-Countdown','Zeile «Noch … bis Anpfiff» in der Jetzt-Karte.')
-    +row('lernmodusAus','Im Fokusmodus ausblenden','Matches erscheinen im Fokusmodus nie — der Fokusmodus zeigt ohnehin nur Etappe, Timer und Checkpoints.')+'</div>';
+    +row('lernmodusAus','Im Lern-Timer ausblenden','Matches erscheinen im Lern-Timer nie — der Lern-Timer zeigt ohnehin nur Etappe, Timer und Checkpoints.')+'</div>';
 };
 document.addEventListener('click',function(ev){
   var el=ev.target.closest&&ev.target.closest('[data-mdset]'); if(!el)return; var k=el.getAttribute('data-mdset');
@@ -7823,11 +7823,11 @@ var TR_DEFAULT=[
   {id:'xp25000',kat:'xp',tier:3,name:'Über den Wolken',icon:'sun-high',beschr:'25\'000 XP gesammelt',bed:{typ:'xp',wert:25000}},
   {id:'meilen5000',kat:'xp',tier:2,name:'Vielflieger',icon:'plane',beschr:'5\'000 Meilen verdient',bed:{typ:'meilenVerdient',wert:5000}},
   {id:'meilen20000',kat:'xp',tier:3,name:'Platin-Status',icon:'crown',beschr:'20\'000 Meilen verdient',bed:{typ:'meilenVerdient',wert:20000}},
-  {id:'sess10',kat:'lernen',tier:1,name:'Warm-up',icon:'player-play',beschr:'10 Fokusmodus-Sessions',bed:{typ:'sessions',wert:10}},
-  {id:'sess50',kat:'lernen',tier:2,name:'Stammgast',icon:'player-play',beschr:'50 Fokusmodus-Sessions',bed:{typ:'sessions',wert:50}},
-  {id:'sess100',kat:'lernen',tier:3,name:'Centurion',icon:'shield-check',beschr:'100 Fokusmodus-Sessions',bed:{typ:'sessions',wert:100}},
-  {id:'sess250',kat:'lernen',tier:3,name:'Dauerlerner',icon:'infinity',beschr:'250 Fokusmodus-Sessions',bed:{typ:'sessions',wert:250}},
-  {id:'lernh10',kat:'lernen',tier:1,name:'10 Stunden Flugzeit',icon:'clock',beschr:'10 h Lernzeit im Fokusmodus',bed:{typ:'lernh',wert:10}},
+  {id:'sess10',kat:'lernen',tier:1,name:'Warm-up',icon:'player-play',beschr:'10 Lern-Timer-Sessions',bed:{typ:'sessions',wert:10}},
+  {id:'sess50',kat:'lernen',tier:2,name:'Stammgast',icon:'player-play',beschr:'50 Lern-Timer-Sessions',bed:{typ:'sessions',wert:50}},
+  {id:'sess100',kat:'lernen',tier:3,name:'Centurion',icon:'shield-check',beschr:'100 Lern-Timer-Sessions',bed:{typ:'sessions',wert:100}},
+  {id:'sess250',kat:'lernen',tier:3,name:'Dauerlerner',icon:'infinity',beschr:'250 Lern-Timer-Sessions',bed:{typ:'sessions',wert:250}},
+  {id:'lernh10',kat:'lernen',tier:1,name:'10 Stunden Flugzeit',icon:'clock',beschr:'10 h Lernzeit mit dem Lern-Timer',bed:{typ:'lernh',wert:10}},
   {id:'lernh50',kat:'lernen',tier:2,name:'Fünfzig Stunden',icon:'clock',beschr:'50 h Lernzeit',bed:{typ:'lernh',wert:50}},
   {id:'lernh100',kat:'lernen',tier:3,name:'Hundert Stunden',icon:'clock-hour-4',beschr:'100 h Lernzeit',bed:{typ:'lernh',wert:100}},
   {id:'lernh250',kat:'lernen',tier:3,name:'Logbuch voll',icon:'books',beschr:'250 h Lernzeit',bed:{typ:'lernh',wert:250}},
@@ -8334,12 +8334,12 @@ TR_DEFAULT.push(
   {id:'r_streak3',kat:'rhythmus',tier:1,name:'Dreier-Serie',icon:'flame',beschr:'3 Tage Streak',bed:{typ:'streak',wert:3}},
   {id:'r_tag1',kat:'rhythmus',tier:1,name:'Tag abgeschlossen',icon:'flag-check',beschr:'Ersten Tagesabschluss gemacht',bed:{typ:'tage',wert:1}},
   {id:'r_tage7',kat:'rhythmus',tier:1,name:'Eine Woche Bordbuch',icon:'notebook',beschr:'7 Tage abgeschlossen',bed:{typ:'tage',wert:7}},
-  {id:'r_sess1',kat:'lernen',tier:1,name:'Erster Lernflug',icon:'player-play',beschr:'Erste Fokusmodus-Session abgeschlossen',bed:{typ:'sessions',wert:1}},
+  {id:'r_sess1',kat:'lernen',tier:1,name:'Erster Lernflug',icon:'player-play',beschr:'Erste Lern-Timer-Session abgeschlossen',bed:{typ:'sessions',wert:1}},
   {id:'r_etappe1',kat:'lernen',tier:1,name:'Erste Etappe',icon:'route',beschr:'Erste Etappe abgeschlossen',bed:{typ:'etappen',wert:1}},
   {id:'r_etappe10',kat:'lernen',tier:1,name:'Streckenflieger',icon:'map-route',beschr:'10 Etappen abgeschlossen',bed:{typ:'etappen',wert:10}},
   {id:'r_thema',kat:'lernen',tier:1,name:'Themenstart',icon:'book',beschr:'Erstes Thema im Lernplan angelegt',bed:{typ:'themen',wert:1}},
   {id:'r_thema5',kat:'lernen',tier:2,name:'Lernplaner',icon:'books',beschr:'5 Themen angelegt',bed:{typ:'themen',wert:5}},
-  {id:'r_lernh1',kat:'lernen',tier:1,name:'Erste Stunde',icon:'clock',beschr:'1 h Lernzeit im Fokusmodus',bed:{typ:'lernh',wert:1}},
+  {id:'r_lernh1',kat:'lernen',tier:1,name:'Erste Stunde',icon:'clock',beschr:'1 h Lernzeit mit dem Lern-Timer',bed:{typ:'lernh',wert:1}},
   {id:'r_lab',kat:'lernen',tier:1,name:'Erstes Lab',icon:'flask',beschr:'Erste Lab-Punkte eingetragen',bed:{typ:'labs',wert:1}},
   {id:'r_lab10',kat:'lernen',tier:2,name:'Labor-Profi',icon:'flask-2',beschr:'10 Labs eingetragen',bed:{typ:'labs',wert:10}},
   {id:'r_note',kat:'lernen',tier:1,name:'Note im Buch',icon:'certificate',beschr:'Erste Note oder Teilnote im Notenrechner erfasst',bed:{typ:'notenErfasst',wert:1}},
@@ -11262,7 +11262,7 @@ hgAnsichtHTML=function(){ var h=_hgAnsichtHTML_px(); return h.replace(/<\/div>$/
 // Der Timer-Status liegt bewusst NICHT in D, sondern in localStorage 'sos_lp_timer': ein laufender
 // Timer darf nie per Cloud-Sync auf ein anderes Gerät gelangen. Jede änderbare Entität trägt ein
 // Änderungs-Timestamp `ts` — der Merge nimmt pro Eintrag den neueren Stand (kein blindes "incoming gewinnt").
-// Optik: Mockups «Lernplan + Fokusmodus», Farben ausschliesslich über die --lp-* Tokens (siehe CSS).
+// Optik: Mockups «Lernplan + Lern-Timer», Farben ausschliesslich über die --lp-* Tokens (siehe CSS).
 // ═══════════════════════════════════════════════════════════
 var LP_STUFEN=['Neu','Falsch beantwortet','Einmal richtig','Zweimal richtig','Prüfungsfest'];
 var LP_STUFE_CLS=['t-new','t-danger','t-review','t-ok','t-master'];
@@ -11440,8 +11440,8 @@ function lpLegendHTML(modus){
 
 function lpLmButtonHTML(e,modus){
   var id=lpEsc(e.id), h;
-  if(LM&&LM.mode==='run'&&LM.etappeId===e.id)h='<button type="button" class="lp-btn fill" data-lpa="lm-start" data-id="'+id+'">▶ Zurück zum Fokusmodus</button>';
-  else h='<button type="button" class="lp-btn" data-lpa="lm-start" data-id="'+id+'">▶ Fokusmodus</button>';
+  if(LM&&LM.mode==='run'&&LM.etappeId===e.id)h='<button type="button" class="lp-btn fill" data-lpa="lm-start" data-id="'+id+'">▶ Zurück zum Lern-Timer</button>';
+  else h='<button type="button" class="lp-btn" data-lpa="lm-start" data-id="'+id+'">▶ Lern-Timer</button>';
   if(modus==='konzept'&&lpReviewDue(e,'konzept',today()))h+='<button type="button" class="lp-btn ok" data-lpa="kw-done" data-id="'+id+'">✓ Wiederholt</button>';
   return h;
 }
@@ -12143,7 +12143,7 @@ function lpItemHTML(c){
     +'<div class="lp-row" style="justify-content:space-between;align-items:flex-start"><div style="min-width:0"><span class="lp-tag '+(wdh?'t-review':'t-accent')+'">'+(wdh?'Wiederholung':'Neu')+'</span> '
     +'<span class="lp-mu">'+lpEsc(lpCut(c.fach,24))+' · '+(c.modus==='drill'?'Drill':'Konzept')+'</span>'
     +'<div style="font-size:13px;margin-top:4px">'+lpEsc(e.titel)+'</div></div>'
-    +'<button type="button" class="lp-btn lp-heute-btn" data-lpa="lm-start" data-id="'+id+'">▶ Fokusmodus</button></div>'
+    +'<button type="button" class="lp-btn lp-heute-btn" data-lpa="lm-start" data-id="'+id+'">▶ Lern-Timer</button></div>'
     +'<div class="lp-mu" style="margin-top:4px">'+lpEsc(meta)+'</div>'+bar+'</div>';
 }
 function lpDashHTML(){
@@ -12374,10 +12374,11 @@ function lpLmWake(on){
   }catch(e){}
 }
 document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&LM&&LM.mode==='run')lpLmWake(true); });
-// Tastatur-Sperre: solange der Fokusmodus läuft, erreichen Study-OS-Kürzel nichts ausserhalb des Overlays
+// Tastatur-Sperre: solange der Lern-Timer läuft, erreichen Study-OS-Kürzel nichts ausserhalb des Overlays
 document.addEventListener('keydown',function(ev){
   if(!LM||LM.mode==='start'||LM.mode==='break')return;
   var t=ev.target;
+  if(t&&t.closest&&t.closest('#fok-pad,#fok-fab,#ck-form'))return;
   if(t&&t.closest&&t.closest('#lp-lm')){
     if(t.tagName==='INPUT'||t.tagName==='TEXTAREA')return;
     if(ev.key==='Tab'||ev.key==='Enter'||ev.key===' ')return;
@@ -12508,7 +12509,7 @@ function lpLmBreakHTML(){
 }
 function lpLmStartHTML(){
   var e=lpEtappe(LM.etappeId), t=lpThema(e.themaId);
-  return '<div class="lm-dlgwrap soft"><div class="lp-cd lm-dlg"><div style="font-size:14px;font-weight:500;margin-bottom:2px">Fokusmodus starten</div>'
+  return '<div class="lm-dlgwrap soft"><div class="lp-cd lm-dlg"><div style="font-size:14px;font-weight:500;margin-bottom:2px">Lern-Timer starten</div>'
     +'<div class="lp-mu">'+lpEsc(t.name+' › '+e.titel)+'</div>'
     +'<div class="lp-mu" style="margin:10px 0 6px">Während der Session ist Study OS gesperrt: nur Timer und Checkpoints.</div>'
     +'<div class="lp-fld"><label>Session</label><div class="lp-seg"><button type="button" class="'+(LM.sessMin===25?'on':'')+'" data-lpa="lm-seg" data-val="25">25 / 5</button><button type="button" class="'+(LM.sessMin===50?'on':'')+'" data-lpa="lm-seg" data-val="50">50 / 10</button></div></div>'
@@ -16609,7 +16610,7 @@ function bindAll(){
 
 // ═══════════════════════════════════════════════════════════
 // LAGEBERICHT — Weltlage: Karte, Länder-Dossier, Zeitstrahl, manuelles Erfassen.
-// Kein XP, keine Meilen, im Fokusmodus nicht erreichbar, nicht privat (läuft im Gist-Sync mit).
+// Kein XP, keine Meilen, im Lern-Timer nicht erreichbar, nicht privat (läuft im Gist-Sync mit).
 // ═══════════════════════════════════════════════════════════
 var LB_KAT=[['beschaffung','Beschaffung'],['entwicklung','Entwicklung & Test'],['einsatz','Einsatz'],['uebung','Übung'],['stationierung','Stationierung'],['politik','Politik'],['abkommen','Abkommen'],['export','Export'],['krise','Krise'],['industrie','Industrie'],['cyber','Cyber & Spionage'],['unfall','Unfall'],['sonstiges','Sonstiges']];
 var LB_KAT_COL={beschaffung:'#4d7cff',entwicklung:'#2ec4b6',einsatz:'#a32f3c',uebung:'#2e6b4c',stationierung:'#9bc53d',politik:'#8a6a1f',abkommen:'#00cfff',export:'#e07be0',krise:'#ff6b6b',industrie:'#a66bff',cyber:'#8d99ae',unfall:'#ffb020',sonstiges:'#6b7f8c'};
@@ -18142,7 +18143,7 @@ document.addEventListener('click',function(ev){
 
 // ═══════════════════════════════════════════════════════════
 // AUFGABEN-POOL (Analysis) & LABS (Programming) — Paket 1: Datenmodell, Erfassen, 4-Ergebnis-Logik,
-// Themen-Balken, Lab-Phasen. Noch NICHT dabei: Fokusmodus-Timer-Einbindung, Freies Üben,
+// Themen-Balken, Lab-Phasen. Noch NICHT dabei: Lern-Timer-Timer-Einbindung, Freies Üben,
 // Prüfungssimulation, automatische Wochenplan-Blöcke, Tempo-Rechnung für Pool-Fächer.
 // ═══════════════════════════════════════════════════════════
 // Eigene Lernplan-Einstellungen (L.settings), nicht die allgemeine Hangar-cfg — gleiche Ecke wie die
@@ -21056,7 +21057,7 @@ function wbHeuteZuerstHTML(){
   var td=today(), h='<div class="lp-cap" style="margin-bottom:6px">HEUTE ZUERST</div>', note=wbMorgenZuerst(td), n=0;
   if(note){ h+='<div class="lp-mu" style="font-size:11px">Von gestern</div><div style="font-size:14px;font-weight:500;margin-bottom:8px">'+lpEsc(note)+'</div>'; n++; }
   var bl=ckBlocksToday().filter(function(b){ return b.status==='offen'&&['mahlzeit','schlaf','routine'].indexOf(b.kategorie)<0&&!wpIsRoutine(b); }).sort(function(a,b){ return (pzRank(b.prio)-pzRank(a.prio))||a.start.localeCompare(b.start); }).slice(0,3);
-  bl.forEach(function(b){ h+='<div class="hg-ln"><span style="min-width:0;flex:1;font-size:13px"><span class="lp-mono lp-mu" style="font-size:11px">'+lpEsc(b.start)+'</span> '+lpEsc(b.titel)+'</span>'+(wbIstLernBlock(b)?'<button type="button" class="wp-pill" data-wb29="fokus" data-id="'+lpEsc(b.id)+'" title="Fokusmodus starten">▶</button> ':'')+'<button type="button" class="wp-pill" data-ck="blk-done" data-id="'+lpEsc(b.id)+'">✓</button></div>'; n++; });
+  bl.forEach(function(b){ h+='<div class="hg-ln"><span style="min-width:0;flex:1;font-size:13px"><span class="lp-mono lp-mu" style="font-size:11px">'+lpEsc(b.start)+'</span> '+lpEsc(b.titel)+'</span>'+(wbIstLernBlock(b)?'<button type="button" class="wp-pill" data-wb29="fokus" data-id="'+lpEsc(b.id)+'" title="Lern-Timer starten">▶</button> ':'')+'<button type="button" class="wp-pill" data-ck="blk-done" data-id="'+lpEsc(b.id)+'">✓</button></div>'; n++; });
   if(!n)h+='<div class="lp-mu" style="font-size:12px">Heute ist nichts Wichtiges offen.</div>';
   var rh=wbRegelTreffer(lpMonday(td)).filter(function(x){return x.tag===td;});
   rh.slice(0,2).forEach(function(x){ h+='<div class="lp-mu" style="font-size:11px;margin-top:6px;color:var(--c-fun)"><i class="ti ti-alert-triangle"></i> '+lpEsc(x.text)+'</div>'; });
@@ -21901,7 +21902,7 @@ function wbfLage(mon){
       +(c.offen?line('nicht bewertet',c.offen,'Status wurde im Tagesabschluss nicht gesetzt'):'');
   }
   var ses=0, et={}; for(var i=0;i<7;i++){ lpSessionsOn(lpAdd(prev,i)).forEach(function(s){ ses++; if(s.etappeId)et[s.etappeId]=1; }); }
-  if(ses)h+=line('Lern-Sessions',ses+' (an '+Object.keys(et).length+' Etappen)','aus den abgeschlossenen Fokusmodus-Sessions');
+  if(ses)h+=line('Lern-Sessions',ses+' (an '+Object.keys(et).length+' Etappen)','aus den abgeschlossenen Lern-Timer-Sessions');
   if(st!=null)h+=line('Plan-Stabilität',st+' %','Anteil der freigegebenen Blöcke, die unverändert blieben');
   if(an.length)h+=line('Änderungsanträge',an.length,'aus den gestellten Anträgen');
   if(ret)h+=line('Rettungsmodus',ret+'×');
@@ -22209,7 +22210,7 @@ function wbHeuteZuerstHTML(){
   var td=today(), h='<div class="lp-cap" style="margin-bottom:6px">HEUTE ZUERST</div>', note=wbMorgenZuerst(td), n=0;
   if(note){ h+='<div class="lp-mu" style="font-size:11px">Von gestern</div><div style="font-size:14px;font-weight:500;margin-bottom:8px">'+lpEsc(note)+'</div>'; n++; }
   var bl=ckBlocksToday().filter(function(b){ return b.status==='offen'&&['mahlzeit','schlaf','routine'].indexOf(b.kategorie)<0&&!wpIsRoutine(b); }).sort(function(a,b){ return (wbRank(b)-wbRank(a))||a.start.localeCompare(b.start); }).slice(0,3);
-  bl.forEach(function(b){ var hi=wbRank(b)>=6; h+='<div class="hg-ln"><span style="min-width:0;flex:1;font-size:13px"><span class="lp-mono lp-mu" style="font-size:11px">'+lpEsc(b.start)+'</span> '+lpEsc(b.titel)+' <span style="font-size:10px;color:'+wbPrioColor(wbPrioEff(b))+'">· '+lpEsc(wbPrioText(b))+'</span></span>'+(wbIstLernBlock(b)?'<button type="button" class="wp-pill" data-wb29="fokus" data-id="'+lpEsc(b.id)+'" title="Fokusmodus starten">▶</button> ':'')+'<button type="button" class="wp-pill" data-ck="blk-done" data-id="'+lpEsc(b.id)+'">✓</button></div>'; n++; });
+  bl.forEach(function(b){ var hi=wbRank(b)>=6; h+='<div class="hg-ln"><span style="min-width:0;flex:1;font-size:13px"><span class="lp-mono lp-mu" style="font-size:11px">'+lpEsc(b.start)+'</span> '+lpEsc(b.titel)+' <span style="font-size:10px;color:'+wbPrioColor(wbPrioEff(b))+'">· '+lpEsc(wbPrioText(b))+'</span></span>'+(wbIstLernBlock(b)?'<button type="button" class="wp-pill" data-wb29="fokus" data-id="'+lpEsc(b.id)+'" title="Lern-Timer starten">▶</button> ':'')+'<button type="button" class="wp-pill" data-ck="blk-done" data-id="'+lpEsc(b.id)+'">✓</button></div>'; n++; });
   var opt=wpBlocksOn(td).filter(function(b){ return b.typ==='fenster'&&String(b.id).indexOf('md:')!==0&&b.dabei!=='nein'; }).sort(function(a,b){ return a.start.localeCompare(b.start); }).slice(0,3);
   if(opt.length){
     h+='<div class="lp-mu" style="font-size:10px;margin:8px 0 2px">OPTIONAL HEUTE</div>';
@@ -22343,9 +22344,9 @@ var _waInit_wb28=waInit;
 waInit=function(){ _waInit_wb28(); try{ if(wbDabeiMigrate())wpRender(); }catch(e){} };
 
 // ═══════════════════════════════════════════════════════════
-// FOKUSMODUS (früher Fokusmodus) STARTET AUS DEM WOCHENPLAN-BLOCK
+// LERN-TIMER (früher «Lernmodus»/«Lern-Timer») STARTET AUS DEM WOCHENPLAN-BLOCK
 // • Die Karte «Jetzt» zeigt den laufenden/nächsten Lernblock des Wochenplans selbst (nicht mehr einen Vorschlag aus dem Lernplan).
-// • «Fokusmodus starten» nimmt: 1) die Checkliste des Blocks, wenn er eine hat; sonst 2) die passende Etappe im Lernplan
+// • «Lern-Timer starten» nimmt: 1) die Checkliste des Blocks, wenn er eine hat; sonst 2) die passende Etappe im Lernplan
 //   (über die Verknüpfung des Blocks oder den ähnlichsten Titel); sonst 3) den Block allein (Timer ohne Checkpoints).
 // • Abgehakte Checkpoints und das Ergebnis der Session werden in den Block zurückgeschrieben (✓ oder ◐).
 // Fokus-Etappen für Blöcke liegen unter dem Fach «Fokus-Blöcke» (erscheint in keiner Fächerliste).
@@ -22414,19 +22415,19 @@ ckJetztHTML=function(){
   var cl=(b.checkliste||[]).filter(function(x){return x&&x.text;}), n=cl.filter(function(x){return x.done;}).length;
   var info=cl.length?' · <span class="lp-mono">'+n+'/'+cl.length+' Checkliste</span>':(wbFokusMatch(b)?' · Etappe im Lernplan verknüpft':'');
   if(info)h=h.replace(/(<div class="lp-mu" style="margin-top:3px">)([\s\S]*?)(<\/div>)/,function(m,a,b2,c2){ return a+b2+info+c2; });
-  return h.replace('<div style="text-align:right">','<div style="text-align:right"><button type="button" class="ck-go" data-wb29="fokus" data-id="'+lpEsc(b.id)+'"><i class="ti ti-player-play"></i> Fokusmodus starten</button><div style="height:6px"></div>');
+  return h.replace('<div style="text-align:right">','<div style="text-align:right"><button type="button" class="ck-go" data-wb29="fokus" data-id="'+lpEsc(b.id)+'"><i class="ti ti-player-play"></i> Lern-Timer starten</button><div style="height:6px"></div>');
 };
 document.addEventListener('click',function(ev){
   var el=ev.target.closest&&ev.target.closest('[data-wb29="fokus"]'); if(!el)return; ev.preventDefault(); ev.stopPropagation(); wbFokusStart(el.getAttribute('data-id'));
 },true);
-// Block-Editor: Fokusmodus direkt aus dem Block
+// Block-Editor: Lern-Timer direkt aus dem Block
 var _wpEditor_wb29=wpEditor;
 wpEditor=function(id,pre){
   var r=_wpEditor_wb29(id,pre);
   try{
     var b=id?wpFind(id):null, host=document.getElementById('wp-modal'); if(!b||!host||!wbIstLernBlock(b)||document.getElementById('wb29-row'))return r;
     var g=document.getElementById('wpm-kat'); if(!g)return r; var anchor=g.closest('.lp-fld');
-    var row=document.createElement('div'); row.className='lp-fld'; row.id='wb29-row'; row.innerHTML='<label>Fokusmodus</label><button type="button" class="wp-pill" data-wb29="fokus" data-id="'+lpEsc(b.id)+'"><i class="ti ti-player-play"></i> mit diesem Block starten</button>';
+    var row=document.createElement('div'); row.className='lp-fld'; row.id='wb29-row'; row.innerHTML='<label>Lern-Timer</label><button type="button" class="wp-pill" data-wb29="fokus" data-id="'+lpEsc(b.id)+'"><i class="ti ti-player-play"></i> mit diesem Block starten</button>';
     anchor.parentNode.insertBefore(row,anchor);
   }catch(e){}
   return r;
@@ -22537,8 +22538,8 @@ document.addEventListener('change',function(ev){
 });
 
 // ═══════════════════════════════════════════════════════════
-// FOKUSMODUS — «Nächste Etappe» wählt nicht mehr selbst: es FRAGT, was als Nächstes kommt
-// (gleiches Thema, Lernblöcke im Wochenplan, Lernplan heute, beliebige offene Etappe), oder Fokusmodus schliessen.
+// LERN-TIMER — «Nächste Etappe» wählt nicht mehr selbst: es FRAGT, was als Nächstes kommt
+// (gleiches Thema, Lernblöcke im Wochenplan, Lernplan heute, beliebige offene Etappe), oder Lern-Timer schliessen.
 // ═══════════════════════════════════════════════════════════
 function fkNextCands(){
   var cur=LM&&lpEtappe(LM.etappeId), td=today(), seen={}, out={thema:[],block:[],heute:[]};
@@ -24827,10 +24828,10 @@ document.addEventListener('click',function(ev){
 })();
 
 // ═══════════════════════════════════════════════════════════
-// STRASSE — «Was ist jetzt dran?»: nur heute, aktueller Block gross mit Restzeit und Checkliste, darunter die nächsten Stationen.
+// FOKUSMODUS (im Code «strasse») — «Was ist jetzt dran?»: nur heute, aktueller Block gross mit Restzeit und Checkliste, darunter die nächsten Stationen.
 // Reine Ansicht: liest und schreibt dieselben Blöcke und Aufgaben wie der Wochenplan (wpComplete, pkAfter, ckToggleTask), kein eigenes Datenfeld.
 // Reihenfolge, wenn mehreres läuft: Unterbruch, dann Hauptblock (der zuletzt begonnene), dann Parallel.
-// Zweite Ansicht des Cockpits (Umschalter «Dashboard / Strasse»); geplant und bearbeitet wird im Wochenplan.
+// Zweite Ansicht des Cockpits (Umschalter «Dashboard / Fokusmodus»); geplant und bearbeitet wird im Wochenplan.
 // Nur auf dem Gerät: Ton an/aus (localStorage «sos_st_ton») und zuletzt gewählte Ansicht («sos_dash_ansicht»).
 // ═══════════════════════════════════════════════════════════
 var ST={aktiv:false,html:'',auf:false,lastM:null,lastTag:'',msg:null,ctx:null};
@@ -24872,7 +24873,7 @@ function stHTML(M){
   // Zeile mit Text (öffnet die Checkliste, falls vorhanden) und Haken links (rechts liegen die schwebenden Knöpfe)
   var row=function(x,sub,cls){ var kann=!x.md&&!x.rew, hat=stCk(x).length;
     return '<div class="st-row'+(cls?' '+cls:'')+'">'+(kann?box(x.st==='ok',(x.zu?'data-str="auf"':'data-str="ok"')+id(x),x.zu?'Wieder öffnen: '+x.titel:'Erledigt: '+x.titel):'')+'<'+(hat?'button type="button" data-str="liste"'+id(x):'div')+' class="st-tx"><b>'+dot(x)+lg(x)+lpEsc(x.titel)+'</b><span>'+sub+ckInfo(x)+'</span></'+(hat?'button':'div')+'></div>'; };
-  var h='<div class="st-kopf"><div><div class="lp-mono st-uhr" id="st-uhr"></div><div class="st-dat">'+lpDayLbl(M.d)+' '+lpFmtShort(M.d)+'</div></div>'
+  var h='<div class="lp-cap fok-kap"><i class="ti ti-focus-2"></i> FOKUSMODUS</div><div class="st-kopf"><div><div class="lp-mono st-uhr" id="st-uhr"></div><div class="st-dat">'+lpDayLbl(M.d)+' '+lpFmtShort(M.d)+'</div></div>'
     +'<button type="button" class="st-ton'+(an?' on':'')+'" data-str="ton" aria-pressed="'+an+'" aria-label="Ton '+(an?'ausschalten':'einschalten')+'"><i class="ti ti-'+(an?'volume':'volume-off')+'"></i></button></div>'+stRangHTML(M)+stStreckeHTML(M);
   h+='<div class="st-msg" role="status" aria-live="polite">'+(ST.msg?'<i class="ti ti-bell"></i> '+lpEsc(ST.msg.t):'')+'</div>'+rwPauseHTML()+(function(f,p){ return f?f+p:p||rwGoennHTML(M.d); })(stFrageHTML(M),pauFaelligHTML(M));
   var nm=stNebenHTML(M); h+='<div class="st-feld"><div>';
@@ -24892,7 +24893,7 @@ function stHTML(M){
       :'<h2>'+(M.n?'Für heute ist kein Block mehr geplant':'Heute ist nichts geplant')+'</h2>');
   }
   M.neben.forEach(function(x){ h+=row(x,(x.lage==='parallel'?'Parallel':'Läuft auch')+' · bis '+lpEsc(x.bis),'st-neben'); });
-  h+='</div>'+stKnoepfe()+'</div>'+nm+'</div>';
+  h+='</div>'+fokZugangHTML(M)+stKnoepfe()+'</div>'+nm+'</div>';
   var nz=function(x){ return '<div class="st-row"><span class="lp-mono st-zt">'+lpEsc(x.von)+'</span><div class="st-tx"><b>'+dot(x)+lg(x)+lpEsc(x.titel)+'</b><span>'+(x.tk?'Aufgabe':'bis '+lpEsc(x.bis))+(x.rew?' · ★ '+lpEsc(rwText(x)):'')+ckInfo(x)+'</span></div></div>'; };
   var rz=function(x){ return '<div class="st-row st-rw"><div class="st-tx"><b>★ '+lpEsc(x.titel)+'</b><span class="lp-mono">'+lpEsc(stZeit(x))+'</span></div>'+rwKnopf(x)+'</div>'; }, liste=function(t,x){ return '<div class="st-t lp-cap">'+t+'</div><div class="lp-cd st-list">'+x+'</div>'; };
   // ohne laufenden Block steht der nächste schon gross oben
@@ -24911,8 +24912,7 @@ function stHTML(M){
       if(M.alt.length)h+='<div class="st-t lp-cap">VORBEI</div><div class="lp-cd st-list st-alt">'+M.alt.map(function(x){ return row(x,lpEsc(stZeit(x))+({ok:' · erledigt',teil:' · teilweise',nein:' · nicht gemacht'}[x.st]||(x.rew?' · eingelöst':x.fen?'':' · nicht abgehakt')),x.st==='ok'?'st-ok':''); }).join('')+'</div>';
     }
   }
-  h+='<button type="button" class="st-leise st-bearb" data-str="plan"><i class="ti ti-pencil"></i> Im Wochenplan bearbeiten</button>';
-  return h;
+  return h+fokFussHTML();
 }
 function stTick(M,now){
   var set=function(i,t){ var e=document.getElementById(i); if(e&&e.textContent!==t)e.textContent=t; }, c=M.cur;
@@ -24971,7 +24971,6 @@ function stOk(id){
 }
 function stKlick(ev){
   var el=ev.target.closest&&ev.target.closest('[data-str]'); if(!el)return; ev.preventDefault(); var a=el.getAttribute('data-str'), id=el.getAttribute('data-id')||'', b;
-  if(a==='plan'){ WP_UI.week=lpMonday(today()); return goSec('wplan'); }
   if(a==='ton'){ try{ localStorage.setItem('sos_st_ton',stTonAn()?'0':'1'); }catch(e){} if(stTonAn())stTon('bald'); }
   else if(a==='alt')ST.auf=!ST.auf;
   else if(a==='mehr')ST.mehr=!ST.mehr;
@@ -24998,7 +24997,7 @@ function stKlick(ev){
   var w=document.getElementById('sec-wplan'); if(!w)return; var s=document.createElement('div'); s.id='sec-strasse'; s.style.display='none'; s.innerHTML='<div id="st-root" class="lp"></div>'; w.parentNode.insertBefore(s,w.nextSibling);
   s.addEventListener('click',stKlick); document.addEventListener('click',function(){ if(ST.aktiv)stTonBereit(); },true);
   var st=document.createElement('style'); st.textContent='#st-root{max-width:620px;margin:0 auto;padding-bottom:140px;color:var(--lp-text)}#st-root button{font-family:var(--sans);color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}#st-root button:focus-visible{outline:2px solid var(--c-accent);outline-offset:2px}'
-    +'.st-kopf{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}.st-dat{font-size:15px;margin-top:6px}.st-uhr{font-size:44px;line-height:1;font-weight:500;font-variant-numeric:tabular-nums}#st-root .st-bearb{margin-top:20px;display:flex;align-items:center;gap:8px}.st-ton{min-height:48px;min-width:48px;justify-content:center;padding:0;border-radius:99px;border:1px solid var(--lp-border);background:var(--lp-card);font-size:14px;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}.st-ton.on{border-color:var(--c-accent)}#st-root .st-ton.on{color:var(--c-accent)}'
+    +'.st-kopf{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}.st-dat{font-size:15px;margin-top:6px}.st-uhr{font-size:44px;line-height:1;font-weight:500;font-variant-numeric:tabular-nums}.st-ton{min-height:48px;min-width:48px;justify-content:center;padding:0;border-radius:99px;border:1px solid var(--lp-border);background:var(--lp-card);font-size:14px;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}.st-ton.on{border-color:var(--c-accent)}#st-root .st-ton.on{color:var(--c-accent)}'
     +'.st-msg{font-size:15px;line-height:1.4;color:var(--c-work)}.st-msg:not(:empty){padding:10px 0}'
     +'#st-root .st-jetzt{padding:18px 16px;border-left:5px solid var(--c-accent)}.st-jetzt h2{font-size:26px;line-height:1.2;font-weight:500;margin:8px 0 6px;overflow-wrap:anywhere}.st-sub{font-size:15px;line-height:1.4;overflow-wrap:anywhere}'
     +'.st-cd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:14px;font-size:15px}#st-rest{font-size:46px;line-height:1;font-weight:500;font-variant-numeric:tabular-nums}.st-bar{height:6px;margin:10px 0 0}.st-bar i{background:var(--c-accent)}.st-jetzt.bald .st-cd{color:var(--c-work)}.st-jetzt.bald .st-bar i{background:var(--c-work)}'
@@ -25229,7 +25228,7 @@ kcContext=function(){
   return r;
 };
 var _kcAendPrompt_rw=kcAendPrompt;
-kcAendPrompt=function(){ return _kcAendPrompt_rw()+'\n\nBelohnungen (★-Blöcke mit Preis in Meilen; Einplanen kostet nichts, bezahlt wird beim Einlösen; nimm dafür diese Aktionen statt block_neu): belohnung_neu: tag, start, ende, titel, preis (ganze Zahl, 0 = gratis), freigabe. belohnung_aendern: id, dazu nur was sich ändert (titel, tag, start, ende, preis, freigabe). freigabe ist «keine», «tag» (mindestens '+RW_TAG+' % der Blöcke bis dahin geschafft), die id eines Blocks (frei, sobald er erledigt ist) oder «titel:…» mit dem genauen Titel eines Blocks am selben Tag, den du in derselben Karte weiter oben neu anlegst. belohnung_einloesen: id (nur wenn der Nutzer es verlangt). Gelöscht wird mit block_loeschen. Lounge-Liste: lounge_neu: name, preis, dauer (Minuten), freiwillig gross (true = Sparziel). lounge_aendern: id und die Felder, die sich ändern. lounge_loeschen: id. Ein erledigter Block bringt '+punkteAt(today()).block_ok+' Meilen, Alltag '+punkteAt(today()).block_ok_alltag+'. messen_automatik: aktiv (true oder false) schaltet den täglichen Block «Messen»; er ist auf Wunsch des Nutzers aus, schlag ihn nicht von dir aus vor.\nDie Ansicht «Strasse» im Cockpit zeigt den heutigen Wochenplan. Änderungen an heutigen Blöcken, Checklisten, Aufgaben und Belohnungen erscheinen dort sofort.'; };
+kcAendPrompt=function(){ return _kcAendPrompt_rw()+'\n\nBelohnungen (★-Blöcke mit Preis in Meilen; Einplanen kostet nichts, bezahlt wird beim Einlösen; nimm dafür diese Aktionen statt block_neu): belohnung_neu: tag, start, ende, titel, preis (ganze Zahl, 0 = gratis), freigabe. belohnung_aendern: id, dazu nur was sich ändert (titel, tag, start, ende, preis, freigabe). freigabe ist «keine», «tag» (mindestens '+RW_TAG+' % der Blöcke bis dahin geschafft), die id eines Blocks (frei, sobald er erledigt ist) oder «titel:…» mit dem genauen Titel eines Blocks am selben Tag, den du in derselben Karte weiter oben neu anlegst. belohnung_einloesen: id (nur wenn der Nutzer es verlangt). Gelöscht wird mit block_loeschen. Lounge-Liste: lounge_neu: name, preis, dauer (Minuten), freiwillig gross (true = Sparziel). lounge_aendern: id und die Felder, die sich ändern. lounge_loeschen: id. Ein erledigter Block bringt '+punkteAt(today()).block_ok+' Meilen, Alltag '+punkteAt(today()).block_ok_alltag+'. messen_automatik: aktiv (true oder false) schaltet den täglichen Block «Messen»; er ist auf Wunsch des Nutzers aus, schlag ihn nicht von dir aus vor.\nDie Ansicht «Fokusmodus» im Cockpit zeigt den heutigen Wochenplan. Änderungen an heutigen Blöcken, Checklisten, Aufgaben und Belohnungen erscheinen dort sofort.'; };
 
 // ═══════════════════════════════════════════════════════════
 // PAUSEN UND SPONTAN — jederzeit eine Pause starten (gratis oder mit Lounge-Belohnung), Pause an einem Block einplanen
@@ -25376,7 +25375,7 @@ function pauSpOpen(){
 function pauSpNeu(){
   var o=PAU.sp, h=document.getElementById('pau-sp'); if(!o||!h)return; [].forEach.call(h.querySelectorAll('[data-pau="sp"]'),function(x){ var on=String(o[x.getAttribute('data-k')])===x.getAttribute('data-v'); x.classList.toggle('on',on); x.setAttribute('aria-pressed',on); });
   var v=document.getElementById('pau-vor'), ts=document.getElementById('pau-task'), blk=o.art==='block'; document.getElementById('pau-nurb').style.display=blk?'':'none'; if(ts)ts.style.display=blk?'':'none'; document.getElementById('pau-zeit').style.display=o.wann==='zeit'?'':'none';
-  if(!blk){ v.innerHTML='<p class="pau-i">Steht heute bei den Pendenzen im Wochenplan und in der Strasse.</p>'; return; }
+  if(!blk){ v.innerHTML='<p class="pau-i">Steht heute bei den Pendenzen im Wochenplan und im Fokusmodus.</p>'; return; }
   var r=pauPlan(o), u=pauUmgang(o,r), t='';
   if(r.problem){ v.innerHTML='<p class="pau-i warn">'+lpEsc(r.problem)+'</p>'; return; }
   if(r.k.length){
@@ -25615,6 +25614,193 @@ wpEditorSave=function(){
   saveD(); try{ exSync(); }catch(e){} try{ wpRender(); }catch(e){} try{ ckRender(); }catch(e){} try{ stRender(true); }catch(e){}
   return r;
 };
+
+// ═══════════════════════════════════════════════════════════
+// FOKUSMODUS — die Ansicht «strasse» sperrt den Rest der App: erreichbar ist nur der Bereich, der zum laufenden Block gehört.
+// Verlassen über «2 Sekunden halten». Die Sperre gilt nur auf diesem Gerät (nach einem Neuladen öffnet sich die zuletzt gewählte Ansicht, siehe «sos_dash_ansicht»).
+// Wer beim Blockwechsel noch im alten Bereich ist, bleibt dort, bis er selbst zurückgeht.
+// Gedanken (Scratchpad) liegen als normale Einträge in D.inbox mit «fokus» {tag, zeit, block, privat} und laufen so im Sync mit.
+//   x.frei   = schon durchgesehen, wird im Tagesabschluss nicht mehr gefragt
+//   x.claude = 1 für Claude vorgemerkt, 2 weitergegeben
+// ═══════════════════════════════════════════════════════════
+var FOK={an:false,halt:null,entwurf:'',plan:null,bar:''};
+var FOK_ZIEL={ppl:['lernen','ppl','PPL','plane'],lernen:['lernen','faecher','Lernen','school'],arbeit:['arbeit','arbeit','Arbeit','briefcase'],logbuch:['logbuch','tracking','Logbuch','notebook'],liv:['liv','liv','Liv','heart'],freizeit:['freizeit','fussball','Freizeit','ball-football'],lounge:['lounge','lounge','Lounge','armchair']};
+var FOK_KAT={lernen:'lernen',uni:'lernen',pruefung:'lernen',arbeit:'arbeit',sport:'logbuch',waegen:'logbuch',pushups:'logbuch',messen:'logbuch',liv:'liv',freizeit:'freizeit'}, FOK_BER={ppl:'ppl',studium:'lernen',arbeit:'arbeit',koerper:'logbuch',liv:'liv',frei:'freizeit'};
+function fokZielVon(x){
+  if(!x||x.tk||x.md)return []; var R=x.R; if(R.typ==='belohnung')return ['lounge']; if(R.pruefDatum)return ['lernen'];
+  var ber=wbBereich(R), l=[]; if(ber==='ppl')l.push('ppl'); if(lvIsLiv(R))l.push('liv');
+  [R.kategorie].concat(pxMix(R)).forEach(function(k){ if(FOK_KAT[k])l.push(FOK_KAT[k]); }); if(FOK_BER[ber]&&['mahlzeit','routine','schlaf'].indexOf(R.kategorie)<0)l.push(FOK_BER[ber]); return l;
+}
+// Bereiche, die gerade offen sind: laufender Block, was parallel läuft, und bei einer laufenden Pause die Lounge
+function fokZiele(M){
+  M=M||stModel(today(),stNow()); var k=fokZielVon(M.cur), seen={}; M.neben.forEach(function(x){ k=k.concat(fokZielVon(x)); }); if(rwPause())k.push('lounge');
+  return k.map(function(n){ return FOK_ZIEL[n]; }).filter(function(z){ if(!z||seen[z[0]])return false; seen[z[0]]=1; return true; });
+}
+function fokArea(s){ s=String(s||''); if(s==='lp-woche')s='lernplan'; if(s==='verlauf')s='tracking'; return s.indexOf('set-')===0?'einstellungen':SOS_SEC_AREA[s]||''; }
+function fokDarf(s){ if(s==='strasse')return true; var a=fokArea(s); if(!a||a==='cockpit')return false; return a===fokArea(SOS_CUR.sec)||fokZiele().some(function(z){ return z[0]===a; }); }
+function fokKlassen(){ document.body.classList.toggle('fok-an',FOK.an); document.body.classList.toggle('fok-st',FOK.an&&SOS_CUR.sec==='strasse'); }
+var _goSec_fok=goSec;
+goSec=function(s){
+  if(FOK.an&&!fokDarf(s)){ var a=SOS_AREAS.find(function(x){ return x.id===fokArea(s); }); showToast((a&&a.id!=='cockpit'?'«'+a.label+'» ist':'Das ist')+' im Fokusmodus gesperrt.'); return; }
+  if(s==='strasse'){ FOK.an=true; try{ sosCloseMobileSb(); ckMenuClose(); pdSearchClose(); }catch(e){} }
+  var r=_goSec_fok.apply(this,arguments); fokKlassen(); fokBar(); return r;
+};
+function fokRaus(){ FOK.an=false; fokPadZu(); goSec('dash'); showToast('Fokusmodus verlassen.'); }
+var _pdSearchOpen_fok=pdSearchOpen;
+pdSearchOpen=function(){ if(FOK.an){ showToast('Die Suche ist im Fokusmodus gesperrt.'); return; } return _pdSearchOpen_fok.apply(this,arguments); };
+// Matches im Hintergrund lenken ab: neben einem laufenden Block nur bei Freizeit zeigen
+var _stModel_fok=stModel;
+stModel=function(){ var M=_stModel_fok.apply(this,arguments); if(M.cur&&M.cur.R&&M.cur.R.kategorie!=='freizeit')M.neben=M.neben.filter(function(x){ return !x.md; }); return M; };
+// Der Tagesabschluss springt nicht mitten in einen laufenden Block, sondern wartet, bis er vorbei ist
+var _wpCheckAbschluss_fok=wpCheckAbschluss;
+wpCheckAbschluss=function(){ try{ if(FOK.an){ var c=stModel(today(),stNow()).cur; if(c&&!c.tk&&(c.R.typ==='aufgabe'||c.R.typ==='fix')&&!oeAlltag(c.R))return; } }catch(e){} return _wpCheckAbschluss_fok.apply(this,arguments); };
+// ── Anzeige in der Ansicht selbst ──
+function fokZugangHTML(M){
+  var h=fokZiele(M).map(function(z){ return '<button type="button" data-fok="go" data-sec="'+z[1]+'"><i class="ti ti-'+z[3]+'"></i><span>'+z[2]+' öffnen</span></button>'; }).join('');
+  if(M.cur&&!M.cur.tk&&!M.cur.md&&wbIstLernBlock(M.cur.R))h='<button type="button" data-wb29="fokus" data-id="'+lpEsc(M.cur.R.id)+'"><i class="ti ti-player-play"></i><span>Lern-Timer starten</span></button>'+h;
+  return h?'<div class="st-akt fok-zu">'+h+'</div>':'';
+}
+function fokFussHTML(){ return '<button type="button" class="fok-raus" data-fok="raus"><span><i class="ti ti-lock-open"></i> Fokusmodus verlassen</span><small>2 Sekunden halten</small></button>'; }
+// ── Leiste oben, solange man im Bereich des Blocks ist ──
+function fokBar(){
+  var e=document.getElementById('fok-bar'), an=FOK.an&&SOS_CUR.sec!=='strasse'; if(!an){ if(e)e.style.display='none'; FOK.bar=''; return; }
+  if(!e){ e=document.createElement('div'); e.id='fok-bar'; e.className='lp'; document.body.appendChild(e); }
+  var now=stNow(), M=stModel(today(),now), c=M.cur, a=fokArea(SOS_CUR.sec), ok=fokZiele(M).some(function(z){ return z[0]===a; });
+  var h='<button type="button" data-fok="zurueck" aria-label="Zurück zum Fokusmodus"><i class="ti ti-chevron-left"></i><span>Fokusmodus</span></button><div class="fok-bt">'+(ok&&c?'<b>'+lpEsc(c.titel)+'</b>'+(c.tk?'':'<span class="lp-mono">noch '+stUhr(c.e-now)+'</span>'):ok?'<b>Pause</b>':'<b>'+(c?'Jetzt dran: '+lpEsc(c.titel):'Der Block ist vorbei')+'</b><span>Geh zurück, wenn du fertig bist.</span>')+'</div><span class="lp-mono fok-uhr">'+wpM2T(Math.floor(now))+'</span>';
+  e.style.display='flex'; e.classList.toggle('weg',!ok); if(h!==FOK.bar){ FOK.bar=h; var f=document.activeElement&&e.contains(document.activeElement); e.innerHTML=h; if(f)e.querySelector('button').focus(); }
+}
+setInterval(function(){ try{ if(FOK.an&&document.visibilityState==='visible')fokBar(); }catch(e){} },1000);
+// ── Gedanken (Scratchpad) ──
+function fokNotizen(){ ckEnsure(); return D.inbox.filter(function(x){ return x&&x.fokus; }); }
+function fokMeta(x){ var f=x.fokus; return lpDayLbl(f.tag)+' '+lpFmtShort(f.tag)+' '+f.zeit+(f.block?' · bei «'+(f.privat?'privat':f.block)+'»':''); }
+function fokPad(){
+  var h=document.getElementById('fok-pad'); if(h)return fokPadZu(); h=document.createElement('div'); h.id='fok-pad'; h.className='lp'; document.body.appendChild(h); fokPadRender(true);
+}
+function fokPadZu(){ var h=document.getElementById('fok-pad'), t=document.getElementById('fok-txt'); if(t)FOK.entwurf=t.value; if(h)h.remove(); }
+function fokPadRender(fokus){
+  var h=document.getElementById('fok-pad'); if(!h)return; var t=document.getElementById('fok-txt'); if(t)FOK.entwurf=t.value;
+  var L=fokNotizen().filter(function(x){ return !x.frei&&x.fokus.tag===today(); }).reverse();
+  h.innerHTML='<div class="lp-cd" role="dialog" aria-label="Gedanke notieren"><div class="lp-cap">GEDANKE</div><textarea class="lp-in" id="fok-txt" rows="4" placeholder="Was geht dir durch den Kopf?"></textarea><div class="fok-hin">Wird im Tagesabschluss abgefragt. Jetzt einfach weitermachen.</div>'
+    +'<div class="fok-kn"><button type="button" class="lp-btn gray" data-fok="pad-zu">Schliessen</button><button type="button" class="lp-btn fill" data-fok="save">Merken</button></div>'
+    +(L.length?'<div class="lp-cap" style="margin-top:16px">HEUTE NOTIERT · '+L.length+'</div><div class="fok-li">'+L.map(function(x){ return '<div><span><b>'+lpEsc(x.text)+'</b><small>'+lpEsc(fokMeta(x))+'</small></span><button type="button" data-fok="n-del" data-id="'+lpEsc(x.id)+'" aria-label="Gedanke löschen"><i class="ti ti-x"></i></button></div>'; }).join('')+'</div>':'')+'</div>';
+  t=document.getElementById('fok-txt'); t.value=FOK.entwurf; if(fokus)t.focus();
+}
+function fokSave(){
+  var t=document.getElementById('fok-txt'), v=t?t.value.trim():''; if(!v){ showToast('Schreib zuerst etwas auf.'); return; }
+  var now=stNow(), c=stModel(today(),now).cur, L=typeof LM!=='undefined'&&LM&&LM.blockId?wpFind(LM.blockId):null, R=L||(c&&!c.md?c.R:null), f={tag:today(),zeit:wpM2T(Math.floor(now)),block:L?L.titel:c&&!c.md?c.titel:''};
+  if(R&&(wbBereich(R)==='liv'||lvIsLiv(R)))f.privat=true;
+  ckEnsure(); D.inbox.push({id:uid(),text:v,typVorschlag:'idee',fokus:f,erstellt:Date.now(),ts:Date.now()}); D.ideenCount=(D.ideenCount||0)+1; saveD(); if(t)t.value=''; FOK.entwurf=''; fokPadZu(); ckFabRender(); showToast('Gemerkt ✓','ok');
+}
+function fokFertig(){ saveD(); try{ ckFabRender(); }catch(e){} try{ ckRender(); }catch(e){} fokNeu(); }
+function fokNeu(){ var t=document.getElementById('wp-ta'); if(t&&t.style.display==='flex')wpTaRender(); var f=document.getElementById('ck-form'); if(f&&f.style.display==='flex'&&f.querySelector('.fok-cl,.ck-ib'))ckInboxOpen(); fokPadRender(); try{ if(document.getElementById('cp-buch')||document.querySelector('[data-cp="ib-del"]'))cpRefresh(); }catch(e){} }
+function fokWeg(x){ markDeleted(x.id); D.inbox=D.inbox.filter(function(y){ return y.id!==x.id; }); }
+function fokZurueck(x){ var y=JSON.parse(JSON.stringify(x)); y.id=uid(); y.ts=Date.now(); ckEnsure(); D.inbox.push(y); }
+function fokAktion(a,id){
+  var x=fokNotizen().find(function(y){ return y.id===id; }); if(!x)return; var alt=JSON.parse(JSON.stringify(x));
+  if(a==='task'){
+    var t={id:uid(),name:x.text,status:'Nicht begonnen',erledigt:false,faellig:'',notizen:''}; clTasks().push(t); fokWeg(x);
+    pdUndoPush('Aufgabe angelegt: '+x.text.slice(0,40),function(){ markDeleted(t.id); D.woechentlich=clTasks().filter(function(y){ return y.id!==t.id; }); fokZurueck(alt); fokFertig(); });
+  } else if(a==='del'){ fokWeg(x); pdUndoPush('Gedanke gelöscht',function(){ fokZurueck(alt); fokFertig(); }); }
+  else if(a==='plan'){ wpEditor(null,{tag:lpAdd(today(),1),start:'09:00',ende:'10:00',titel:x.text.replace(/\s+/g,' ').slice(0,80)}); FOK.plan=id; var m=document.getElementById('wp-modal'); if(m)m.style.zIndex='2330'; return; }
+  else { x.frei=true; if(a==='claude')x.claude=1; x.ts=Date.now(); }
+  fokFertig();
+}
+// «Einplanen»: der Gedanke verschwindet erst, wenn der Block wirklich gespeichert ist
+var _wpEditorClose_fok=wpEditorClose;
+wpEditorClose=function(){ FOK.plan=null; var m=document.getElementById('wp-modal'); if(m)m.style.zIndex='1800'; return _wpEditorClose_fok.apply(this,arguments); };
+var _wpEditorSave_fok=wpEditorSave;
+wpEditorSave=function(){
+  var id=FOK.plan, r=_wpEditorSave_fok.apply(this,arguments); if(!id)return r; var m=document.getElementById('wp-modal');
+  if(!m||m.style.display==='none'){ var x=fokNotizen().find(function(y){ return y.id===id; }); if(x){ fokWeg(x); fokFertig(); } } return r;
+};
+// ── Weitergabe an Claude: im Chat der App oder als kopierter Text, immer nur auf Knopfdruck ──
+function fokClaudeL(n){ return fokNotizen().filter(function(x){ return x.claude===n; }); }
+function fokText(L){ return L.map(function(x){ return '- ['+fokMeta(x)+'] '+x.text.replace(/\n+/g,' / '); }).join('\n'); }
+function fokClaudeHTML(){
+  var a=fokClaudeL(1), b=fokClaudeL(2); if(!a.length&&!b.length)return '';
+  return '<div class="fok-cl">'+(a.length?'<b>'+(a.length===1?'1 Gedanke':a.length+' Gedanken')+' für Claude</b><div class="fok-kn"><button type="button" class="lp-btn fill" data-fok="kc"><i class="ti ti-sparkles"></i> Mit Claude einbauen</button><button type="button" class="lp-btn gray" data-fok="copy"><i class="ti ti-copy"></i> Für Claude kopieren</button></div>':'')
+    +(b.length?'<div class="fok-hin">'+(b.length===1?'1 Gedanke wurde':b.length+' Gedanken wurden')+' schon weitergegeben. <button type="button" class="lp-x" data-fok="nochmal">Nochmals</button> <button type="button" class="lp-x" data-fok="erl">Erledigt, entfernen</button></div>':'')+'</div>';
+}
+function fokMarke(L,n){ L.forEach(function(x){ x.claude=n; x.ts=Date.now(); }); fokFertig(); }
+function fokKc(){
+  var L=fokClaudeL(1); if(!L.length)return; if(!lbKiKey()){ kcOpen(); showToast('Trag zuerst den API-Schlüssel ein oder nimm «Für Claude kopieren».'); return; } if(KC.busy){ showToast('Claude antwortet gerade noch.'); return; }
+  kcOpen(); kcSend('Diese Gedanken habe ich im Fokusmodus notiert. Sag mir zu jedem kurz, was du daraus machen würdest, und bereite passende Änderungen vor (Aufgabe, Block oder Etappe). Wenn etwas unklar ist, frag nach.\n\n'+fokText(L)); fokMarke(L,2);
+}
+function fokCopy(){
+  var L=fokClaudeL(1), t='Gedanken aus StudyOS, im Fokusmodus notiert. Geh sie mit mir durch und sag mir, was du einbauen oder anpassen würdest:\n\n'+fokText(L); if(!L.length)return;
+  var gut=function(){ fokMarke(L,2); showToast('Kopiert ✓ — jetzt in Claude einfügen','ok'); }, fb=function(){ var ta=document.createElement('textarea'), ok=false; ta.value=t; ta.style.cssText='position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); try{ ok=document.execCommand('copy'); }catch(e){} ta.remove(); if(ok)gut(); else showToast('Kopieren nicht möglich.'); };
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(gut,fb); else fb();
+}
+// ── Abfrage im Tagesabschluss (Schritt ①) ──
+function fokTaHTML(){
+  var L=fokNotizen().filter(function(x){ return !x.frei; }), c=fokClaudeHTML(); if(!L.length&&!c)return '';
+  var k=function(a,i,t,x){ return '<button type="button" data-fok="n-'+a+'" data-id="'+lpEsc(x.id)+'"><i class="ti ti-'+i+'"></i> '+t+'</button>'; };
+  return '<div id="ta-fok" class="lp-inner">'+(L.length?'<div class="lp-cap">DEINE GEDANKEN · '+L.length+'</div>'+L.map(function(x){ return '<div class="fok-n"><b>'+lpEsc(x.text)+'</b><small>'+lpEsc(fokMeta(x))+'</small><div>'+k('task','checkbox','Aufgabe',x)+k('plan','calendar-plus','Einplanen',x)+k('claude','sparkles','An Claude',x)+k('ok','inbox','Behalten',x)+k('del','trash','Löschen',x)+'</div></div>'; }).join(''):'')+c+'</div>';
+}
+var _wpTaRender_fok=wpTaRender;
+wpTaRender=function(){
+  _wpTaRender_fok.apply(this,arguments);
+  try{ var host=document.getElementById('wp-ta'), card=host&&host.querySelector('.lp-cd'), h=fokTaHTML(); if(!card||!h||host.querySelector('#ta-fok'))return; var w=card.querySelector('.ta-weiter'); if(w)w.insertAdjacentHTML('beforebegin',h); else card.insertAdjacentHTML('beforeend',h); taStepApply(); }catch(e){}
+};
+var _ckInboxOpen_fok=ckInboxOpen;
+ckInboxOpen=function(){
+  var r=_ckInboxOpen_fok.apply(this,arguments); try{ var c=document.querySelector('#ck-form .lp-cd'), h=fokClaudeHTML(); if(!c)return r; if(h)c.lastElementChild.insertAdjacentHTML('beforebegin',h);
+    fokNotizen().forEach(function(x){ var b=c.querySelector('.ck-ib [data-id="'+x.id+'"]'), s=b&&b.parentNode.querySelector('span'); if(s)s.insertAdjacentHTML('beforeend',' <span class="lp-mu">· '+lpEsc(fokMeta(x))+(x.claude?' · für Claude':'')+'</span>'); }); }catch(e){} return r;
+};
+// ── Bedienung ──
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest&&ev.target.closest('[data-fok]'); if(!el){ if(ev.target.id==='fok-pad')fokPadZu(); return; } ev.preventDefault(); var a=el.getAttribute('data-fok'), id=el.getAttribute('data-id');
+  if(a==='go')return goSec(el.getAttribute('data-sec')); if(a==='zurueck')return goSec('strasse'); if(a==='pad')return fokPad(); if(a==='pad-zu')return fokPadZu(); if(a==='save')return fokSave();
+  if(a==='kc')return fokKc(); if(a==='copy')return fokCopy(); if(a==='nochmal')return fokMarke(fokClaudeL(2),1); if(a==='erl'){ var alt=JSON.parse(JSON.stringify(fokClaudeL(2))); fokClaudeL(2).forEach(fokWeg); pdUndoPush('Gedanken entfernt',function(){ alt.forEach(fokZurueck); fokFertig(); }); return fokFertig(); }
+  if(a.indexOf('n-')===0)return fokAktion(a.slice(2),id);
+});
+document.addEventListener('keydown',function(ev){
+  if(ev.target&&ev.target.id==='fok-txt'&&ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing&&window.innerWidth>700){ ev.preventDefault(); return fokSave(); }
+  if(ev.key==='Escape'&&document.getElementById('fok-pad'))fokPadZu();
+});
+// Verlassen: 2 Sekunden halten (Finger, Maus oder Enter/Leertaste)
+function fokHalt(el){ if(FOK.halt)return; el.classList.add('halt'); FOK.halt=setTimeout(function(){ fokHaltEnde(); fokRaus(); },2000); }
+function fokHaltEnde(){ clearTimeout(FOK.halt); FOK.halt=null; var e=document.querySelector('.fok-raus.halt'); if(e)e.classList.remove('halt'); }
+document.addEventListener('pointerdown',function(ev){ var el=ev.target.closest&&ev.target.closest('[data-fok="raus"]'); if(el&&!ev.button)fokHalt(el); });
+['pointerup','pointercancel','blur','visibilitychange'].forEach(function(n){ (n==='blur'?window:document).addEventListener(n,fokHaltEnde); });
+document.addEventListener('keydown',function(ev){ var el=ev.target.closest&&ev.target.closest('[data-fok="raus"]'); if(el&&(ev.key==='Enter'||ev.key===' ')){ ev.preventDefault(); if(!ev.repeat)fokHalt(el); } });
+document.addEventListener('keyup',fokHaltEnde);
+document.addEventListener('contextmenu',function(ev){ if(ev.target.closest&&ev.target.closest('[data-fok="raus"]'))ev.preventDefault(); });
+(function(){
+  var b=document.createElement('button'); b.type='button'; b.id='fok-fab'; b.setAttribute('data-fok','pad'); b.setAttribute('aria-label','Gedanke notieren'); b.title='Gedanke notieren'; b.innerHTML='<i class="ti ti-pencil"></i><span>Gedanke</span>'; document.body.appendChild(b);
+  var st=document.createElement('style'); st.textContent='body.fok-an .sb,body.fok-an #sb-backdrop,body.fok-an #burger,body.fok-an #sos-logo-m,body.fok-an #ck-fab,body.fok-an #kc-fab,body.fok-an #pd-msearch,body.fok-an #sy-dot,body.fok-st #area-tabs{display:none !important}body.fok-an .main{margin:0 auto}body.fok-an:not(.fok-st) .main{padding-top:76px;padding-bottom:110px}'
+    +'#fok-fab{position:fixed;right:18px;bottom:18px;z-index:950;display:none;align-items:center;gap:8px;min-height:52px;padding:0 20px;border-radius:99px;border:0;background:var(--c-accent);color:var(--lp-bg);font:500 16px var(--sans);cursor:pointer;touch-action:manipulation}body.lp-lm-on #fok-fab{z-index:2200}body.fok-an #fok-fab{display:flex}#fok-fab i{font-size:20px}'
+    +'#fok-bar{position:fixed;top:0;left:0;right:0;z-index:900;display:none;align-items:center;gap:12px;min-height:58px;padding:6px 14px;background:var(--lp-card);border-bottom:2px solid var(--c-accent);color:var(--lp-text)}#fok-bar.weg{border-color:var(--c-work)}#fok-bar button{display:flex;align-items:center;gap:4px;min-height:44px;padding:0 14px 0 8px;border-radius:99px;border:1px solid var(--c-accent);background:none;color:var(--c-accent);font:500 15px var(--sans);cursor:pointer;flex-shrink:0}#fok-bar.weg button{background:var(--c-work);border-color:var(--c-work);color:var(--lp-bg)}.fok-bt{flex:1;min-width:0;font-size:14px;line-height:1.3}.fok-bt b,.fok-bt span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fok-bt b{font-weight:500}.fok-bt span{font-size:13px;color:var(--lp-muted)}.fok-uhr{font-size:18px}'
+    +'#st-root .fok-raus{position:relative;overflow:hidden;width:100%;min-height:58px;margin-top:28px;border:1px solid var(--lp-border);border-radius:14px;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:15px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.fok-raus>*{position:relative}.fok-raus small{font-size:12px;color:var(--lp-muted)}.fok-raus::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--c-accent) 35%,transparent);transform:scaleX(0);transform-origin:left;transition:transform .15s}.fok-raus.halt::before{transform:scaleX(1);transition:transform 2s linear}.fok-kap{color:var(--c-accent);margin-bottom:8px}'
+    +'#fok-pad{position:fixed;inset:0;z-index:2400;display:flex;align-items:flex-start;justify-content:center;padding:10vh 14px 14px;background:rgba(0,0,0,.65);overflow-y:auto}#fok-pad>.lp-cd{width:100%;max-width:480px;color:var(--lp-text)}#fok-txt{width:100%;margin-top:10px;font-size:17px;line-height:1.45;resize:vertical}.fok-hin{font-size:13px;color:var(--lp-muted);margin-top:8px}.fok-kn{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.fok-kn button{flex:1;min-height:44px;white-space:nowrap}'
+    +'.fok-li>div{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid var(--lp-border)}.fok-li span{flex:1;min-width:0}.fok-li b,.fok-n b{display:block;font-weight:400;font-size:15px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap}.fok-li small,.fok-n small{display:block;font-size:12px;color:var(--lp-muted);margin-top:2px}.fok-li button{min-width:40px;min-height:40px;border:0;background:none;color:var(--lp-muted);font-size:18px;cursor:pointer}'
+    +'#ta-fok{margin-top:10px}.fok-n{padding:10px 0;border-bottom:1px solid var(--lp-border)}.fok-n:last-child{border-bottom:0}.fok-n>div{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.fok-n button{min-height:38px;padding:0 11px;border:1px solid var(--lp-border);border-radius:99px;background:none;color:var(--lp-text);font:400 13px var(--sans);cursor:pointer;display:inline-flex;align-items:center;gap:5px}.fok-cl{padding:10px 0 4px;font-size:14px}.fok-cl b{font-weight:500}@media(max-width:700px){#fok-fab{width:56px;height:56px;padding:0;justify-content:center}#fok-fab span,#fok-bar button span{display:none}#fok-fab i{font-size:24px}#fok-bar button{width:44px;padding:0;justify-content:center}}'; document.head.appendChild(st);
+})();
+
+// ═══════════════════════════════════════════════════════════
+// AUTOMATISCHES ✗ — was bis zum Ende des nächsten Tages nicht bewertet ist, gilt als nicht gemacht (ab AX_AB, ohne Alltag und Routinen).
+// Der Zeitstempel steigt nur um 1: jede echte Bewertung auf einem anderen Gerät ist neuer und gewinnt im Sync.
+// b.autoNein: 1 = automatisch gesetzt, «weg» = danach von Hand geändert (wird nicht nochmals angefasst).
+// Mit Sync erst, wenn heute schon einmal abgeglichen wurde, damit ein veraltetes Gerät nichts falsch setzt.
+// ═══════════════════════════════════════════════════════════
+var AX_AB='2026-12-13', AX_TAGE=14;
+function axBereit(){ if(SOS_MIGRATION_PENDING||SY.migPending)return false; if(!syToken())return true; var o=syLastOk(); return !SY.paused&&!SY.merging&&!!o&&new Date(o).toDateString()===new Date().toDateString(); }
+function axListe(){
+  var bis=lpAdd(today(),-2), d=lpAdd(today(),-AX_TAGE), l=[]; if(d<AX_AB)d=AX_AB;
+  for(;d<=bis;d=lpAdd(d,1)){ if(D.rettung&&D.rettung[d])continue; wpBlocksOn(d).forEach(function(b){ var q=String(b.quelle||''), t=q.indexOf('wochenaufgabe:')===0?clTasks().find(function(x){ return x.id===q.slice(14); }):null;
+    if((b.typ==='aufgabe'||b.typ==='fix')&&b.status==='offen'&&!b.autoNein&&b.dabei!=='nein'&&!wpIsRoutine(b)&&!oeAlltag(b)&&!(wpIsMulti(b)&&b.endTag>bis)&&!(t&&ckTaskDone(t)))l.push(b); }); } return l;
+}
+function axBuchen(T){ var s={}; T.forEach(function(d){ s[d]=1; s[lpAdd(d,1)]=1; }); Object.keys(s).sort().forEach(function(d){ try{ spielRebuche(d); }catch(e){} }); saveD(); try{ wpRender(); }catch(e){} try{ ckRender(); }catch(e){} }
+function axLauf(){
+  if(!axBereit()||(typeof LM!=='undefined'&&LM))return; var L=axListe(); if(!L.length)return;
+  var ids=L.map(function(b){ return b.id; }), T=L.map(function(b){ return b.tag; });
+  L.forEach(function(b){ b.status='nein'; b.autoNein=1; b.ts=(b.ts||0)+1; }); axBuchen(T);
+  pdUndoPush(L.length===1?'Nicht bewertet, jetzt ✗: '+L[0].titel:L.length+' nicht bewertete Blöcke sind jetzt ✗',function(){ ids.forEach(function(i){ var b=wpFind(i); if(b&&b.autoNein===1){ b.status='offen'; b.autoNein='weg'; lpTouch(b); } }); axBuchen(T); });
+}
+var _wpSetStatus_ax=wpSetStatus;
+wpSetStatus=function(b){ if(b&&b.autoNein)b.autoNein='weg'; return _wpSetStatus_ax.apply(this,arguments); };
+function axHinweis(d){ return d<AX_AB?'Unbewertete Blöcke bleiben offen und geben keine Punkte.':'Was du bis Ende '+HG_TAGE[lpWd(lpAdd(d,1))]+' nicht bewertest, wird automatisch ✗ (ohne Alltag und Routinen). Korrigieren kannst du es auch später.'; }
+setInterval(function(){ try{ axLauf(); }catch(e){} },60000); setTimeout(function(){ try{ axLauf(); }catch(e){} },8000);
 
 // ═══════════════════════════════════════════════════════════
 // INIT
