@@ -8494,9 +8494,31 @@ function icsParse(text){
   return out;
 }
 function icsTitel(e){ var t=e[4]; if(/\.V$/.test(e[6])&&!/vorlesung/i.test(t))t+=' Vorlesung'; return t; }
+// Prüfungen («Semesterendprüfung <Fach>» / «Zwischenprüfung <Fach>») gehören dem Notenrechner: Datum dort setzen und genau einen
+// Block pruef:<Fach>|sep/zp mit Zeit und Raum aus der Datei führen. Ein schon eingelesener ics-Block wird umgewandelt, nicht verdoppelt.
+function icsPruef(e,n,days){
+  var m=/^(Semesterendprüfung|Zwischenprüfung) (.+)$/.exec(String(e[4]||'').trim()); if(!m)return false;
+  var fach=m[2], en=nrEntry(fach); if(!en)return false;
+  var key=m[1]==='Zwischenprüfung'?'zp':'sep', q='pruef:'+fach+'|'+key, date=e[1], s0=lpT2M(e[2]), e0=lpT2M(e[3]);
+  var weg=function(x){ var w=wpWeek(lpMonday(x.tag)); if(w)w.bloecke=w.bloecke.filter(function(y){return y.id!==x.id;}); };
+  var alt=wpFindByQuelle('ics:'+e[0]), b=wpFindByQuelle(q);
+  if(b&&alt){ markDeleted(alt.id); weg(alt); days[alt.tag]=1; }
+  if(!b)b=alt;
+  if(b)n.akt++;
+  else {
+    b=wpBlocksOn(date).find(function(x){ if(x.kategorie!=='uni'||/^(ics|pruef):/.test(String(x.quelle||''))||x.status==='verschoben')return false; var a=lpT2M(x.start), z=lpT2M(x.ende), o=Math.min(z,e0)-Math.max(a,s0); return o>=0.5*Math.min(z-a,e0-s0); });
+    if(b)n.adopt++;
+    else { b=wpNew({tag:date,start:e[2],ende:e[3],titel:e[4],kategorie:'uni',typ:'fix',quelle:q}); if(!(D.tombstones&&D.tombstones['wpb:'+q]))b.id='wpb:'+q; wpAdd(b); n.neu++; }
+  }
+  if(b.tag!==date){ days[b.tag]=1; weg(b); b.tag=date; wpAdd(b); }
+  b.start=e[2]; b.ende=e[3]; b.titel=m[1]+' '+fach; b.ort=e[5]; b.typ='fix'; b.quelle=q; b.pruefDatum=date; lpTouch(b); days[date]=1;
+  en[key+'Datum']=date; nrTouch(fach); nrSyncTermine(fach);
+  return true;
+}
 function icsImport(events){
   var n={neu:0,akt:0,adopt:0}, days={};
   events.forEach(function(e){
+    if(icsPruef(e,n,days))return;
     var uid=e[0], date=e[1], st=e[2], en=e[3], id='ics-'+uid, q='ics:'+uid; if(D.tombstones&&(D.tombstones[id]||D.tombstones['q:'+q]))return;
     var b=wpFindByQuelle(q), titel=icsTitel(e); if(b&&b.icsFest){ n.akt++; return; }
     if(b){ if(b.tag!==date){ var w0=wpWeek(lpMonday(b.tag)); if(w0)w0.bloecke=w0.bloecke.filter(function(x){return x.id!==b.id;}); b.tag=date; wpAdd(b); } b.start=st; b.ende=en; b.titel=titel; b.ort=e[5]; lpTouch(b); n.akt++; days[date]=1; return; }
