@@ -3824,7 +3824,7 @@ var SOS_MIGRATION_PENDING=false;
 
 // ── Bereiche & Reiter ──
 var SOS_AREAS=[
-  {id:'cockpit',label:'Cockpit',icon:'gauge',fixed:true,tabs:[{id:'dash',label:'Cockpit'}]},
+  {id:'cockpit',label:'Cockpit',icon:'gauge',fixed:true,tabs:[{id:'dash',label:'Dashboard'},{id:'strasse',label:'Strasse'}]},
   {id:'wochenplan',label:'Wochenplan',icon:'calendar-week',tabs:[{id:'wplan',label:'Wochenplan'},{id:'planung',label:'Planung'},{id:'aufgaben',label:'Backlog'},{id:'countdown',label:'Countdowns'}]},
   {id:'lernen',label:'Lernen',icon:'school',tabs:[{id:'faecher',label:'Fächer'},{id:'noten',label:'Noten'},{id:'lernplan',label:'Lernplan'},{id:'lp-woche',label:'Woche & Statistik'},{id:'ppl',label:'PPL'}]},
   {id:'logbuch',label:'Logbuch',icon:'notebook',tabs:[{id:'tracking',label:'Tracking'},{id:'leben',label:'Vorsätze & Ziele'}]},
@@ -4401,7 +4401,11 @@ function buche(o){
 function spielTotals(){
   spielEnsure();
   var xp=0, mi=0;
-  D.buchungen.slice().sort(function(a,b){ return (a.datum>b.datum?1:a.datum<b.datum?-1:0)||(a.ts-b.ts); }).forEach(function(b){ xp=Math.max(0,xp+(b.xp||0)); mi=Math.max(0,mi+(b.meilen||0)); });
+  D.buchungen.slice().sort(function(a,b){ return (a.datum>b.datum?1:a.datum<b.datum?-1:0)||(a.ts-b.ts); }).forEach(function(b){ xp=Math.max(0,xp+(b.xp||0)); });
+  // Meilen: am selben Tag zuerst das Verdiente, dann das Ausgegebene. Tageszeilen bekommen bei jeder Änderung einen neuen Zeitstempel und
+  // lagen sonst hinter der Einlösung; der Stand wurde dann bei 0 abgeschnitten und die Belohnung war gratis.
+  var tag={}; D.buchungen.forEach(function(b){ var t=tag[b.datum]||(tag[b.datum]=[0,0]), m=b.meilen||0; t[m>0?0:1]+=m; });
+  Object.keys(tag).sort().forEach(function(d){ mi=Math.max(0,mi+tag[d][0]+tag[d][1]); });
   return {xp:xp,meilen:mi};
 }
 function spielWoche(mon){
@@ -5323,7 +5327,7 @@ function wpComplete(b,st){
 var _wpRemove=wpRemove;
 wpRemove=function(b){
   wpUnlogData(b);
-  if(b.typ==='belohnung'&&b.preis)buche({id:'rew:'+b.id,betrag:0,einheit:'Meilen',text:'Belohnung zurückgegeben: '+b.titel,datum:b.tag,quelle:'einloesung'});
+  if(b.typ==='belohnung'&&rwGebucht(b.id))buche({id:'rew:'+b.id,betrag:0,einheit:'Meilen',text:'Belohnung zurückgegeben: '+b.titel,datum:b.tag,quelle:'einloesung'});
   _wpRemove(b);
 };
 
@@ -5334,14 +5338,14 @@ function wpBlockHTML(b,z,now){
   var top=(Math.max(st,von)-von)/60*WP_HP, bot=(Math.min(en,bis)-von)/60*WP_HP, h=Math.max(bot-top-2,19);
   var isRew=b.typ==='belohnung', kat=wpKats().find(function(k){return k.id===b.kategorie;})||wpKat('aufgabe');
   var hex=isRew?WP_BELOHNUNG_FARBE:wpKatHex(kat), w=100/b._n, jetzt=now&&b.tag===today()&&now>=st&&now<en&&b.typ!=='fenster';
-  var icon=isRew?'★':b.typ==='vorschlag'?'✦':b.typ==='fenster'?'':({ok:'✓',teil:'◐',nein:'✗',verschoben:'↻',offen:''}[b.status]||'');
+  var icon=isRew?(rwZu(b)?'★✓':'★'):b.typ==='vorschlag'?'✦':b.typ==='fenster'?'':({ok:'✓',teil:'◐',nein:'✗',verschoben:'↻',offen:''}[b.status]||'');
   if(wpIsRoutine(b)&&(b.checkliste||[]).length&&b.status!=='ok'&&b.status!=='nein'&&b.status!=='verschoben'){ var c=b.checkliste; icon=c.filter(function(x){return x.done;}).length+'/'+c.length; }
   var blend=hex; var lumOffen=wpLum(hex)*.62+wpLum('#0c1a24')*.38;
   var cls='wp-b t-'+b.typ+' s-'+(b.typ==='fenster'||isRew?'offen':b.status)+(jetzt?' now':'');
   var lock=b.typ==='fix'?'<i class="ti ti-lock" style="font-size:9px;opacity:.7"></i> ':'';
   return '<div class="'+cls+'" draggable="false" data-wpb="'+lpEsc(b.id)+'" title="'+lpEsc(kat.name+': '+b.titel+' · '+b.start+'–'+b.ende)+'" style="--bc:'+hex+';--bto:'+(lumOffen>120?'#07121a':'#ffffff')+';--btk:'+(wpLum(hex)>150?'#07121a':'#ffffff')+';top:'+top.toFixed(1)+'px;height:'+h.toFixed(1)+'px;left:calc('+(b._c*w).toFixed(2)+'% + 2px);width:calc('+(w*(b._sp||1)).toFixed(2)+'% - 4px)">'
     +'<div class="wp-bl"><span class="wp-bt">'+lock+lpEsc(b.titel)+'</span>'+(h>=28&&b.typ!=='fix'&&b.typ!=='vorschlag'?'<span class="wp-e" data-wpe="'+lpEsc(b.id)+'">✎</span>':'')+'<span class="wp-bi">'+icon+'</span></div>'
-    +(h>=44?'<div class="wp-bh">'+(jetzt&&b.status==='offen'?'jetzt':b.start+'–'+b.ende)+(isRew&&b.preis?' · '+b.preis+' Meilen':'')+'</div>':'')+'</div>';
+    +(h>=44?'<div class="wp-bh">'+(jetzt&&b.status==='offen'?'jetzt':b.start+'–'+b.ende)+(isRew&&b.preis?' · '+b.preis+' Meilen'+(rwZu(b)?' ✓':''):'')+'</div>':'')+'</div>';
 }
 function wpHeaderStats(d){
   var sl=D.track&&D.track[d]&&D.track[d].sleep, h=sl?(sl.h||0)+(sl.m||0)/60:null;
@@ -5353,7 +5357,7 @@ function wpHeaderStats(d){
 function wpLegendHTML(){
   var h='<div class="wp-leg">';
   wpKats().forEach(function(k){ h+='<span class="wp-lg"><i style="background:'+wpKatHex(k)+'"></i>'+lpEsc(k.name)+'</span>'; });
-  h+='<span class="wp-lg"><i style="background:'+WP_BELOHNUNG_FARBE+';box-shadow:0 0 0 2px #fff3b0"></i>★ eingelöst (Meilen)</span></div>';
+  h+='<span class="wp-lg"><i style="background:'+WP_BELOHNUNG_FARBE+';box-shadow:0 0 0 2px #fff3b0"></i>★ Belohnung (✓ = eingelöst)</span></div>';
   return h;
 }
 var _wpRender=wpRender;
@@ -5429,13 +5433,13 @@ function wpDlgOk(st){
 }
 
 // ── Editor ──
-function wpTypHint(t){ return t==='aufgabe'?'Wird bewertet: ✓ ◐ ✗ ↻ — gibt Punkte.':t==='fenster'?'Zeitraum ohne Wertung — kein ✗, keine Punkte (z. B. Liv, Freizeit, Match).':'★ Belohnung: kostet Meilen und ist im Wochenplan gut sichtbar.'; }
+function wpTypHint(t){ return t==='aufgabe'?'Wird bewertet: ✓ ◐ ✗ ↻ — gibt Punkte.':t==='fenster'?'Zeitraum ohne Wertung — kein ✗, keine Punkte (z. B. Liv, Freizeit, Match).':'★ Belohnung: Einplanen kostet nichts, bezahlt wird erst beim Einlösen.'; }
 function wpEditor(id,def){
   var b=id?wpFind(id):null, o=b||def||{}, host=document.getElementById('wp-modal');
   if(!host){ host=document.createElement('div'); host.id='wp-modal'; host.className='lp'; host.style.cssText='position:fixed;inset:0;z-index:1800;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:14px;overflow-y:auto'; document.body.appendChild(host); }
   host.style.display='flex'; host.setAttribute('data-id',id||'');
   var fix=b&&b.typ==='fix', typ=o.typ||'aufgabe', kat=o.kategorie||(typ==='belohnung'?'freizeit':'aufgabe'), rew=cfg('lounge.belohnungen');
-  var h='<div class="lp-cd" style="max-width:460px;width:100%"><div class="lp-cap" style="margin-bottom:4px">'+(b?'BLOCK BEARBEITEN':(typ==='belohnung'?'BELOHNUNG EINLÖSEN':'NEUER BLOCK'))+'</div>'
+  var h='<div class="lp-cd" style="max-width:460px;width:100%"><div class="lp-cap" style="margin-bottom:4px">'+(b?'BLOCK BEARBEITEN':(typ==='belohnung'?'BELOHNUNG EINPLANEN':'NEUER BLOCK'))+'</div>'
     +(fix?'<div class="lp-mu" style="margin-bottom:8px"><i class="ti ti-lock"></i> Fix-Block aus «'+lpEsc(b.quelle)+'» — Inhalt und Zeit nur an der Quelle bearbeitbar. Status abhaken geht hier.</div>':'')
     +'<div class="lp-fld"><label>Titel</label><input class="lp-in" id="wpm-titel" value="'+lpEsc(o.titel||'')+'"'+(fix?' disabled':'')+' placeholder="z. B. Gym, LA Etappe, Familie"/></div>'
     +'<div class="lp-fld" style="align-items:flex-start"><label>Kategorie</label><div class="wp-katgrid" id="wpm-kat" data-val="'+kat+'">'
@@ -5443,10 +5447,7 @@ function wpEditor(id,def){
     +'<div class="lp-fld"><label>Typ</label><div class="lp-seg" id="wpm-typ" data-val="'+typ+'">'
     +[['aufgabe','Aufgabe'],['fenster','Fenster'],['belohnung','★ Belohnung']].map(function(t){ return '<button type="button" class="'+(typ===t[0]?'on':'')+'" data-wp="typ" data-val="'+t[0]+'"'+(fix||(b&&b.typ==='belohnung')?' disabled':'')+'>'+t[1]+'</button>'; }).join('')+'</div></div>'
     +'<div class="lp-mu" id="wpm-typhint" style="margin:-4px 0 8px;font-size:10px">'+wpTypHint(typ)+'</div>'
-    +'<div id="wpm-rew" style="display:'+(typ==='belohnung'&&!b?'block':'none')+';margin-bottom:8px"><div class="lp-mu" style="margin-bottom:4px">Belohnung wählen (Meilenstand: <span class="lp-mono" style="color:var(--c-ok)">'+fmtCH(spielTotals().meilen)+'</span>)</div><div class="lp-row" style="flex-wrap:wrap;gap:6px">'
-    +rew.map(function(r){ return '<button type="button" class="wp-rew" data-wp="rew" data-id="'+r.id+'"><i class="ti ti-star"></i> '+lpEsc(r.name)+' <b class="lp-mono" style="font-weight:400">'+r.preis+'</b></button>'; }).join('')+'</div>'
-    +'<input type="hidden" id="wpm-preis" value="'+(o.preis||0)+'"/></div>'
-    +(b&&b.typ==='belohnung'&&b.preis?'<div class="lp-mu" style="margin-bottom:8px">Eingelöst für <span class="lp-mono" style="color:var(--c-fun)">'+b.preis+' Meilen</span>. Löschen gibt die Meilen zurück.</div>':'')
+    +'<div id="wpm-rew" style="display:'+(typ==='belohnung'?'block':'none')+';margin-bottom:8px">'+rwEdHTML(b,o)+'</div>'
     +'<div id="wpm-routine" style="display:'+(kat==='routine'?'block':'none')+';margin-bottom:8px"><div class="lp-mu" style="margin-bottom:4px">Was gehört zur Routine? Ein Punkt pro Zeile — beim ersten Mal eingeben, danach wird sie vorgeschlagen.</div>'
     +'<div class="lp-row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">'+wpRoutinen().map(function(r){ return '<button type="button" class="wp-rew" data-wp="tpl" data-id="'+r.id+'"><i class="ti ti-repeat"></i> '+lpEsc(r.name)+' <b class="lp-mono" style="font-weight:400">'+r.items.length+'</b></button>'; }).join('')+'</div>'
     +'<textarea class="lp-in" id="wpm-items" rows="4" style="width:100%" placeholder="Zähne putzen&#10;Duschen&#10;Vitamine nehmen">'+lpEsc(((o.checkliste||[]).map(function(c){return c.text;})).join('\n'))+'</textarea></div>'
@@ -5466,7 +5467,7 @@ function wpEditorSave(){
   var host=document.getElementById('wp-modal'), id=host.getAttribute('data-id'), b=id?wpFind(id):null;
   var titel=document.getElementById('wpm-titel').value.trim(), kat=document.getElementById('wpm-kat').getAttribute('data-val'), typ=document.getElementById('wpm-typ').getAttribute('data-val');
   var tag=document.getElementById('wpm-tag').value, s=document.getElementById('wpm-start').value, e=document.getElementById('wpm-ende').value;
-  var items=wpItemsFromText(document.getElementById('wpm-items').value), preis=parseInt(document.getElementById('wpm-preis').value,10)||0;
+  var items=wpItemsFromText(document.getElementById('wpm-items').value), preis=Math.max(0,parseInt((document.getElementById('wpm-preis')||{}).value,10)||0), bed=(document.getElementById('wpm-bed')||{}).value||'';
   if(b&&b.typ==='fix'){ wpEditorClose(); return; }
   if(!titel){ showToast('Bitte einen Titel eingeben.'); return; }
   if(!tag||!s||!e){ showToast('Tag und Zeit ausfüllen.'); return; }
@@ -5478,16 +5479,13 @@ function wpEditorSave(){
     if(typ==='aufgabe'&&kat==='routine'){ wpRoutineSetItems(b,items); wpRoutineSave(titel,items); b.status=b.status==='nein'||b.status==='verschoben'?b.status:wpRoutineStatus(b); }
     if(tag!==oldTag){ var w=wpWeek(lpMonday(oldTag)); if(w)w.bloecke=w.bloecke.filter(function(x){return x.id!==b.id;}); if(b.daten){ b.endTag=oldEt||undefined; var _nt=b.tag; wpUnlogData(b); if(etag)b.endTag=etag; else delete b.endTag; } b.tag=tag; wpAdd(b); if(b.daten&&b.daten.fertig)wpLogData(b); }
     else if(b.daten&&b.daten.fertig&&etNeu)wpLogData(b);
+    if(typ==='belohnung'){ if(!rwZu(b)){ b.preis=preis; if(bed)b.bed=bed; else delete b.bed; } } else { delete b.preis; delete b.bed; delete b.eingeloest; }
     lpTouch(b); wpEditorClose(); wpAfterChange([oldTag,tag]);
   } else {
-    if(typ==='belohnung'){
-      if(!preis){ showToast('Bitte eine Belohnung wählen (Preis in Meilen).'); return; }
-      if(spielTotals().meilen<preis){ showToast('Nicht genug Meilen: '+fmtCH(spielTotals().meilen)+' von '+preis+'.'); return; }
-    }
     var nb=wpNew({tag:tag,start:s,ende:e,titel:titel,kategorie:kat,typ:typ,quelle:WP_UI.neuQuelle||'manuell'}); WP_UI.neuQuelle=null; if(etag)nb.endTag=etag;
-    if(typ==='belohnung'){ nb.preis=preis; buche({id:'rew:'+nb.id,betrag:-preis,einheit:'Meilen',text:'Belohnung: '+titel,datum:today(),quelle:'einloesung'}); }
+    if(typ==='belohnung'){ nb.preis=preis; if(bed)nb.bed=bed; }
     if(typ==='aufgabe'&&kat==='routine'){ wpRoutineSetItems(nb,items); wpRoutineSave(titel,items); }
-    wpAdd(nb); wpEditorClose(); wpAfterChange([tag]); showToast(typ==='belohnung'?'★ Belohnung eingeplant — '+preis+' Meilen eingelöst':'Block angelegt ✓','ok');
+    wpAdd(nb); wpEditorClose(); wpAfterChange([tag]); showToast(typ==='belohnung'?'★ Belohnung eingeplant'+(preis?' — '+fmtCH(preis)+' Meilen beim Einlösen':''):'Block angelegt ✓','ok');
   }
 }
 
@@ -5504,14 +5502,13 @@ wpAction=function(a,el){
       var seg=el.closest('.lp-seg'), v=el.getAttribute('data-val'); seg.setAttribute('data-val',v);
       seg.querySelectorAll('button').forEach(function(x){ x.classList.toggle('on',x===el); });
       document.getElementById('wpm-typhint').textContent=wpTypHint(v);
-      var hostB=wpFind(document.getElementById('wp-modal').getAttribute('data-id'));
-      document.getElementById('wpm-rew').style.display=(v==='belohnung'&&!hostB)?'block':'none';
+      document.getElementById('wpm-rew').style.display=v==='belohnung'?'block':'none';
       document.getElementById('wpm-routine').style.display=(v==='aufgabe'&&document.getElementById('wpm-kat').getAttribute('data-val')==='routine')?'block':'none';
       if(v==='belohnung'){ var gg=document.getElementById('wpm-kat'); }
       return;
     case 'rew':
       var r=cfg('lounge.belohnungen').find(function(x){return x.id===id;}); if(!r)return;
-      document.getElementById('wpm-titel').value=r.name; document.getElementById('wpm-preis').value=r.preis;
+      document.getElementById('wpm-titel').value=r.name; document.getElementById('wpm-preis').value=r.preis; rwDauer(loFind(id).dauer);
       document.querySelectorAll('#wpm-rew .wp-rew').forEach(function(x){ x.classList.toggle('on',x.getAttribute('data-id')===id); }); return;
     case 'tpl':
       var t=wpEnsure().routinen.find(function(x){return x.id===id;}); if(!t)return;
@@ -6806,7 +6803,7 @@ var LO_DEFAULT=[
   {id:'g5000',name:'Wochenendtrip',preis:5000,icon:'luggage',gross:true,dauer:120},
   {id:'g12000',name:'Ferienwoche',preis:12000,icon:'beach',gross:true,dauer:120}
 ];
-var LO_ICONS=['cards','zzz','device-gamepad-2','pizza','plane-inflight','moon-stars','glass-full','sun','shirt','luggage','beach','gift','ball-football','movie','coffee','headphones','camera','bike','trophy','helicopter','bed','star','heart','music'];
+var LO_ICONS=['cards','zzz','device-gamepad-2','device-mobile','pizza','plane-inflight','moon-stars','glass-full','sun','shirt','luggage','beach','gift','ball-football','movie','coffee','headphones','camera','bike','trophy','helicopter','bed','star','heart','music'];
 var LO_COL=['#7c6cff','#4d7cff','#a66bff','#ff6b6b','#4dd0e1','#2fe0b0','#ffd54a','#ff7a3d','#6fdc3a','#ff4fa3'];
 CFG_DEFAULTS['lounge.belohnungen']=LO_DEFAULT;
 CFG_DEFAULTS['lounge.gepinnt']='g3000';
@@ -6838,7 +6835,7 @@ function loPrognose(rest){
 }
 
 // ── Katermorgen ──
-function loKater(date){ return wpBlocksOn(date).some(function(b){ return String(b.quelle||'').indexOf('katermorgen:')===0; }); }
+function loKater(date){ return wpBlocksOn(date).some(function(b){ var q=String(b.quelle||''); if(q.indexOf('katermorgen:')!==0)return false; var r=wpFind(q.slice(12)); return !r||rwZu(r); }); }   // zählt erst, wenn die Belohnung eingelöst ist
 function loStatus(b,date){ return ((b.status==='nein'||b.status==='verschoben')&&b.start<'12:00'&&loKater(date))?'entfallen':b.status; }
 function loKaterBlock(nb){
   var d=lpAdd(nb.tag,1), z=wpZeit();
@@ -6859,29 +6856,29 @@ function loSlot(tag,dauer){
   return s;
 }
 function loRedeemOpen(id,tag){
-  var r=loFind(id); if(!r)return; var m=loMeilen(); if(m<r.preis){ showToast('Nicht genug Meilen: '+fmtCH(m)+' von '+fmtCH(r.preis)+'.'); return; }
+  var r=loFind(id); if(!r)return; var m=loMeilen(), geht=m>=r.preis;
   tag=tag||today(); var dauer=Math.min(r.dauer||60,600), s=loSlot(tag,dauer), pin=loPinned();
   var h=loRedeemHost(); h.setAttribute('data-id',id);
-  var opts=[30,60,120,180,240,300,480,720].map(function(x){ return '<option value="'+x+'"'+(x===dauer?' selected':'')+'>'+(x>=60?(x/60)+' h':x+' Min')+'</option>'; }).join('');
-  h.innerHTML='<div class="lp-cd" style="max-width:420px;width:100%"><div class="lp-cap" style="color:#ffd54a">★ BELOHNUNG EINLÖSEN</div>'
-    +'<div style="font-size:17px;font-weight:500;margin:6px 0 2px">'+lpEsc(r.name)+'</div><div class="lp-mono lp-mu">'+fmtCH(r.preis)+' Meilen · danach '+fmtCH(m-r.preis)+'</div>'
-    +'<div class="lp-cap" style="margin-top:14px">WANN WILLST DU ES EINLÖSEN?</div><div class="lp-row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><label class="lp-mu" style="font-size:11px;flex:1;min-width:130px">Datum<input class="lp-in lp-mono" type="date" id="lo-tag" value="'+tag+'" style="width:100%"/></label><label class="lp-mu" style="font-size:11px">Beginn<input class="lp-in lp-mono" type="time" id="lo-start" value="'+wpM2T(s)+'" style="width:100px;display:block"/></label><label class="lp-mu" style="font-size:11px">Dauer<select class="lp-in" id="lo-dauer" style="display:block">'+opts+'</select></label></div>'
-    +'<div class="lp-mu" style="font-size:11px;margin-top:8px">Der Belohnungsblock landet als gelbes ★ im Wochenplan. Wird er später gelöscht, gibt es die Meilen zurück.</div>'
+  var opts=[5,10,15,20,30,45,60,120,180,240,300,480,720].map(function(x){ return '<option value="'+x+'"'+(x===dauer?' selected':'')+'>'+(x>=60?(x/60)+' h':x+' Min')+'</option>'; }).join('');
+  h.innerHTML='<div class="lp-cd" style="max-width:420px;width:100%"><div class="lp-cap" style="color:#ffd54a">★ BELOHNUNG</div>'
+    +'<div style="font-size:17px;font-weight:500;margin:6px 0 2px">'+lpEsc(r.name)+'</div><div class="lp-mono lp-mu">'+fmtCH(r.preis)+' Meilen · '+(geht?'danach '+fmtCH(m-r.preis):'dir fehlen noch '+fmtCH(r.preis-m))+'</div>'
+    +'<div class="lp-cap" style="margin-top:14px">WANN?</div><div class="lp-row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><label class="lp-mu" style="font-size:11px;flex:1;min-width:130px">Datum<input class="lp-in lp-mono" type="date" id="lo-tag" value="'+tag+'" style="width:100%"/></label><label class="lp-mu" style="font-size:11px">Beginn<input class="lp-in lp-mono" type="time" id="lo-start" value="'+wpM2T(s)+'" style="width:100px;display:block"/></label><label class="lp-mu" style="font-size:11px">Dauer<select class="lp-in" id="lo-dauer" style="display:block">'+opts+'</select></label></div>'
+    +'<div class="lp-mu" style="font-size:11px;margin-top:8px">«Nur einplanen» kostet nichts: Der Block steht als gelbes ★ im Wochenplan und du löst ihn am Tag selbst ein. Löschst du ihn nach dem Einlösen, gibt es die Meilen zurück.</div>'
     +(r.kater?'<div class="lo-warn"><i class="ti ti-moon-stars"></i> Katermorgen: Der Morgen danach wird bis 12:00 geblockt, für diese Nacht gibt es keinen Schlaf-Abzug und Blöcke an diesem Morgen kosten nichts (entfallen).</div>':'')
-    +(pin&&pin.id!==r.id&&Math.min(m,pin.preis)>Math.min(m-r.preis,pin.preis)?'<div class="lp-mu" style="font-size:11px;margin-top:8px;color:var(--c-work)">Achtung: Das verringert dein Sparziel «'+lpEsc(pin.name)+'» ('+fmtCH(Math.min(m,pin.preis))+' → '+fmtCH(Math.min(m-r.preis,pin.preis))+' von '+fmtCH(pin.preis)+').</div>':'')
-    +'<div class="lp-row" style="justify-content:flex-end;margin-top:14px;gap:8px"><button type="button" class="lp-btn gray" data-lo="close">Abbrechen</button><button type="button" class="lp-btn fill" data-lo="redeem-go">Einlösen &amp; einplanen</button></div></div>';
+    +(geht&&pin&&pin.id!==r.id&&Math.min(m,pin.preis)>Math.min(m-r.preis,pin.preis)?'<div class="lp-mu" style="font-size:11px;margin-top:8px;color:var(--c-work)">Achtung: Das verringert dein Sparziel «'+lpEsc(pin.name)+'» ('+fmtCH(Math.min(m,pin.preis))+' → '+fmtCH(Math.min(m-r.preis,pin.preis))+' von '+fmtCH(pin.preis)+').</div>':'')
+    +'<div class="lp-row" style="justify-content:flex-end;margin-top:14px;gap:8px"><button type="button" class="lp-btn gray" data-lo="close">Abbrechen</button><button type="button" class="lp-btn'+(geht?' gray':' fill')+'" data-lo="redeem-plan">Nur einplanen</button>'+(geht?'<button type="button" class="lp-btn fill" data-lo="redeem-go">Jetzt einlösen</button>':'')+'</div></div>';
 }
 function loRedeemGo(){
   var h=document.getElementById('lo-modal'), id=h.getAttribute('data-id'), r=loFind(id); if(!r)return;
   var tag=document.getElementById('lo-tag').value, s=document.getElementById('lo-start').value, dauer=parseInt(document.getElementById('lo-dauer').value,10)||60;
   if(!tag||!s){ showToast('Tag und Zeit ausfüllen.'); return; }
-  if(loMeilen()<r.preis){ showToast('Nicht genug Meilen.'); return; }
+  var plan=LO_UI.plan||tag>today(); if(!plan&&loMeilen()<r.preis){ showToast('Nicht genug Meilen.'); return; }
   var en=Math.min(lpT2M(s)+dauer,1439), ende=wpM2T(en);
-  var nb=wpNew({tag:tag,start:s,ende:ende,titel:r.name,kategorie:'freizeit',typ:'belohnung',quelle:'lounge:'+r.id}); nb.preis=r.preis; wpAdd(nb);
-  buche({id:'rew:'+nb.id,betrag:-r.preis,einheit:'Meilen',text:'Belohnung: '+r.name,datum:today(),quelle:'einloesung'});
+  var nb=wpNew({tag:tag,start:s,ende:ende,titel:r.name,kategorie:'freizeit',typ:'belohnung',quelle:'lounge:'+r.id}); nb.preis=r.preis; if(!plan&&buche({id:'rew:'+nb.id,betrag:-r.preis,einheit:'Meilen',text:'Belohnung: '+r.name,datum:today(),quelle:'einloesung'}))nb.eingeloest=Date.now();
+  wpAdd(nb);
   if(r.kater)loKaterBlock(nb);
-  if(r.gross&&cfg('lounge.gepinnt')===r.id)setCfg('lounge.gepinnt','', 'lounge');
-  loClose(); wpAfterChange([tag,r.kater?lpAdd(tag,1):null]); loRefresh(); showToast('★ '+r.name+' eingelöst — '+fmtCH(r.preis)+' Meilen','ok');
+  if(!plan&&r.gross&&cfg('lounge.gepinnt')===r.id)setCfg('lounge.gepinnt','', 'lounge');
+  loClose(); wpAfterChange([tag,r.kater?lpAdd(tag,1):null]); loRefresh(); showToast('★ '+r.name+(plan?' eingeplant — '+fmtCH(r.preis)+' Meilen beim Einlösen':' eingelöst — '+fmtCH(r.preis)+' Meilen'),'ok');
 }
 
 // ── Bearbeiten / hinzufügen ──
@@ -6892,7 +6889,7 @@ function loEditOpen(id){
     +'<input class="lp-in" id="le-name" style="width:100%;margin:10px 0" placeholder="Name" value="'+lpEsc(o.name)+'"/>'
     +'<div class="lp-row" style="gap:8px;flex-wrap:wrap"><input class="lp-in lp-mono" type="number" min="1" id="le-preis" value="'+o.preis+'" style="width:110px"/><span class="lp-mu">Meilen</span><div class="lp-seg" id="le-gross" data-val="'+(o.gross?1:0)+'" style="margin-left:auto"><button type="button" class="'+(o.gross?'':'on')+'" data-lo="seg" data-val="0">klein</button><button type="button" class="'+(o.gross?'on':'')+'" data-lo="seg" data-val="1">gross (sparen)</button></div></div>'
     +'<div class="lp-mu" style="margin:12px 0 6px">Icon</div><div class="lp-row" id="le-icons" data-val="'+lpEsc(o.icon)+'" style="flex-wrap:wrap;gap:6px">'+LO_ICONS.map(function(i){ return '<button type="button" class="lo-ic'+(i===o.icon?' on':'')+'" data-lo="icon" data-val="'+i+'"><i class="ti ti-'+i+'"></i></button>'; }).join('')+'</div>'
-    +'<div class="lp-row" style="justify-content:space-between;margin-top:12px"><span class="lp-mu">Standarddauer im Wochenplan</span><select class="lp-in" id="le-dauer">'+[30,60,120,180,240,300,480,720].map(function(x){ return '<option value="'+x+'"'+(x===(o.dauer||60)?' selected':'')+'>'+(x>=60?(x/60)+' h':x+' Min')+'</option>'; }).join('')+'</select></div>'
+    +'<div class="lp-row" style="justify-content:space-between;margin-top:12px"><span class="lp-mu">Standarddauer im Wochenplan</span><select class="lp-in" id="le-dauer">'+[5,10,15,20,30,45,60,120,180,240,300,480,720].map(function(x){ return '<option value="'+x+'"'+(x===(o.dauer||60)?' selected':'')+'>'+(x>=60?(x/60)+' h':x+' Min')+'</option>'; }).join('')+'</select></div>'
     +'<div class="lp-row" style="justify-content:space-between;margin-top:10px"><span class="lp-mu">Katermorgen-Regel (blockt den Morgen danach)</span><button type="button" class="lp-sw'+(o.kater?' on':'')+'" id="le-kater" data-on="'+(o.kater?1:0)+'" data-lo="sw"><i></i></button></div>'
     +'<div class="lp-row" style="justify-content:space-between;margin-top:16px;flex-wrap:wrap;gap:8px">'+(r?'<button type="button" class="lp-btn gray" data-lo="del">Löschen</button>':'<span></span>')+'<span class="lp-row" style="gap:8px"><button type="button" class="lp-btn gray" data-lo="close">Abbrechen</button><button type="button" class="lp-btn fill" data-lo="save">Speichern</button></span></div></div>';
 }
@@ -7087,6 +7084,7 @@ document.addEventListener('click',function(ev){
   switch(a){
     case 'close': return loClose();
     case 'redeem': return loRedeemOpen(id,LO_UI.tag);
+    case 'redeem-plan': LO_UI.plan=true; try{ loRedeemGo(); }finally{ LO_UI.plan=false; } return;
     case 'redeem-go': return loRedeemGo();
     case 'edit': return loEditOpen(id);
     case 'new': return loEditOpen(null);
@@ -7289,8 +7287,8 @@ function cpS5(w){
   h+=sec('LERNPLAN-VORSCHLÄGE ✦',sug?'<div class="lp-row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="lp-mu" style="font-size:12px">'+sug+' Vorschläge für die nächste Woche</span><button type="button" class="lp-btn" data-cp="lern">Alle einplanen</button></div>':'<span class="lp-mu" style="font-size:12px">Keine offenen Vorschläge.</span>');
   h+=sec('WOCHENZIELE ANPASSEN','<div class="lp-row" style="gap:8px;flex-wrap:wrap">'+[['arbeit','Arbeit h'],['sport','Sport ×'],['lernen','Lernen h'],['schlaf','Schlaf h']].map(function(k){ return '<label class="lp-mu" style="font-size:11px">'+k[1]+'<br><input class="lp-in lp-mono" type="number" step="0.5" min="0.5" data-cpz="'+k[0]+'" value="'+Z[k[0]]+'" style="width:72px"/></label>'; }).join('')+'</div>');
   h+=sec('WOCHENMISSION',moCardHTML(next));
-  var aff=loList().filter(function(r){return !r.gross&&r.preis<=loMeilen();});
-  h+=sec('BELOHNUNG EINPLANEN (OPTIONAL)',aff.length?'<div class="lp-row" style="gap:8px;flex-wrap:wrap"><select class="lp-in" id="cp-rew" style="flex:1;min-width:140px">'+aff.map(function(r){ return '<option value="'+lpEsc(r.id)+'">'+lpEsc(r.name)+' · '+fmtCH(r.preis)+'</option>'; }).join('')+'</select><button type="button" class="lp-btn gray" data-cp="rew">Planen</button></div>':'<span class="lp-mu" style="font-size:12px">Noch keine Belohnung erreichbar ('+fmtCH(loMeilen())+' Meilen).</span>');
+  var aff=loList().filter(function(r){return !r.gross;});
+  h+=sec('BELOHNUNG EINPLANEN (OPTIONAL, KOSTET ERST BEIM EINLÖSEN)',aff.length?'<div class="lp-row" style="gap:8px;flex-wrap:wrap"><select class="lp-in" id="cp-rew" style="flex:1;min-width:140px">'+aff.map(function(r){ return '<option value="'+lpEsc(r.id)+'">'+lpEsc(r.name)+' · '+fmtCH(r.preis)+'</option>'; }).join('')+'</select><button type="button" class="lp-btn gray" data-cp="rew">Planen</button></div>':'<span class="lp-mu" style="font-size:12px">Noch keine Belohnung erreichbar ('+fmtCH(loMeilen())+' Meilen).</span>');
   return h;
 }
 document.addEventListener('change',function(ev){
@@ -7901,7 +7899,7 @@ function trStat(typ,memo){
     case 'vorsaetze': v=vsEnsure().length; break;
     case 'vsEintraege': vsEnsure().forEach(function(x){ v+=(x.eintraege||[]).length; }); break;
     case 'einloesungen': v=D.buchungen.filter(function(b){ return String(b.id).indexOf('rew:')===0&&b.meilen<0; }).length; break;
-    case 'sparziele': Object.keys(wpEnsure().wochen).forEach(function(k){ (wpEnsure().wochen[k].bloecke||[]).forEach(function(b){ var q=String(b.quelle||''); if(b.typ==='belohnung'&&q.indexOf('lounge:')===0){ var r=loFind(q.slice(7)); if(r&&r.gross)v++; } }); }); break;
+    case 'sparziele': Object.keys(wpEnsure().wochen).forEach(function(k){ (wpEnsure().wochen[k].bloecke||[]).forEach(function(b){ var q=String(b.quelle||''); if(b.typ==='belohnung'&&q.indexOf('lounge:')===0&&rwZu(b)){ var r=loFind(q.slice(7)); if(r&&r.gross)v++; } }); }); break;
     case 'tippExakt': (D.fussball||[]).concat(D.nfl||[]).forEach(function(s){ if(s.tipp&&s.res&&s.tipp.h===s.res.h&&s.tipp.g===s.res.g)v++; }); break;
     case 'tipps': (D.fussball||[]).concat(D.nfl||[]).forEach(function(s){ if(s.tipp)v++; }); break;
     case 'bucket': v=bx('bucket:'); break;
@@ -9807,7 +9805,7 @@ trStat=function(typ,memo){
     case 'missionen': Object.keys(moEnsure()).forEach(function(k){ if(lpAdd(k,6)>=st&&moEnsure()[k].erreicht)v++; }); break;
     case 'vorsaetze': v=vsEnsure().filter(function(x){return late(x.erstellt);}).length; break;
     case 'vsEintraege': vsEnsure().forEach(function(x){ (x.eintraege||[]).forEach(function(e){ if(late(e.datum||e.date||e.tag))v++; }); }); break;
-    case 'sparziele': blocks(function(b){ var q=String(b.quelle||''); if(b.typ==='belohnung'&&q.indexOf('lounge:')===0){ var r=loFind(q.slice(7)); if(r&&r.gross)v++; } }); break;
+    case 'sparziele': blocks(function(b){ var q=String(b.quelle||''); if(b.typ==='belohnung'&&q.indexOf('lounge:')===0&&rwZu(b)){ var r=loFind(q.slice(7)); if(r&&r.gross)v++; } }); break;
     case 'tippExakt': (D.fussball||[]).concat(D.nfl||[]).forEach(function(s){ if(late(s.date)&&s.tipp&&s.res&&s.tipp.h===s.res.h&&s.tipp.g===s.res.g)v++; }); break;
     case 'tipps': (D.fussball||[]).concat(D.nfl||[]).forEach(function(s){ if(late(s.date)&&s.tipp)v++; }); break;
     case 'legendaer': (D.bucket||[]).forEach(function(x){ if(x.erledigt&&x.legendaer&&late(x.doneAt))v++; }); break;
@@ -9900,7 +9898,7 @@ wpAction=function(a,el){
   if(a==='del'){
     var m=document.getElementById('wp-modal'), id=m&&m.getAttribute('data-id'), b=id&&wpFind(id), snap=b?pdSnap(b):null;
     _wpAction_pd(a,el);
-    if(snap&&!wpFind(id)){ pdUndoPush('Block gelöscht: '+(snap.titel||''),function(){ var nb=wpNew({tag:snap.tag,start:snap.start,ende:snap.ende,titel:snap.titel,kategorie:snap.kategorie,typ:snap.typ,quelle:snap.quelle}); ['status','termin','checkliste','daten','preis','ort'].forEach(function(k){ if(snap[k]!==undefined)nb[k]=snap[k]; }); wpAdd(nb); saveD(); wpAfterChange([snap.tag]); }); }
+    if(snap&&!wpFind(id)){ pdUndoPush('Block gelöscht: '+(snap.titel||''),function(){ var nb=wpNew({tag:snap.tag,start:snap.start,ende:snap.ende,titel:snap.titel,kategorie:snap.kategorie,typ:snap.typ,quelle:snap.quelle}); ['status','termin','checkliste','daten','preis','bed','ort'].forEach(function(k){ if(snap[k]!==undefined)nb[k]=snap[k]; }); wpAdd(nb); saveD(); wpAfterChange([snap.tag]); }); }
     return;
   }
   return _wpAction_pd(a,el);
@@ -9911,9 +9909,9 @@ loRedeemGo=function(){
   _loRedeemGo_pd();
   var nb=null; Object.keys(wpEnsure().wochen).forEach(function(k){ wpEnsure().wochen[k].bloecke.forEach(function(b){ if(b.typ==='belohnung'&&!before[b.id])nb=b; }); });
   if(!nb)return; var nid=nb.id, tag=nb.tag, name=nb.titel;
-  pdUndoPush('Eingelöst: '+name,function(){
+  pdUndoPush((rwZu(nb)?'Eingelöst: ':'Eingeplant: ')+name,function(){
     var cur=wpFind(nid); if(cur)wpRemove(cur);
-    buche({id:'rew:'+nid,betrag:0,einheit:'Meilen',text:'(rückgängig) Belohnung: '+name,datum:today(),quelle:'einloesung'});
+    if(rwGebucht(nid))buche({id:'rew:'+nid,betrag:0,einheit:'Meilen',text:'(rückgängig) Belohnung: '+name,datum:today(),quelle:'einloesung'});
     saveD(); wpAfterChange([tag]);
   });
 };
@@ -10849,7 +10847,7 @@ function xpBlockEv(b,now){
   desc.push('Typ: '+(rew?'Belohnung':b.typ==='fix'?'Fix-Block (Stundenplan/Termin)':b.typ==='fenster'?'Fenster (ohne Wertung)':'Aufgabe'));
   if(!rew)desc.push('Status: '+(XP_STATUS[st]||st));
   if(ver&&b.verschobenNach)desc.push('Verschoben nach: '+lpFmt(b.verschobenNach));
-  if(rew&&b.preis)desc.push('Eingelöst für: '+b.preis+' Meilen');
+  if(rew&&b.preis)desc.push((rwZu(b)?'Eingelöst für: ':'Preis: ')+b.preis+' Meilen');
   if(d.was)er.push(d.was); if(d.kcal)er.push(d.kcal+' kcal'); if(d.uebung)er.push(d.uebung); if(d.minuten)er.push(d.minuten+' Min'); if(d.stunden)er.push(lpDec(d.stunden)+' h');
   if(er.length)desc.push('Erfasst: '+er.join(' · '));
   if(cl.length)desc.push('Checkliste:\n'+cl.map(function(c){ return (c.done?'[x] ':'[ ] ')+(c.text||''); }).join('\n'));
@@ -19654,8 +19652,11 @@ document.addEventListener('click',function(ev){
 // ── Migration: neue Werte ab morgen, Lounge-Preise ×2,5 (einmalig, mit Backup) ──
 function oePreis(p){ return Math.max(50,Math.round(p*2.5/50)*50); }
 var OE_ALT={r100:100,r200:200,r250:250,r300:300,r350:350,r400:400,r700:700,r1000:1000,g3000:3000,g5000:5000,g12000:12000};
-function oeNeuPreis(r){ var alt=OE_ALT[r.id]; if(alt!=null){ if(r.preis===oePreis(alt))return r.preis; if(r.preis===alt)return oePreis(alt); } return oePreis(r.preis); }
+function oeNeuPreis(r){ if(RW_PREIS[r.id]===r.preis)return r.preis; var alt=OE_ALT[r.id]; if(alt!=null){ if(r.preis===oePreis(alt))return r.preis; if(r.preis===alt)return oePreis(alt); } return oePreis(r.preis); }
 LO_DEFAULT.forEach(function(r){ if(r&&r.preis>0&&OE_ALT[r.id]===r.preis)r.preis=oePreis(r.preis); });   // neue Standardpreise (Fremdinstallationen, «Standard zurücksetzen»)
+var RW_PREIS={r100:60,r250:200,r300:300};   // kleine Belohnungen wieder erreichbar (12.12.2026)
+var RW_KURZ=[{id:'k5',name:'5 Min Handy',preis:10,icon:'device-mobile',dauer:5},{id:'k15',name:'15 Min Handy oder Kaffeepause',preis:25,icon:'coffee',dauer:15},{id:'k30',name:'Eine Folge schauen',preis:50,icon:'movie',dauer:30}];
+LO_DEFAULT.forEach(function(r){ if(RW_PREIS[r.id])r.preis=RW_PREIS[r.id]; }); LO_DEFAULT.unshift.apply(LO_DEFAULT,JSON.parse(JSON.stringify(RW_KURZ)));
 function oeMigNeeded(){ return (+cfg('economy.v')||0)<2&&!SY.migPending&&!SOS_MIGRATION_PENDING; }
 function oeMigrateAsk(){
   if(document.getElementById('oe-mig')||!oeMigNeeded())return;
@@ -22411,7 +22412,7 @@ wpEditor=function(id,pre){
 // ═══════════════════════════════════════════════════════════
 WP_KAT_DEFAULT.push({id:'messen',name:'Messen',farbe:'#8fd3e8'});
 WB_MAP_DEFAULT.messen='erholung';
-CFG_DEFAULTS['ms.auto']={aktiv:true,zeit:'07:00',dauer:5};
+CFG_DEFAULTS['ms.auto']={aktiv:false,zeit:'07:00',dauer:5};
 CFG_META['ms.auto']={gruppe:'Tracking',label:'Messen (Bauchumfang) jeden Morgen'};
 CFG_VALIDATE['ms.auto']=function(v){ return (v&&typeof v==='object'&&/^\d\d:\d\d$/.test(v.zeit||''))?null:'Uhrzeit fehlt.'; };
 function msCm(d){ var x=D.track&&D.track[d]&&D.track[d].bauch; var v=x?parseFloat(x.cm):NaN; return (isFinite(v)&&v>=40&&v<=200)?v:null; }
@@ -22450,7 +22451,7 @@ function msStart(d,c){
   return w?lpT2M(w.ende):lpT2M(c.zeit||'07:00');
 }
 function msEnsure(von,bis){
-  var c=cfg('ms.auto')||{}; if(!c.aktiv)return false;
+  var c=cfg('ms.auto')||{}; if(!c.aktiv||(+cfg('ms.v')||0)<2)return false;
   var td=today(), ch=false; if(von<td)von=td;
   for(var d=von;d<=bis;d=lpAdd(d,1)){
     var id='ms:'+d; if(wpFind(id)||(D.tombstones&&D.tombstones[id]))continue;
@@ -22501,7 +22502,7 @@ waHgMehr=function(){
 };
 document.addEventListener('click',function(ev){
   var el=ev.target.closest&&ev.target.closest('[data-ms]'); if(!el)return; ev.preventDefault(); var a=el.getAttribute('data-ms');
-  if(a==='toggle'){ var c=JSON.parse(JSON.stringify(cfg('ms.auto')||{})); c.aktiv=!c.aktiv; setCfg('ms.auto',c,'hangar'); if(c.aktiv&&msEnsure(today(),lpAdd(today(),6)))saveD(); try{ waHgRender(); }catch(e){} try{ wpRender(); }catch(e){} }
+  if(a==='toggle'){ var c=JSON.parse(JSON.stringify(cfg('ms.auto')||{})); c.aktiv=!c.aktiv; setCfg('ms.auto',c,'hangar'); if(c.aktiv)setCfg('ms.v',2,'hangar'); if(c.aktiv&&msEnsure(today(),lpAdd(today(),6)))saveD(); try{ waHgRender(); }catch(e){} try{ wpRender(); }catch(e){} }
   if(a==='block'){ trkBlock('messen','Messen',5); }
 });
 document.addEventListener('change',function(ev){
@@ -24800,6 +24801,406 @@ document.addEventListener('click',function(ev){
 })();
 
 // ═══════════════════════════════════════════════════════════
+// STRASSE — «Was ist jetzt dran?»: nur heute, aktueller Block gross mit Restzeit und Checkliste, darunter die nächsten Stationen.
+// Reine Ansicht: liest und schreibt dieselben Blöcke und Aufgaben wie der Wochenplan (wpComplete, pkAfter, ckToggleTask), kein eigenes Datenfeld.
+// Reihenfolge, wenn mehreres läuft: Unterbruch, dann Hauptblock (der zuletzt begonnene), dann Parallel.
+// Zweite Ansicht des Cockpits (Umschalter «Dashboard / Strasse»); geplant und bearbeitet wird im Wochenplan.
+// Nur auf dem Gerät: Ton an/aus (localStorage «sos_st_ton») und zuletzt gewählte Ansicht («sos_dash_ansicht»).
+// ═══════════════════════════════════════════════════════════
+var ST={aktiv:false,html:'',auf:false,lastM:null,lastTag:'',msg:null,ctx:null};
+function stNow(){ var n=new Date(); return n.getHours()*60+n.getMinutes()+n.getSeconds()/60; }
+function stOffen(){ var e=document.getElementById('sec-strasse'); return !!e&&e.style.display!=='none'&&SOS_CUR.sec==='strasse'; }
+function stItems(d){
+  return wpDayList(d).concat(mdWindows(d)).filter(function(b){ var R=b._real||b; return b.status!=='verschoben'&&b.typ!=='vorschlag'&&R.dabei!=='nein'&&!b._mfNein; }).map(function(b){
+    var R=b._real||b, md=String(b.id).indexOf('md:')===0, tk=b._tk?clTasks().find(function(t){ return t.id===b._tk; }):null, mt=wpIsMulti(R);
+    var s=mt?lpDayDiff(d,R.tag)*1440+lpT2M(R.start):lpT2M(b.start), e=mt?lpDayDiff(d,R.endTag)*1440+lpT2M(R.ende):lpT2M(b.ende); if(!mt&&e<=s)e+=1440;
+    var lage=wpLage(R), rt=wpIsRoutine(R), bew=b.typ==='aufgabe'||b.typ==='fix', rew=b.typ==='belohnung'?rwStatus(R):null;
+    // angefangene Routinen («teil») laufen weiter, alles andere mit Bewertung ist abgeschlossen
+    var zu=tk?ckTaskDone(tk):(rt?(R.status==='ok'||R.status==='nein'):(bew||b.typ==='fenster')&&!!R.status&&R.status!=='offen');
+    return {id:b.id,R:R,tk:tk,md:md,titel:tk?tk.name:(R.titel||wpKat(R.kategorie).name),kat:b.typ==='belohnung'?'Belohnung':wpKat(R.kategorie).name,hex:b.typ==='belohnung'?WP_BELOHNUNG_FARBE:wpKatHex(wpKat(R.kategorie)),
+      s:s,e:e,von:R.start,bis:R.ende,mt:mt,lage:lage,rt:rt,fen:b.typ==='fenster'&&lage==='haupt',rew:rew,xp:tk||md||!bew?0:rwXp(R,d),zu:zu,st:tk?(zu?'ok':'offen'):(R.status||'offen')}; });
+}
+function stModel(d,now){
+  var L=stItems(d), rang={unterbruch:0,haupt:1,parallel:2};
+  var run=L.filter(function(x){ return !x.zu&&!x.fen&&x.s<=now&&now<x.e; }).sort(function(a,b){ return (rang[a.lage]-rang[b.lage])||(b.s-a.s)||(a.e-b.e); });
+  var cur=run[0]||null, rest=run.slice(1), haupt=cur&&cur.lage==='unterbruch'?rest.find(function(x){ return x.lage==='haupt'; })||null:null;
+  // ein Hintergrund-Match allein ist kein aktueller Block
+  if(cur&&cur.md){ rest=run; cur=null; }
+  var next=L.filter(function(x){ return !x.zu&&!x.fen&&x.s>now; }).sort(function(a,b){ return a.s-b.s||a.e-b.e; });
+  var blk={}; L.forEach(function(x){ var q=String(x.R.quelle||''); if(q.indexOf('wochenaufgabe:')===0)blk[q.slice(14)]=1; });
+  var offen=L.filter(function(x){ return !x.zu&&((x.fen&&x.e>now)||(x.tk&&x.e<=now)); }).sort(function(a,b){ return a.s-b.s; });
+  var tasks=clTasks().filter(function(t){ return clDate(t)===d&&!t.zeit&&!ckTaskDone(t)&&!blk[t.id]&&!tkGesperrt(t,d); });
+  var alt=L.filter(function(x){ return !x.md&&!(x.rew&&!x.rew.zu)&&(x.zu||(x.e<=now&&!x.tk)); }).sort(function(a,b){ return a.s-b.s; });
+  return {d:d,now:now,n:L.length,cur:cur,haupt:haupt,neben:rest.filter(function(x){ return x!==haupt; }),next:next,offen:offen,tasks:tasks,alt:alt,rew:L.filter(function(x){ return x.rew&&!x.rew.zu&&x!==cur; }).sort(function(a,b){ return a.s-b.s; })};
+}
+function stMin(m){ m=Math.max(0,Math.ceil(m)); var h=Math.floor(m/60), r=m%60; return h?h+' h'+(r?' '+r+' Min':''):r+' Min'; }
+function stUhr(m){ var s=Math.max(0,Math.ceil(m*60-.001)), h=Math.floor(s/3600), p=function(n){ return (n<10?'0':'')+n; }; return (h?h+':'+p(Math.floor(s%3600/60)):Math.floor(s/60))+':'+p(s%60); }
+function stZeit(x){ return x.tk?x.von:(x.mt&&x.R.tag!==today()?lpDayLbl(x.R.tag)+' ':'')+x.von+'–'+(x.mt&&x.R.endTag!==today()?lpDayLbl(x.R.endTag)+' ':'')+x.bis; }
+function stTonAn(){ try{ return localStorage.getItem('sos_st_ton')!=='0'; }catch(e){ return true; } }
+function stCk(x){ return x.tk||x.md?[]:pkItems(x.R); }
+function stHTML(M){
+  var c=M.cur, an=stTonAn(), id=function(x){ return ' data-id="'+lpEsc(x.id)+'"'; };
+  var lg=function(x){ return x.lage==='unterbruch'?'⤵ ':x.lage==='parallel'?'∥ ':''; }, dot=function(x){ return '<i class="ck-dot" style="background:'+x.hex+'"></i>'; };
+  var box=function(on,attr,txt){ return '<button type="button" class="st-bx'+(on?' on':'')+'" '+attr+' aria-label="'+lpEsc(txt)+'" aria-pressed="'+(on?'true':'false')+'"><i class="ti ti-check"></i></button>'; };
+  var ckInfo=function(x){ var l=stCk(x); return l.length?' · ☑ '+l.filter(function(i){ return i.done; }).length+'/'+l.length:''; };
+  // Zeile mit Text (öffnet die Checkliste, falls vorhanden) und Haken links (rechts liegen die schwebenden Knöpfe)
+  var row=function(x,sub,cls){ var kann=!x.md&&!x.rew, hat=stCk(x).length;
+    return '<div class="st-row'+(cls?' '+cls:'')+'">'+(kann?box(x.st==='ok',(x.zu?'data-str="auf"':'data-str="ok"')+id(x),x.zu?'Wieder öffnen: '+x.titel:'Erledigt: '+x.titel):'')+'<'+(hat?'button type="button" data-str="liste"'+id(x):'div')+' class="st-tx"><b>'+dot(x)+lg(x)+lpEsc(x.titel)+'</b><span>'+sub+ckInfo(x)+'</span></'+(hat?'button':'div')+'></div>'; };
+  var h='<div class="st-kopf"><div><div class="lp-mono st-uhr" id="st-uhr"></div><div class="st-dat">'+lpDayLbl(M.d)+' '+lpFmtShort(M.d)+'</div></div>'
+    +'<button type="button" class="st-ton'+(an?' on':'')+'" data-str="ton" aria-pressed="'+an+'" aria-label="Ton '+(an?'ausschalten':'einschalten')+'"><i class="ti ti-'+(an?'volume':'volume-off')+'"></i></button></div>'+rwKopf(M.d);
+  h+='<div class="st-msg" role="status" aria-live="polite">'+(ST.msg?'<i class="ti ti-bell"></i> '+lpEsc(ST.msg.t):'')+'</div>'+rwPauseHTML()+rwGoennHTML(M.d);
+  if(c){
+    var l=stCk(c), d=l.filter(function(i){ return i.done; }).length;
+    h+='<div class="lp-cd st-jetzt" id="st-jetzt" style="border-left-color:'+c.hex+'"><div class="lp-cap">'+(c.lage==='unterbruch'?'JETZT · UNTERBRUCH':c.lage==='parallel'?'JETZT · PARALLEL':'JETZT')+'</div>'
+      +'<h2>'+lpEsc(c.titel)+'</h2><div class="st-sub">'+dot(c)+lpEsc(c.kat)+' · <span class="lp-mono">'+lpEsc(stZeit(c))+'</span>'+(c.xp?' · <span class="st-xp">+'+c.xp+' XP</span>':'')+'</div>'
+      +(c.tk?'':'<div class="st-cd"><span class="lp-mono" id="st-rest"></span><span id="st-restl"></span></div><div class="sos-bar st-bar"><i id="st-bar"></i></div>');
+    if(l.length){ h+='<div class="st-ckh lp-cap">CHECKLISTE · '+d+'/'+l.length+'</div>';
+      l.forEach(function(i,n){ h+='<button type="button" class="st-ck'+(i.done?' on':'')+'" data-str="ck" data-i="'+n+'"'+id(c)+' aria-pressed="'+(i.done?'true':'false')+'"><span class="st-bx'+(i.done?' on':'')+'"><i class="ti ti-check"></i></span><span>'+lpEsc(i.text)+'</span></button>'; }); }
+    if(!c.rew)h+='<button type="button" class="st-fertig" data-str="ok"'+id(c)+'><i class="ti ti-check"></i> '+(c.tk?'Aufgabe erledigt':'Block erledigt')+'</button>'+(c.rt&&d<l.length?'<div class="st-klein">Hakt auch die übrigen '+(l.length-d===1?'1 Punkt':(l.length-d)+' Punkte')+' ab.</div>':'');
+    else h+=rwKnopf(c);
+    if(M.haupt)h+=row(M.haupt,'Danach weiter · bis '+lpEsc(M.haupt.bis),'st-neben');
+  } else {
+    var nx=M.next[0];
+    h+='<div class="lp-cd st-jetzt"><div class="lp-cap">GERADE FREI</div>'+(nx?'<h2>Nächster Block in <span id="st-in"></span></h2><div class="st-sub">'+dot(nx)+lg(nx)+lpEsc(nx.titel)+' · <span class="lp-mono">'+lpEsc(stZeit(nx))+'</span></div>'
+      :'<h2>'+(M.n?'Für heute ist kein Block mehr geplant':'Heute ist nichts geplant')+'</h2>');
+  }
+  M.neben.forEach(function(x){ h+=row(x,(x.lage==='parallel'?'Parallel':'Läuft auch')+' · bis '+lpEsc(x.bis),'st-neben'); });
+  h+='</div>';
+  var nz=function(x){ return '<div class="st-row"><span class="lp-mono st-zt">'+lpEsc(x.von)+'</span><div class="st-tx"><b>'+dot(x)+lg(x)+lpEsc(x.titel)+'</b><span>'+(x.tk?'Aufgabe':'bis '+lpEsc(x.bis))+(x.rew?' · ★ '+lpEsc(rwText(x)):'')+ckInfo(x)+'</span></div></div>'; };
+  var rz=function(x){ return '<div class="st-row st-rw"><div class="st-tx"><b>★ '+lpEsc(x.titel)+'</b><span class="lp-mono">'+lpEsc(stZeit(x))+'</span></div>'+rwKnopf(x)+'</div>'; }, liste=function(t,x){ return '<div class="st-t lp-cap">'+t+'</div><div class="lp-cd st-list">'+x+'</div>'; };
+  // ohne laufenden Block steht der nächste schon gross oben
+  if(c&&M.next[0])h+=liste('DANACH',nz(M.next[0]));
+  var bereit=M.rew.filter(function(x){ return x.rew.frei&&!x.rew.fehlt; }), zu=M.rew.filter(function(x){ return bereit.indexOf(x)<0; }), rest=M.next.slice(1);
+  if(bereit.length)h+=liste('BELOHNUNG BEREIT',bereit.map(rz).join(''));
+  var offen=M.offen.length+M.tasks.length, n=rest.length+zu.length+offen+M.alt.length;
+  if(n){
+    h+='<button type="button" class="st-altk" data-str="alt" aria-expanded="'+ST.auf+'"><span>Mehr von heute'+(offen?' · '+offen+' offen':'')+'</span><i class="ti ti-chevron-'+(ST.auf?'up':'down')+'"></i></button>';
+    if(ST.auf){
+      if(rest.length)h+=liste('SPÄTER',rest.map(nz).join(''));
+      if(zu.length)h+=liste('BELOHNUNGEN',zu.map(rz).join(''));
+      if(offen)h+=liste('NOCH OFFEN',M.offen.map(function(x){ return row(x,x.tk?'Aufgabe · war um '+lpEsc(x.von):'Fenster '+lpEsc(stZeit(x))+(x.s<=M.now?' · läuft gerade':'')); }).join('')
+        +M.tasks.slice(0,8).map(function(t){ return '<div class="st-row">'+box(false,'data-str="task" data-id="'+lpEsc(t.id)+'"','Erledigt: '+t.name)+'<div class="st-tx"><b>'+lpEsc(t.name)+'</b><span>Aufgabe · heute fällig</span></div></div>'; }).join('')+(M.tasks.length>8?'<div class="st-klein">+'+(M.tasks.length-8)+' weitere im Backlog</div>':''));
+      if(M.alt.length)h+='<div class="st-t lp-cap">VORBEI</div><div class="lp-cd st-list st-alt">'+M.alt.map(function(x){ return row(x,lpEsc(stZeit(x))+({ok:' · erledigt',teil:' · teilweise',nein:' · nicht gemacht'}[x.st]||(x.rew?' · eingelöst':x.fen?'':' · nicht abgehakt')),x.st==='ok'?'st-ok':''); }).join('')+'</div>';
+    }
+  }
+  h+='<button type="button" class="st-leise st-bearb" data-str="plan"><i class="ti ti-pencil"></i> Im Wochenplan bearbeiten</button>';
+  return h;
+}
+function stTick(M,now){
+  var set=function(i,t){ var e=document.getElementById(i); if(e&&e.textContent!==t)e.textContent=t; }, c=M.cur;
+  set('st-uhr',wpM2T(Math.floor(now))); var pz=rwPause(); if(pz)set('st-pz',stUhr((pz.bis-Date.now())/60000));
+  if(c){ var r=c.e-now, k=document.getElementById('st-jetzt'), b=document.getElementById('st-bar'); set('st-rest',stUhr(r)); set('st-restl',r<=5?'gleich ist Wechsel':'verbleibend'); if(k)k.classList.toggle('bald',!c.tk&&r<=5); if(b)b.style.width=Math.min(100,Math.max(0,(now-c.s)/(c.e-c.s)*100)).toFixed(1)+'%'; }
+  else if(M.next[0])set('st-in',stMin(M.next[0].s-now));
+}
+function stRender(zwang){
+  var el=document.getElementById('st-root'); if(!el||!stOffen())return;
+  if(ST.msg&&Date.now()-ST.msg.ts>60000)ST.msg=null;
+  var now=stNow(), M=stModel(today(),now), h=stHTML(M); if(zwang||h!==ST.html){ ST.html=h; el.innerHTML=h; } stTick(M,now);
+}
+// ── Ton und Hinweis: 5 Min. vor jedem Blockende und beim Wechsel ──
+// Läuft, sobald die Strasse einmal offen war, auch in den anderen Ansichten, solange die App offen ist.
+function stTonBereit(){ try{ if(!stTonAn())return; var A=window.AudioContext||window.webkitAudioContext; if(!A)return; if(!ST.ctx)ST.ctx=new A(); if(ST.ctx.state!=='running')ST.ctx.resume(); }catch(e){} }
+function stTon(art){
+  if(!stTonAn())return; stTonBereit(); var x=ST.ctx; if(!x)return;
+  var spiel=function(){ try{ (art==='wechsel'?[[660,0],[880,.2],[1100,.4]]:[[740,0],[740,.3]]).forEach(function(n){ var o=x.createOscillator(), g=x.createGain(), t=x.currentTime+.02+n[1]; o.type='sine'; o.frequency.value=n[0]; g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(.22,t+.02); g.gain.exponentialRampToValueAtTime(.0001,t+.24); o.connect(g); g.connect(x.destination); o.start(t); o.stop(t+.26); }); }catch(e){} };
+  if(x.state==='running')spiel(); else try{ var t0=Date.now(); x.resume().then(function(){ if(Date.now()-t0<3000)spiel(); }); }catch(e){}
+  try{ if(navigator.vibrate)navigator.vibrate(art==='wechsel'?[200,100,200]:200); }catch(e){}
+}
+// Meldung für die Minuten (von, m]; null = nichts zu melden
+function stMeldung(d,von,m){
+  var L=stItems(d).filter(function(x){ return !x.zu&&!x.fen&&!x.md; }), in_=function(t){ return t>von&&t<=m; }, q=function(x){ return '«'+x.titel+'»'; };
+  var start=L.filter(function(x){ return in_(x.s); }), ende=L.filter(function(x){ return in_(x.e); });
+  if(start.length||ende.length){
+    var vor=stModel(d,von).cur, M=stModel(d,m), c=M.cur;
+    if(c&&vor&&c.id===vor.id)return start.length?{art:'hinweis',t:'Läuft jetzt auch: '+start.map(q).join(', ')}:null;
+    if(c)return {art:'wechsel',t:(in_(c.s)?'Jetzt: ':'Weiter mit ')+q(c)+(c.tk?'':' bis '+c.bis)};
+    return ende.length?{art:'wechsel',t:ende.map(q).join(', ')+' ist vorbei.'+(M.next[0]?' Nächster Block: '+q(M.next[0])+' um '+M.next[0].von:' Für heute ist kein Block mehr geplant.')}:null;
+  }
+  var bald=L.filter(function(x){ return !x.tk&&x.e-x.s>=10&&in_(x.e-5); });
+  return bald.length?{art:'bald',still:bald.every(function(x){ return x.R.kategorie==='schlaf'; }),t:'Noch '+stMin(Math.max(1,Math.min.apply(null,bald.map(function(x){ return x.e-m; }))))+': '+bald.map(q).join(', ')}:null;
+}
+function stAlarm(){
+  if(!ST.aktiv)return; var d=today(), m=Math.floor(stNow());
+  if(ST.lastM==null||ST.lastTag!==d||m<ST.lastM){ ST.lastM=(ST.lastTag&&ST.lastTag<d&&m<2)?-1:m; ST.lastTag=d; }
+  if(m===ST.lastM)return;
+  var von=Math.max(ST.lastM,m-2), x=stMeldung(d,von,m); ST.lastM=m; if(!x)return;   // nach längerem Schlaf des Geräts nichts nachholen
+  ST.msg={t:x.t,ts:Date.now()}; showToast(x.t,'ok'); if(x.art!=='hinweis'&&!x.still)stTon(x.art);
+}
+setInterval(function(){ try{ rwPauseEnde(); }catch(e){} try{ stAlarm(); }catch(e){} try{ if(document.visibilityState==='visible')stRender(); }catch(e){} },1000);
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'){ try{ stAlarm(); stRender(); }catch(e){} } });
+// ── Bedienung ──
+function stRoutine(b){ b.status=b.status==='verschoben'?'offen':wpRoutineStatus(b); lpTouch(b); saveD(); spielRebuche(b.tag); wpRender(); lpRenderDash(); }   // wie «rt-toggle» im Routine-Dialog
+function stOk(id){
+  if(id.indexOf('tk:')===0)return ckToggleTask(id.slice(3));
+  var b=wpFind(id); if(!b)return;
+  if(wpIsRoutine(b)&&pkItems(b).length){ b.checkliste.forEach(function(c){ c.done=true; }); return stRoutine(b); }
+  if(b.typ==='fenster')return wpSetStatus(b,'ok');
+  wpComplete(b,'ok');
+}
+function stKlick(ev){
+  var el=ev.target.closest&&ev.target.closest('[data-str]'); if(!el)return; ev.preventDefault(); var a=el.getAttribute('data-str'), id=el.getAttribute('data-id')||'', b;
+  if(a==='plan'){ WP_UI.week=lpMonday(today()); return goSec('wplan'); }
+  if(a==='ton'){ try{ localStorage.setItem('sos_st_ton',stTonAn()?'0':'1'); }catch(e){} if(stTonAn())stTon('bald'); }
+  else if(a==='alt')ST.auf=!ST.auf;
+  else if(a==='task')ckToggleTask(id);
+  else if(a==='rew')rwEinloesen(id);
+  else if(a==='goenn')rwGoenn(id,el.getAttribute('data-r'));
+  else if(a==='goenn-nein')RW.nein[id]=1;
+  else if(a==='pz-ende')rwPauseSet(null);
+  else if(a==='ok')stOk(id);
+  else if(a==='liste'){ b=wpFind(id); if(b){ if(wpIsRoutine(b))wpRoutineOpen(id); else pkOpen(id); } }
+  else if(a==='auf'){
+    if(id.indexOf('tk:')===0)ckToggleTask(id.slice(3));
+    else { b=wpFind(id); if(b){ if(wpIsRoutine(b)&&pkItems(b).length)wpRoutineOpen(id); else wpComplete(b,'offen'); } }
+  }
+  else if(a==='ck'){
+    b=wpFind(id); var c=b&&pkItems(b)[+el.getAttribute('data-i')]; if(!c)return; c.done=!c.done;
+    if(wpIsRoutine(b))stRoutine(b); else { pkAfter(b); if(b.checkliste.every(function(x){ return x.done; }))showToast('Checkliste komplett ✓ — Block noch abhaken','ok'); }
+  }
+  stRender();
+}
+(function(){
+  var w=document.getElementById('sec-wplan'); if(!w)return; var s=document.createElement('div'); s.id='sec-strasse'; s.style.display='none'; s.innerHTML='<div id="st-root" class="lp"></div>'; w.parentNode.insertBefore(s,w.nextSibling);
+  s.addEventListener('click',stKlick); document.addEventListener('click',function(){ if(ST.aktiv)stTonBereit(); },true);
+  var st=document.createElement('style'); st.textContent='#st-root{max-width:620px;margin:0 auto;padding-bottom:140px;color:var(--lp-text)}#st-root button{font-family:var(--sans);color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}#st-root button:focus-visible{outline:2px solid var(--c-accent);outline-offset:2px}'
+    +'.st-kopf{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}.st-dat{font-size:15px;margin-top:6px}.st-uhr{font-size:44px;line-height:1;font-weight:500;font-variant-numeric:tabular-nums}#st-root .st-bearb{margin-top:20px;display:flex;align-items:center;gap:8px}.st-ton{min-height:48px;min-width:48px;justify-content:center;padding:0;border-radius:99px;border:1px solid var(--lp-border);background:var(--lp-card);font-size:14px;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}.st-ton.on{border-color:var(--c-accent)}#st-root .st-ton.on{color:var(--c-accent)}'
+    +'.st-msg{font-size:15px;line-height:1.4;color:var(--c-work)}.st-msg:not(:empty){padding:10px 0}'
+    +'#st-root .st-jetzt{padding:18px 16px;border-left:5px solid var(--c-accent)}.st-jetzt h2{font-size:26px;line-height:1.2;font-weight:500;margin:8px 0 6px;overflow-wrap:anywhere}.st-sub{font-size:15px;line-height:1.4;overflow-wrap:anywhere}'
+    +'.st-cd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:14px;font-size:15px}#st-rest{font-size:46px;line-height:1;font-weight:500;font-variant-numeric:tabular-nums}.st-bar{height:6px;margin:10px 0 0}.st-bar i{background:var(--c-accent)}.st-jetzt.bald .st-cd{color:var(--c-work)}.st-jetzt.bald .st-bar i{background:var(--c-work)}'
+    +'.st-ckh{margin:18px 0 4px}.st-ck{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:6px 0;background:none;border:0;border-bottom:1px solid var(--lp-border);text-align:left;font-size:16px;line-height:1.35;overflow-wrap:anywhere}.st-ck.on>span:last-child{text-decoration:line-through;opacity:.6}'
+    +'.st-bx{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;border:2px solid var(--lp-muted);background:none;padding:0}.st-bx i{font-size:18px;opacity:0}.st-bx.on{background:var(--c-ok);border-color:var(--c-ok)}.st-bx.on i{opacity:1;color:var(--lp-bg)}button.st-bx{position:relative}button.st-bx::after{content:"";position:absolute;inset:-12px}'
+    +'#st-root .st-fertig{width:100%;min-height:56px;margin-top:18px;border:0;border-radius:12px;background:var(--c-accent);color:var(--lp-bg);font-size:17px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:8px}.st-klein{font-size:13px;color:var(--lp-muted);padding:8px 0 0}'
+    +'.st-t{margin:22px 0 8px}#st-root .st-list{padding:2px 14px 6px}.st-row{display:flex;align-items:center;gap:14px;min-height:58px;border-top:1px solid var(--lp-border)}.st-list .st-row:first-child{border-top:0}.st-zt{font-size:17px;flex-shrink:0}.st-tx{flex:1;min-width:0;display:block;text-align:left;background:none;border:0;padding:8px 0;font-size:16px}.st-tx b{display:block;font-weight:500;line-height:1.3;overflow-wrap:anywhere}.st-tx>span{display:block;font-size:13px;color:var(--lp-muted);margin-top:2px}.st-neben{margin-top:14px}.st-neben+.st-neben{margin-top:0}'
+    +'.st-xp{color:var(--c-ok)}.st-mi{display:flex;gap:8px 18px;flex-wrap:wrap;font-size:15px;margin-bottom:8px}.st-mi b{font-weight:500;font-size:19px}.st-gold{border-left:5px solid #ffd54a}#st-root .st-goenn{padding:14px 16px;margin-bottom:14px}.st-goenn h3{font-size:19px;font-weight:500;margin:4px 0 10px;overflow-wrap:anywhere}.st-gb{display:grid;gap:8px}#st-root .st-rwb{width:100%;min-height:50px;border:1px solid #ffd54a;border-radius:12px;background:none;font-size:16px;padding:8px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left}#st-root .st-rwb.voll{background:#ffd54a;color:#07121a;margin-top:10px}#st-root .st-rwb:disabled{opacity:.5;border-color:var(--lp-border);cursor:default}#st-root .st-leise{min-height:44px;background:none;border:0;color:var(--lp-muted);font-size:14px;padding:0}.st-rw{flex-wrap:wrap;gap:0 14px;padding-bottom:10px}.st-rw .st-tx{flex-basis:100%}.st-rw .st-klein{padding:0}.st-pz{font-size:46px;line-height:1;font-variant-numeric:tabular-nums;margin:8px 0 4px}'
+    +'#st-root .st-altk{width:100%;min-height:50px;margin-top:22px;padding:0 4px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:none;border:0;color:var(--lp-muted);font-size:14px;text-align:left}.st-alt .st-tx{opacity:.6}.st-alt .st-ok b{text-decoration:line-through}';
+  document.head.appendChild(st);
+})();
+SOS_SEC_AREA.strasse='cockpit';
+var ST_START=''; try{ ST_START=localStorage.getItem('sos_dash_ansicht')||''; }catch(e){}   // vor dem Start lesen: der Start selbst öffnet zuerst das Dashboard
+var _goSec_st=goSec;
+goSec=function(s){ var r=_goSec_st.apply(this,arguments); if(s==='strasse'||s==='dash'){ try{ localStorage.setItem('sos_dash_ansicht',s); }catch(e){} } if(s==='strasse'){ ST.auf=false; if(!ST.aktiv){ ST.aktiv=true; ST.lastM=null; } stTonBereit(); ST.html=''; stRender(true); } return r; };
+
+// ═══════════════════════════════════════════════════════════
+// BELOHNUNGEN EINPLANEN UND EINLÖSEN — ein ★-Block hat Preis (b.preis) und Bedingung (b.bed: leer, «tag» oder Block-Id).
+// Einplanen kostet nichts. Einlösen bucht «rew:<Block-Id>» und setzt b.eingeloest; Löschen oder Zurücknehmen bucht 0.
+// «Gönn dir was» nach einem Lernblock: kurze Lounge-Belohnungen (bis 30 Min.), einmal je Block, Buchung «rew:p:<Block-Id>».
+// Nur auf dem Gerät: laufende Pause (localStorage «sos_st_pause»).
+// ═══════════════════════════════════════════════════════════
+var RW={nein:{}}, RW_TAG=80;
+CFG_DEFAULTS['lounge.v']=0;
+CFG_META['lounge.v']={gruppe:'Lounge-Preise',label:'Version der Preisliste'};
+CFG_VALIDATE['lounge.v']=function(v){ return (v>=0&&v<=99)?null:'0 bis 99.'; };
+function rwGebucht(id){ return (D.buchungen||[]).some(function(x){ return x.id==='rew:'+id&&x.meilen<0; }); }
+function rwZu(b){ return !!b&&(!!b.eingeloest||rwGebucht(b.id)); }
+// Wie viel vom Tag ist bis zum Beginn der Belohnung geschafft? Alltag (Essen, Schlaf, Routine …) zählt nicht, «teilweise» halb.
+function rwTag(b){
+  var bis=lpT2M(b.start), n=0, ok=0;
+  wpBlocksOn(b.tag).forEach(function(x){
+    if((x.typ!=='aufgabe'&&x.typ!=='fix')||oeAlltag(x)||x.dabei==='nein'||wpIsMulti(x))return; var st=loStatus(x,b.tag); if(st==='verschoben'||st==='entfallen')return;
+    var e=lpT2M(x.ende); if(e<=lpT2M(x.start)||e>bis)return; n++; ok+=st==='ok'?1:st==='teil'?.5:0;
+  });
+  return {n:n,ok:ok,pct:n?Math.round(ok/n*100):100};
+}
+function rwStatus(b){
+  if(rwZu(b))return {zu:true,frei:true,grund:''};
+  var g='';
+  if(b.tag>today())g='erst am '+lpDayLbl(b.tag)+' '+lpFmtShort(b.tag);
+  else if(b.bed==='tag'){ var t=rwTag(b); if(t.pct<RW_TAG)g='wenn '+RW_TAG+' % vom Tag geschafft sind (jetzt '+String(t.ok).replace('.',',')+' von '+t.n+')'; }
+  else if(b.bed){ var x=wpFind(b.bed); if(!x)g='Block für die Bedingung fehlt, im Wochenplan ändern'; else if(x.status==='verschoben')g='«'+x.titel+'» wurde verschoben, im Wochenplan ändern'; else if(x.status!=='ok')g='nach «'+x.titel+'»'; }
+  return {zu:false,frei:!g,grund:g,fehlt:Math.max(0,(b.preis||0)-loMeilen())};
+}
+function rwPreis(p){ return p?fmtCH(p)+' Meilen':'gratis'; }
+function rwText(x){ var r=x.rew; return r.zu?'eingelöst':rwPreis(x.R.preis)+(r.grund?' · '+r.grund:''); }
+function rwAfter(b){ var T=[today()]; if(b.tag!==today())T.push(b.tag); T.push(lpAdd(b.tag,1)); wpAfterChange(T.filter(function(d){ return d<=today(); })); loRefresh(); }
+function rwEinloesen(id){
+  var b=wpFind(id); if(!b||b.typ!=='belohnung')return false; var r=rwStatus(b);
+  if(r.zu)return false; if(!r.frei){ showToast('Noch gesperrt: '+r.grund+'.'); return false; } if(r.fehlt){ showToast('Dir fehlen noch '+fmtCH(r.fehlt)+' Meilen.'); return false; }
+  if(b.preis>0&&!buche({id:'rew:'+b.id,betrag:-b.preis,einheit:'Meilen',text:'Belohnung: '+b.titel,datum:today(),quelle:'einloesung'}))return false;
+  b.eingeloest=Date.now(); lpTouch(b); var q=String(b.quelle||''); if(q.indexOf('lounge:')===0&&cfg('lounge.gepinnt')===q.slice(7))setCfg('lounge.gepinnt','','lounge');
+  rwAfter(b); showToast('★ '+b.titel+' eingelöst'+(b.preis?' — '+fmtCH(b.preis)+' Meilen':''),'ok'); pdUndoPush('Eingelöst: '+b.titel,function(){ rwZurueck(id); }); return true;
+}
+function rwZurueck(id){
+  var b=wpFind(id); if(!b)return; if(rwGebucht(id))buche({id:'rew:'+id,betrag:0,einheit:'Meilen',text:'Belohnung zurückgegeben: '+b.titel,datum:today(),quelle:'einloesung'});
+  delete b.eingeloest; lpTouch(b); rwAfter(b);
+}
+// ── Editor im Wochenplan ──
+function rwBedOpts(tag,sel,selbst){
+  var L=wpBlocksOn(tag).filter(function(x){ return x.id!==selbst&&(x.typ==='aufgabe'||x.typ==='fix')&&x.status!=='verschoben'&&['mahlzeit','schlaf'].indexOf(x.kategorie)<0; }).sort(function(a,b){ return a.start.localeCompare(b.start); });
+  var o=[['','Keine Bedingung'],['tag','Nach einem geschafften Tag (mind. '+RW_TAG+' %)']].concat(L.map(function(x){ return [x.id,'Nach: '+x.start+' '+x.titel]; }));
+  if(sel&&!o.some(function(x){ return x[0]===sel; })){ var y=wpFind(sel); o.push([sel,y?'Nach: '+lpDayLbl(y.tag)+' '+lpFmtShort(y.tag)+' '+y.start+' '+y.titel:'(Block gelöscht, bitte neu wählen)']); }
+  return o.map(function(x){ return '<option value="'+lpEsc(x[0])+'"'+(x[0]===(sel||'')?' selected':'')+'>'+lpEsc(x[1])+'</option>'; }).join('');
+}
+function rwEdHTML(b,o){
+  var alt=b&&b.typ==='belohnung', zu=alt&&rwZu(b), dis=zu?' disabled':'', h='', m=loMeilen();
+  if(!zu)h+='<div class="lp-mu" style="margin-bottom:4px">Was? Auswählen oder oben einen eigenen Titel eintragen.</div><div class="lp-row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">'+loList().map(function(r){ return '<button type="button" class="wp-rew" data-wp="rew" data-id="'+lpEsc(r.id)+'"><i class="ti ti-star"></i> '+lpEsc(r.name)+' <b class="lp-mono" style="font-weight:400">'+r.preis+'</b></button>'; }).join('')+'</div>';
+  h+='<div class="lp-fld"><label>Preis</label><input class="lp-in lp-mono" type="number" min="0" inputmode="numeric" id="wpm-preis" value="'+(o.preis||0)+'" style="width:100px"'+dis+'/><span class="lp-mu">Meilen · du hast <span class="lp-mono" style="color:var(--c-ok)">'+fmtCH(m)+'</span></span></div>'
+    +'<div class="lp-fld"><label>Freigabe</label><select class="lp-in" id="wpm-bed" style="flex:1;min-width:0"'+dis+'>'+rwBedOpts(o.tag||today(),o.bed||'',b&&b.id)+'</select></div>';
+  if(alt){ var r=rwStatus(b);
+    h+='<div class="lp-row" style="gap:8px;flex-wrap:wrap;margin-bottom:6px">'+(zu?'<span class="lp-mu">Eingelöst ✓ Löschen gibt die Meilen zurück.</span><button type="button" class="lp-btn gray" data-rw="zurueck">Einlösung zurücknehmen</button>'
+      :r.frei&&!r.fehlt?'<button type="button" class="lp-btn fill" data-rw="ein">★ Einlösen · '+rwPreis(b.preis)+'</button>':'<span class="lp-mu"><i class="ti ti-lock"></i> '+lpEsc(r.frei?'Dir fehlen noch '+fmtCH(r.fehlt)+' Meilen':'Gesperrt: '+r.grund)+'</span>')+'</div>'; }
+  return h;
+}
+function rwDauer(min){ var s=document.getElementById('wpm-start'), e=document.getElementById('wpm-ende'); if(!s||!e||!s.value||!min)return; e.value=wpM2T((lpT2M(s.value)+Math.min(min,720))%1440); e.dispatchEvent(new Event('input',{bubbles:true})); }
+document.addEventListener('change',function(ev){
+  var t=ev.target, i=t&&t.id; if(i!=='wpm-tag'&&i!=='wpm-bed')return; var h=document.getElementById('wp-modal'), id=h&&h.getAttribute('data-id'), bed=document.getElementById('wpm-bed'); if(!bed)return;
+  if(i==='wpm-tag'){ if(t.value)bed.innerHTML=rwBedOpts(t.value,bed.value,id); return; }
+  // neue Belohnung nach einem Block: gleich an dessen Ende setzen
+  var x=bed.value&&bed.value!=='tag'&&!id?wpFind(bed.value):null, s=document.getElementById('wpm-start'), e=document.getElementById('wpm-ende');
+  if(x&&s.value&&e.value){ var d=(lpT2M(e.value)-lpT2M(s.value)+1440)%1440||30; s.value=x.ende; rwDauer(d); }
+});
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest&&ev.target.closest('[data-rw]'); if(!el)return; ev.preventDefault(); ev.stopPropagation();
+  var h=document.getElementById('wp-modal'), id=h&&h.getAttribute('data-id'); wpEditorClose(); if(el.getAttribute('data-rw')==='ein')rwEinloesen(id); else rwZurueck(id);
+});
+// ── Strasse: XP, Meilen, Einlösen ──
+function rwXp(b,d){ if(spielStart()&&d<spielStart())return 0; var P=punkteAt(d); return (oeAlltag(b)?P.block_ok_alltag:P.block_ok)+(String(b.quelle||'').indexOf('wochenaufgabe:')===0?P.wochenaufgabe:0); }
+function rwKopf(d){
+  var B=spielTagesbilanz(d), S=spielEnsure(), ex=spielExtraHeute(d), xp=Math.max(0,B.xp)+(S.tage[d]&&S.tage[d].ts?B.abschluss||0:0)+ex.xp;
+  return '<div class="st-mi"><span><b class="lp-mono st-xp">+'+fmtCH(xp)+'</b> XP heute</span><span><b class="lp-mono" style="color:#ffd54a">'+fmtCH(loMeilen())+'</b> Meilen</span></div>';
+}
+function rwKnopf(x){
+  var r=x.rew; if(r.zu)return '<div class="st-klein">★ Eingelöst. Viel Spass!</div>';
+  if(!r.frei)return '<div class="st-klein"><i class="ti ti-lock"></i> '+lpEsc(rwPreis(x.R.preis)+' · '+r.grund)+'</div>';
+  if(r.fehlt)return '<div class="st-klein">'+rwPreis(x.R.preis)+' · dir fehlen noch '+fmtCH(r.fehlt)+'</div>';
+  return '<button type="button" class="st-rwb voll" data-str="rew" data-id="'+lpEsc(x.id)+'"><span>★ Einlösen</span><span class="lp-mono">'+rwPreis(x.R.preis)+'</span></button>';
+}
+// ── Kurze Pause nach einem Lernblock ──
+function rwPause(){ try{ var p=JSON.parse(localStorage.getItem('sos_st_pause')||'null'); return p&&p.bis>0?p:null; }catch(e){ return null; } }
+function rwPauseSet(p){ try{ if(p)localStorage.setItem('sos_st_pause',JSON.stringify(p)); else localStorage.removeItem('sos_st_pause'); }catch(e){} }
+function rwPauseEnde(){
+  var p=rwPause(); if(!p||Date.now()<p.bis)return; rwPauseSet(null); if(Date.now()-p.bis>120000)return;
+  var c=stModel(today(),stNow()).cur, t='Pause vorbei'+(c?', weiter mit «'+c.titel+'»':'')+'.'; ST.msg={t:t,ts:Date.now()}; showToast(t,'ok'); stTon('wechsel');
+}
+function rwPauseHTML(){ var p=rwPause(); return p?'<div class="lp-cd st-goenn st-gold"><div class="lp-cap">DEINE PAUSE</div><h3>'+lpEsc(p.name)+'</h3><div class="lp-mono st-pz" id="st-pz"></div><button type="button" class="st-leise" data-str="pz-ende">Pause beenden</button></div>':''; }
+function rwKurz(){ return loList().filter(function(r){ return !r.gross&&r.dauer<=30; }).sort(function(a,b){ return a.preis-b.preis; }).slice(0,3); }
+function rwAngebot(d){
+  if(rwPause()||(spielStart()&&d<spielStart()))return null; var jetzt=Date.now(), B=wpBlocksOn(d), geplant={}; B.forEach(function(b){ if(b.typ==='belohnung'&&b.bed)geplant[b.bed]=1; });   // eigene Belohnung schon geplant: kein zweites Angebot
+  return B.filter(function(b){ return !geplant[b.id]&&b.status==='ok'&&wbIstLernBlock(b)&&!RW.nein[b.id]&&b.ts&&jetzt-b.ts<3600000&&!rwGebucht('p:'+b.id); }).sort(function(a,b){ return b.ts-a.ts; })[0]||null;
+}
+function rwGoennHTML(d){
+  var b=rwAngebot(d), L=b?rwKurz():[], m=loMeilen(); if(!L.length)return ''; var id=lpEsc(b.id);
+  return '<div class="lp-cd st-goenn st-gold"><div class="lp-cap">GÖNN DIR WAS · PREIS IN MEILEN</div><h3>«'+lpEsc(b.titel)+'» geschafft</h3><div class="st-gb">'+L.map(function(r){ return '<button type="button" class="st-rwb" data-str="goenn" data-id="'+id+'" data-r="'+lpEsc(r.id)+'"'+(m<r.preis?' disabled':'')+'><span>'+lpEsc(r.name)+'</span><span class="lp-mono">'+fmtCH(r.preis)+'</span></button>'; }).join('')+'</div><button type="button" class="st-leise" data-str="goenn-nein" data-id="'+id+'">Jetzt nicht</button></div>';
+}
+function rwGoenn(id,rid){
+  var b=wpFind(id), r=loFind(rid); if(!b||!r||rwPause()||rwGebucht('p:'+id))return; if(loMeilen()<r.preis){ showToast('Dir fehlen noch '+fmtCH(r.preis-loMeilen())+' Meilen.'); return; }
+  if(!buche({id:'rew:p:'+id,betrag:-r.preis,einheit:'Meilen',text:'Belohnung: '+r.name,datum:today(),quelle:'einloesung'}))return;
+  rwPauseSet({name:r.name,bis:Date.now()+r.dauer*60000}); lpRenderDash(); loRefresh();
+  pdUndoPush('Eingelöst: '+r.name,function(){ buche({id:'rew:p:'+id,betrag:0,einheit:'Meilen',text:'Belohnung zurückgegeben: '+r.name,datum:today(),quelle:'einloesung'}); rwPauseSet(null); lpRenderDash(); loRefresh(); stRender(true); });
+}
+// ── Einmalig: kurze Belohnungen ergänzen und drei Preise senken; selbst geänderte Preise bleiben. Mit Sync erst nach dem ersten Abgleich. ──
+function rwSyncBereit(){ return !(syToken()&&syGistId())||(!SY.dirty&&!SY.busy&&SY.status==='ok'); }
+function rwMigrate(){
+  if((+cfg('lounge.v')||0)>=2)return true; if(!rwSyncBereit())return false;
+  if(!(D.cfg&&D.cfg['lounge.belohnungen']))return false;   // noch keine eigene Liste gespeichert: es gelten die neuen Standardwerte
+  var l=JSON.parse(JSON.stringify(cfg('lounge.belohnungen')||[])), ALT={r100:[100,250],r250:[250,650],r300:[300,750]};
+  l.forEach(function(r){ if(r&&ALT[r.id]&&ALT[r.id].indexOf(r.preis)>=0)r.preis=RW_PREIS[r.id]; });
+  setCfg('lounge.belohnungen',JSON.parse(JSON.stringify(RW_KURZ)).filter(function(k){ return !l.some(function(r){ return r.id===k.id; }); }).concat(l),'belohnungen'); setCfg('lounge.v',2,'belohnungen'); loRefresh(); return true;
+}
+(function(){ var t=setInterval(function(){ try{ if(rwMigrate())clearInterval(t); }catch(e){} },4000); })();
+
+// ═══════════════════════════════════════════════════════════
+// MESSEN ENTFERNT — die App plante jeden Morgen selbst einen Block «Messen» ein, darum kam er nach dem Löschen immer wieder.
+// Einmalig (ms.v=2): Automatik aus, alle Messen-Blöcke raus, auch aus den Vorlagen. Gemessene Werte im Tracking bleiben.
+// Danach nur noch Nachzügler: automatisch erzeugte Blöcke, die ein Gerät mit alter Version noch mitbringt.
+// ═══════════════════════════════════════════════════════════
+CFG_DEFAULTS['ms.v']=0;
+CFG_META['ms.v']={gruppe:'Tracking',label:'Messen: Blöcke entfernt'};
+CFG_VALIDATE['ms.v']=function(v){ return (v>=0&&v<=99)?null:'0 bis 99.'; };
+var MS_WEG={busy:false};
+function msWegBlock(b){ var t=D.track&&D.track[b.tag]; if(t&&t.bauch&&t.bauch.wpId===b.id)delete t.bauch.wpId; wbBypass(function(){ wpRemove(b); }); }
+function msWegAlle(test){ var W=wpEnsure().wochen, l=[]; Object.keys(W).forEach(function(k){ (W[k].bloecke||[]).forEach(function(b){ if(b&&b.kategorie==='messen'&&test(b))l.push(b); }); }); l.forEach(msWegBlock); return l.length; }
+function msWeg(){
+  if(MS_WEG.busy||!rwSyncBereit())return; var n=0, neu=function(){ try{ saveD(); wpRender(); ckRender(); }catch(e){} };
+  if((+cfg('ms.v')||0)>=2){ if(!(cfg('ms.auto')||{}).aktiv){ n=msWegAlle(function(b){ return String(b.id).indexOf('ms:')===0&&b.status==='offen'; }); if(n)neu(); } return; }
+  MS_WEG.busy=true;
+  var go=function(){
+    MS_WEG.busy=false; if((+cfg('ms.v')||0)>=2)return;
+    var c=JSON.parse(JSON.stringify(cfg('ms.auto')||{})); c.aktiv=false; if(!c.zeit)c.zeit='07:00'; setCfg('ms.auto',c,'messen'); setCfg('ms.v',2,'messen');
+    n=msWegAlle(function(){ return true; }); for(var i=0;i<=28;i++)markDeleted('ms:'+lpAdd(today(),i));
+    wpEnsure().vorlagen.forEach(function(v){ var l=(v.bloecke||[]).filter(function(b){ return b.kategorie!=='messen'; }); if(l.length!==(v.bloecke||[]).length){ v.bloecke=l; v.ts=Date.now(); } });
+    neu(); if(n)showToast(n+(n===1?' Messen-Block':' Messen-Blöcke')+' entfernt, es kommen keine neuen.','ok');
+  };
+  if(syToken()&&syGistId())syGistBackup('studyos_backup_'+syDateStamp()+'_vor-messen.json',JSON.stringify(D),'studyos_backup_2',10).then(go,go); else go();
+}
+setTimeout(function(){ try{ msWeg(); }catch(e){} },1200); setInterval(function(){ try{ msWeg(); }catch(e){ MS_WEG.busy=false; } },15000);
+
+// ═══════════════════════════════════════════════════════════
+// CLAUDE: BELOHNUNGEN — planen, ändern, einlösen, Lounge-Liste pflegen, Messen-Automatik. Wie alle Aktionen nur über die Karte.
+// ═══════════════════════════════════════════════════════════
+var KC_RW={belohnung_neu:1,belohnung_aendern:1,belohnung_einloesen:1,lounge_neu:1,lounge_aendern:1,lounge_loeschen:1,messen_automatik:1};
+function kcRwFrei(v,tag){
+  v=String(v==null?'':v).trim().replace(/^#/,''); if(!v||v==='keine')return {bed:'',txt:'ohne Bedingung'}; if(v==='tag')return {bed:'tag',txt:'nach geschafftem Tag'};
+  var t=v.indexOf('titel:')===0?v.slice(6).trim():'', x=t?wpBlocksOn(tag).find(function(b){ return (b.typ==='aufgabe'||b.typ==='fix')&&b.status!=='verschoben'&&String(b.titel||'').trim().toLowerCase()===t.toLowerCase(); }):wpFind(v);
+  return x&&(x.typ==='aufgabe'||x.typ==='fix')?{bed:x.id,txt:'nach «'+x.titel+'»'}:{bed:null,titel:t,txt:t?'nach «'+t+'»':'?'};
+}
+function kcRwPreis(v){ return typeof v==='number'&&isFinite(v)&&v>=0&&v<=1000000&&Math.round(v)===v; }
+var _kcAktInfo_rw=kcAktInfo;
+kcAktInfo=function(a){
+  if(!a||!KC_RW[a.typ])return _kcAktInfo_rw(a);
+  var o={text:'',sub:String(a.grund||''),problem:'',loeschen:a.typ==='lounge_loeschen'}, b, f, t=[], r;
+  if(a.typ==='belohnung_neu'){
+    f=kcRwFrei(a.freigabe,a.tag); o.text='★ Belohnung: '+String(a.titel||'')+(kcIsD(a.tag)&&kcIsT(a.start)&&kcIsT(a.ende)?' · '+kcBFmt(a.tag,a.start,a.ende):'')+' · '+rwPreis(a.preis)+' · '+f.txt;
+    if(!String(a.titel||'').trim()||!kcIsD(a.tag)||!kcIsT(a.start)||!kcIsT(a.ende))o.problem='Angaben unvollständig'; else if(!kcRwPreis(a.preis))o.problem='Preis ungültig'; else if(a.tag<today())o.problem='liegt in der Vergangenheit'; else if(f.bed===null&&!f.titel)o.problem='Block für die Freigabe nicht gefunden';
+  } else if(a.typ==='belohnung_aendern'){
+    b=wpFind(a.id); if(!b||b.typ!=='belohnung'){ o.text='Belohnung ändern'; o.problem='Belohnung nicht gefunden'; return o; }
+    var nt=a.tag||b.tag, ns=a.start||b.start, ne=a.ende||b.ende; f=a.freigabe!=null?kcRwFrei(a.freigabe,nt):null;
+    if(a.titel&&a.titel!==b.titel)t.push('Titel «'+a.titel+'»'); if(nt!==b.tag||ns!==b.start||ne!==b.ende)t.push(kcIsD(nt)&&kcIsT(ns)&&kcIsT(ne)?'neu '+kcBFmt(nt,ns,ne):'?');
+    if(a.preis!=null&&a.preis!==(b.preis||0))t.push((b.preis||0)+' → '+rwPreis(a.preis)); if(f&&f.bed!==(b.bed||''))t.push(f.txt);
+    o.text='★ «'+b.titel+'»: '+(t.join(' · ')||'keine Änderung');
+    if(!t.length)o.problem='ändert nichts'; else if(!kcIsD(nt)||!kcIsT(ns)||!kcIsT(ne))o.problem='Datum oder Zeit ungültig'; else if(nt!==b.tag&&nt<today())o.problem='liegt in der Vergangenheit'; else if(a.preis!=null&&!kcRwPreis(a.preis))o.problem='Preis ungültig'; else if(f&&f.bed===null&&!f.titel)o.problem='Block für die Freigabe nicht gefunden'; else if(rwZu(b)&&(a.preis!=null||f))o.problem='ist schon eingelöst';
+  } else if(a.typ==='belohnung_einloesen'){
+    b=wpFind(a.id); o.text='★ Einlösen: '+(b?'«'+b.titel+'» · '+rwPreis(b.preis):''); if(!b||b.typ!=='belohnung')o.problem='Belohnung nicht gefunden'; else { r=rwStatus(b); if(r.zu)o.problem='ist schon eingelöst'; else if(!r.frei)o.problem='noch gesperrt: '+r.grund; else if(r.fehlt)o.problem='es fehlen '+fmtCH(r.fehlt)+' Meilen'; }
+  } else if(a.typ==='messen_automatik'){
+    o.text='Messen jeden Morgen automatisch einplanen: '+(a.aktiv?'ein':'aus'); if(a.aktiv!==true&&a.aktiv!==false)o.problem='Ein oder aus fehlt'; else if(a.aktiv===!!(cfg('ms.auto')||{}).aktiv)o.problem='ändert nichts';
+  } else {
+    r=a.typ==='lounge_neu'?null:loFind(a.id); if(a.typ!=='lounge_neu'&&!r){ o.text='Lounge-Belohnung'; o.problem='nicht gefunden'; return o; }
+    if(a.typ==='lounge_loeschen'){ o.text='Löschen: Lounge-Belohnung «'+r.name+'»'; return o; }
+    if(a.name&&(!r||a.name!==r.name))t.push('«'+a.name+'»'); if(a.preis!=null&&(!r||a.preis!==r.preis))t.push((r?fmtCH(r.preis)+' → ':'')+rwPreis(a.preis)); if(a.dauer!=null&&(!r||a.dauer!==r.dauer))t.push(a.dauer+' Min'); if((a.gross===true||a.gross===false)&&(r?a.gross!==!!r.gross:a.gross))t.push(a.gross?'grosses Sparziel':'kleine Belohnung');
+    o.text=(r?'Lounge «'+r.name+'»: ':'Neu in der Lounge: ')+(t.join(' · ')||'keine Änderung');
+    if(!t.length)o.problem='ändert nichts'; else if(!r&&!String(a.name||'').trim())o.problem='Name fehlt'; else if((!r||a.preis!=null)&&(!kcRwPreis(a.preis)||a.preis<1))o.problem='Preis ungültig'; else if(a.dauer!=null&&!(a.dauer>=5&&a.dauer<=720))o.problem='Dauer ungültig (5 bis 720 Minuten)';
+  }
+  return o;
+};
+var _kcAktRun_rw=kcAktRun;
+kcAktRun=function(a,days){
+  if(!a||!KC_RW[a.typ])return _kcAktRun_rw(a,days);
+  var b, f, snap, l, i;
+  if(a.typ==='belohnung_neu'||a.typ==='belohnung_aendern'){
+    b=a.typ==='belohnung_aendern'?wpFind(a.id):null; f=a.freigabe!=null?kcRwFrei(a.freigabe,a.tag||(b&&b.tag)):null; if(f&&f.bed===null)throw new Error('Block «'+f.titel+'» nicht gefunden');
+    if(!b){ b=wpNew({tag:a.tag,start:a.start,ende:a.ende,titel:String(a.titel).slice(0,120),kategorie:'freizeit',typ:'belohnung',quelle:'ki'}); b.preis=a.preis; if(f&&f.bed)b.bed=f.bed; var et=kcEt(a.tag,a.start,a.ende,''); if(et)b.endTag=et; wpAdd(b); days[a.tag]=1; return {undo:{typ:'block_weg',id:b.id}}; }
+    snap=JSON.parse(JSON.stringify(b)); days[b.tag]=1; if(a.titel)b.titel=String(a.titel).slice(0,120); if(a.preis!=null)b.preis=a.preis; if(f){ if(f.bed)b.bed=f.bed; else delete b.bed; } lpTouch(b);
+    var nt=a.tag||b.tag, ns=a.start||b.start, ne=a.ende||b.ende; if(nt!==b.tag||ns!==b.start||ne!==b.ende){ days[nt]=1; wpMoveBlock(b,nt,ns,ne); var e2=kcEt(nt,ns,ne,''); if(e2)b.endTag=e2; else delete b.endTag; }
+    return {undo:{typ:'block_restore',snap:snap}};
+  }
+  if(a.typ==='belohnung_einloesen'){ if(!rwEinloesen(a.id))throw new Error('Einlösen nicht möglich'); return {undo:{typ:'rw_zurueck',id:a.id}}; }
+  if(a.typ==='messen_automatik'){ snap=JSON.parse(JSON.stringify(cfg('ms.auto')||{})); l=JSON.parse(JSON.stringify(snap)); l.aktiv=a.aktiv; setCfg('ms.auto',l,'claude'); if(a.aktiv)setCfg('ms.v',2,'claude'); return {undo:{typ:'cfg',p:'ms.auto',v:snap}}; }
+  snap=JSON.parse(JSON.stringify(cfg('lounge.belohnungen')||[])); l=JSON.parse(JSON.stringify(loList()));
+  if(a.typ==='lounge_loeschen')l=l.filter(function(x){ return x.id!==a.id; });
+  else { i=a.typ==='lounge_neu'?{id:'u'+uid(),icon:'gift',gross:false,dauer:60}:l.find(function(x){ return x.id===a.id; }); if(a.typ==='lounge_neu')l.push(i); if(a.name)i.name=String(a.name).slice(0,80); if(a.preis!=null)i.preis=a.preis; if(a.dauer!=null)i.dauer=a.dauer; if(a.gross===true||a.gross===false)i.gross=a.gross; }
+  var err=CFG_VALIDATE['lounge.belohnungen'](l); if(err)throw new Error(err); setCfg('lounge.belohnungen',l,'claude'); loRefresh(); return {undo:{typ:'cfg',p:'lounge.belohnungen',v:snap}};
+};
+var _kcUndoRun_rw=kcUndoRun;
+kcUndoRun=function(u,days){
+  if(u&&u.typ==='rw_zurueck')return rwZurueck(u.id);
+  if(u&&u.typ==='cfg'){ setCfg(u.p,u.v,'rückgängig'); loRefresh(); return; }
+  if(u&&u.typ==='block_restore'&&u.geloescht&&u.snap&&u.snap.eingeloest){ u=JSON.parse(JSON.stringify(u)); delete u.snap.eingeloest; }   // Meilen kamen beim Löschen zurück
+  return _kcUndoRun_rw(u,days);
+};
+var _kcBlockLine_rw=kcBlockLine;
+kcBlockLine=function(b,dat){
+  var l=_kcBlockLine_rw(b,dat); if(b.typ!=='belohnung')return l; var r=rwStatus(b), x=b.bed&&b.bed!=='tag'?wpFind(b.bed):null;
+  var t=' · ★ Belohnung, '+rwPreis(b.preis)+', '+(r.zu?'eingelöst':(b.bed==='tag'?'Freigabe nach geschafftem Tag':b.bed?'Freigabe nach «'+(x?x.titel:'gelöschter Block')+'»':'ohne Bedingung')), i=l.lastIndexOf(' #'); return i>0?l.slice(0,i)+t+l.slice(i):l+t;
+};
+var _kcContext_rw=kcContext;
+kcContext=function(){
+  var r=_kcContext_rw.apply(this,arguments); if(!kcDaten().plan)return r;
+  try{ r.text+='\n\nBelohnungen: '+fmtCH(loMeilen())+' Meilen verfügbar. Lounge-Liste:\n'+loList().map(function(x){ return ' '+x.name+': '+rwPreis(x.preis)+', '+x.dauer+' Min'+(x.gross?', grosses Sparziel':'')+(kcAend()?' #'+x.id:''); }).join('\n'); r.teile.push('Belohnungen'); }catch(e){}
+  return r;
+};
+var _kcAendPrompt_rw=kcAendPrompt;
+kcAendPrompt=function(){ return _kcAendPrompt_rw()+'\n\nBelohnungen (★-Blöcke mit Preis in Meilen; Einplanen kostet nichts, bezahlt wird beim Einlösen; nimm dafür diese Aktionen statt block_neu): belohnung_neu: tag, start, ende, titel, preis (ganze Zahl, 0 = gratis), freigabe. belohnung_aendern: id, dazu nur was sich ändert (titel, tag, start, ende, preis, freigabe). freigabe ist «keine», «tag» (mindestens '+RW_TAG+' % der Blöcke bis dahin geschafft), die id eines Blocks (frei, sobald er erledigt ist) oder «titel:…» mit dem genauen Titel eines Blocks am selben Tag, den du in derselben Karte weiter oben neu anlegst. belohnung_einloesen: id (nur wenn der Nutzer es verlangt). Gelöscht wird mit block_loeschen. Lounge-Liste: lounge_neu: name, preis, dauer (Minuten), freiwillig gross (true = Sparziel). lounge_aendern: id und die Felder, die sich ändern. lounge_loeschen: id. Ein erledigter Block bringt '+punkteAt(today()).block_ok+' Meilen, Alltag '+punkteAt(today()).block_ok_alltag+'. messen_automatik: aktiv (true oder false) schaltet den täglichen Block «Messen»; er ist auf Wunsch des Nutzers aus, schlag ihn nicht von dir aus vor.\nDie Ansicht «Strasse» im Cockpit zeigt den heutigen Wochenplan. Änderungen an heutigen Blöcken, Checklisten, Aufgaben und Belohnungen erscheinen dort sofort.'; };
+
+// ═══════════════════════════════════════════════════════════
 // INIT
 // ═══════════════════════════════════════════════════════════
 var INITIAL_DATA = {"woechentlich":[{"id":"bsp-1","name":"Beispiel-Aufgabe (löschen oder umbenennen)","erledigt":false,"faellig":"","notizen":""}]};
@@ -24820,6 +25221,7 @@ ppInit();
 lbInit();
 oeInit();
 waInit();
+try{ if(ST_START==='strasse'&&SOS_CUR.sec==='dash')goSec('strasse'); }catch(e){}   // zuletzt gewählte Ansicht des Cockpits
 
 // Auto-refresh Scores und LivCounter
 setInterval(function(){renderLivCounter();renderDayTimer();renderFocus();},60000);
