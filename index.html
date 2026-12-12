@@ -24727,7 +24727,7 @@ wpBlockHTML=function(b,z,now){ var h=_wpBlockHTML_ue.apply(this,arguments); if(!
 var _wpBlockHTML_txt=wpBlockHTML;
 wpBlockHTML=function(b,z,now){
   var h=_wpBlockHTML_txt.apply(this,arguments); if(!h||!b)return h;
-  return h.replace(/<span class="wp-bt">((?:<[^>]+>[^<]*<\/[^>]+>|<[^>]+>)*)\s*<\/span>/,function(m,pre){ var k=wpKats().find(function(x){ return x.id===b.kategorie; }); return '<span class="wp-bt">'+pre+lpEsc((k&&k.name)||'Block ohne Titel')+'</span>'; });
+  return h.replace(/<span class="wp-bt">((?:<[a-z][^>]*>[^<]*<\/[a-z]+>\s*)*)<\/span>/,function(m,pre){ var k=wpKats().find(function(x){ return x.id===b.kategorie; }); return '<span class="wp-bt">'+pre+lpEsc((k&&k.name)||'Block ohne Titel')+'</span>'; });
 };
 (function(){ var st=document.createElement('style'); st.textContent='#wp-root .wp-b.ol{filter:none !important;box-shadow:0 0 0 3px rgba(7,18,26,.85),0 3px 8px rgba(0,0,0,.45)}#wp-root .wp-b.t-fenster:not(.wp-grp){background:color-mix(in srgb,var(--bc) 32%,var(--lp-card,#11161d)) !important;color:var(--lp-text) !important}#wp-root .wp-b.ol .wp-bt,#wp-root .wp-b.lg-u .wp-bt,#wp-root .wp-b.t-fenster .wp-bt{color:inherit}'; document.head.appendChild(st); })();
 
@@ -24874,7 +24874,7 @@ function stHTML(M){
     return '<div class="st-row'+(cls?' '+cls:'')+'">'+(kann?box(x.st==='ok',(x.zu?'data-str="auf"':'data-str="ok"')+id(x),x.zu?'Wieder öffnen: '+x.titel:'Erledigt: '+x.titel):'')+'<'+(hat?'button type="button" data-str="liste"'+id(x):'div')+' class="st-tx"><b>'+dot(x)+lg(x)+lpEsc(x.titel)+'</b><span>'+sub+ckInfo(x)+'</span></'+(hat?'button':'div')+'></div>'; };
   var h='<div class="st-kopf"><div><div class="lp-mono st-uhr" id="st-uhr"></div><div class="st-dat">'+lpDayLbl(M.d)+' '+lpFmtShort(M.d)+'</div></div>'
     +'<button type="button" class="st-ton'+(an?' on':'')+'" data-str="ton" aria-pressed="'+an+'" aria-label="Ton '+(an?'ausschalten':'einschalten')+'"><i class="ti ti-'+(an?'volume':'volume-off')+'"></i></button></div>'+stRangHTML(M)+stStreckeHTML(M);
-  h+='<div class="st-msg" role="status" aria-live="polite">'+(ST.msg?'<i class="ti ti-bell"></i> '+lpEsc(ST.msg.t):'')+'</div>'+rwPauseHTML()+(pauFaelligHTML(M)||rwGoennHTML(M.d));
+  h+='<div class="st-msg" role="status" aria-live="polite">'+(ST.msg?'<i class="ti ti-bell"></i> '+lpEsc(ST.msg.t):'')+'</div>'+rwPauseHTML()+(function(f,p){ return f?f+p:p||rwGoennHTML(M.d); })(stFrageHTML(M),pauFaelligHTML(M));
   var nm=stNebenHTML(M); h+='<div class="st-feld"><div>';
   if(c){
     var l=stCk(c), d=l.filter(function(i){ return i.done; }).length;
@@ -24980,6 +24980,7 @@ function stKlick(ev){
   else if(a==='rew')rwEinloesen(id);
   else if(a==='goenn')rwGoenn(id,el.getAttribute('data-r'));
   else if(a==='goenn-nein')RW.nein[id]=1;
+  else if(a==='fr')stFrageAntwort(id,el.getAttribute('data-v'));
   else if(a==='pz-ende')rwPauseSet(null);
   else if(a==='ok')stOk(id);
   else if(a==='liste'){ b=wpFind(id); if(b){ if(wpIsRoutine(b))wpRoutineOpen(id); else pkOpen(id); } }
@@ -25443,6 +25444,20 @@ function stRangHTML(M){
   return '<div class="st-rang"><div class="st-rk"><b><i class="ti ti-plane"></i> '+lpEsc(R.name)+'</b><span class="lp-mono">'+fmtCH(R.xp)+(R.next?' / '+fmtCH(R.next.xp):'')+' XP</span></div><div class="st-rb"><i style="width:'+(R.pct*100).toFixed(1)+'%"></i></div></div>'
     +'<div class="st-chips"><span><b class="lp-mono st-xp">+'+fmtCH(xp)+'</b> XP heute</span><span><b class="lp-mono" style="color:#ffd54a">'+fmtCH(loMeilen())+'</b> Meilen</span>'+(c>=2?'<span class="st-combo"><i class="ti ti-flame"></i> Combo '+c+'</span>':'')+'</div>';
 }
+// ── «Geschafft?»: fragt nach jedem vergangenen, nicht bewerteten Block von heute (ohne Alltag), der älteste zuerst ──
+// «Später» gilt nur auf diesem Gerät und für heute (localStorage «sos_st_spaeter»); der Block bleibt offen für den Tagesabschluss.
+function stSpaeter(id){
+  var o=null; try{ o=JSON.parse(localStorage.getItem('sos_st_spaeter')||'null'); }catch(e){} if(!o||o.d!==today()||!Array.isArray(o.ids))o={d:today(),ids:[]};
+  if(id&&o.ids.indexOf(id)<0){ o.ids.push(id); try{ localStorage.setItem('sos_st_spaeter',JSON.stringify(o)); }catch(e){} } return o.ids;
+}
+function stFragen(M){ var w=stSpaeter(); return M.alt.filter(function(x){ return !x.zu&&x.st==='offen'&&!x.tk&&!x.md&&!x.rew&&!x.rt&&(x.R.typ==='aufgabe'||x.R.typ==='fix')&&!oeAlltag(x.R)&&w.indexOf(x.id)<0; }).sort(function(a,b){ return a.e-b.e||a.s-b.s; }); }
+function stFrageHTML(M){
+  var L=stFragen(M), x=L[0]; if(!x)return ''; var P=punkteAt(M.d), kn=function(v,c,i,t,sub){ return '<button type="button" class="'+c+'" data-str="fr" data-v="'+v+'" data-id="'+lpEsc(x.id)+'"><i class="ti ti-'+i+'"></i><span>'+t+'</span><small>'+sub+'</small></button>'; };
+  return '<div class="lp-cd st-goenn st-fr" style="border-left:5px solid '+x.hex+'"><div class="lp-cap">BLOCK VORBEI · '+lpEsc(stZeit(x))+(L.length>1?' · DANACH NOCH '+(L.length-1):'')+'</div><h3>«'+lpEsc(x.titel)+'» geschafft?</h3><div class="st-frk">'
+    +kn('ok','ja','check','Ja','+'+x.xp+' XP')+kn('teil','teil','circle-half-2','Teilweise','+'+P.block_teil+' XP')+kn('nein','nein','x','Nein','keine Punkte')+'</div><button type="button" class="st-leise" data-str="fr" data-v="spaeter" data-id="'+lpEsc(x.id)+'">Später im Tagesabschluss</button></div>';
+}
+function stFrageAntwort(id,v){ var b=wpFind(id); if(v==='spaeter')return stSpaeter(id); if(b&&b.status==='offen')wpComplete(b,v); }
+(function(){ var st=document.createElement('style'); st.textContent='.st-frk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#st-root .st-frk button{min-height:76px;border:1px solid var(--fc);border-radius:14px;background:color-mix(in srgb,var(--fc) 10%,transparent);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:15px;padding:8px 4px}.st-frk .ja{--fc:var(--c-ok)}.st-frk .teil{--fc:var(--c-work)}.st-frk .nein{--fc:var(--c-danger)}.st-frk i{font-size:22px;color:var(--fc)}.st-frk small{font-size:11px;color:var(--lp-muted)}.st-fr .st-leise{margin-top:4px}'; document.head.appendChild(st); })();
 // ── Nebenmissionen: offene Aufgaben neben langen Blöcken (ab 3 h, nicht bei Schlaf, Liv, Familie, Freizeit) ──
 function stGross(M){ return [M.cur,M.haupt].concat(M.neben).filter(function(x){ return x&&!x.tk&&!x.md&&!x.rew&&x.lage==='haupt'&&x.e-x.s>=ST_GROSS&&['schlaf','liv','familie','freizeit','mahlzeit'].indexOf(x.R.kategorie)<0&&!lvIsLiv(x.R); })[0]||null; }
 function stNebenTasks(){
@@ -25451,7 +25466,7 @@ function stNebenTasks(){
   return clTasks().filter(function(t){ var f=clDate(t); return t&&t.name&&!ckTaskDone(t)&&!blk[t.id]&&!tkGesperrt(t,d)&&!(t.zeit&&(f>d||(f===d&&lpT2M(t.zeit)>now))); }).sort(function(a,b){ var x=clDate(a)||'9999', y=clDate(b)||'9999'; return x<y?-1:x>y?1:0; });
 }
 function stNebenHTML(M){
-  if(!stGross(M))return ''; var d=M.d, T=stNebenTasks(), B=M.alt.filter(function(x){ return !x.zu&&x.st==='offen'&&x.R.typ==='aufgabe'&&!oeAlltag(x.R)&&String(x.R.quelle||'').indexOf('wochenaufgabe:')!==0; }), P=punkteAt(d).wochenaufgabe, done=clTasks().filter(function(t){ return ckTaskDone(t)&&t.erledigtAm===d; }).length, n=T.length+B.length, max=ST.mehr?40:5;
+  if(!stGross(M))return ''; var d=M.d, T=stNebenTasks(), fr=stFragen(M).map(function(x){ return x.id; }), B=M.alt.filter(function(x){ return fr.indexOf(x.id)<0&&!x.zu&&x.st==='offen'&&x.R.typ==='aufgabe'&&!oeAlltag(x.R)&&String(x.R.quelle||'').indexOf('wochenaufgabe:')!==0; }), P=punkteAt(d).wochenaufgabe, done=clTasks().filter(function(t){ return ckTaskDone(t)&&t.erledigtAm===d; }).length, n=T.length+B.length, max=ST.mehr?40:5;
   var z=function(a,id,t,sub,xp){ return '<div class="st-row"><button type="button" class="st-bx" data-str="'+a+'" data-id="'+lpEsc(id)+'" aria-label="'+lpEsc('Erledigt: '+t)+'"><i class="ti ti-check"></i></button><div class="st-tx"><b>'+lpEsc(t)+'</b><span>'+sub+'</span></div><span class="lp-mono st-xp">+'+xp+'</span></div>'; };
   var R=T.map(function(t){ var f=clDate(t); return z('task',t.id,t.name,f?(f<d?'<em class="st-warn">überfällig seit '+lpFmtShort(f)+'</em>':f===d?'heute fällig':'bis '+lpFmtShort(f)):'ohne Termin',P); });
   var h=T.filter(function(t){ var f=clDate(t); return f&&f<=d; }).length; R.splice.apply(R,[h,0].concat(B.map(function(x){ return z('ok',x.id,x.titel,'von heute '+lpEsc(x.von)+', noch nicht abgehakt',x.xp); })));
