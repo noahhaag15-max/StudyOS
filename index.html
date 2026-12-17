@@ -11147,6 +11147,9 @@ wpLanes=function(list){
       if(a===b||a.typ==='vorschlag'||a.status==='verschoben'||(b.lage==='unterbruch'||a.lage==='parallel'||a.lage==='unterbruch'))return;
       if(st(a)<=st(b)&&en(a)>=en(b)&&(b.lage==='parallel'?du(a)>du(b):(du(a)>=1.5*du(b)&&du(a)-du(b)>=30))&&(!best||du(a)>du(best)))best=a;
     });
+    if(!best&&b.lage==='parallel'){ var mx=0; list.forEach(function(a){
+      if(a===b||a.typ==='vorschlag'||a.status==='verschoben'||a.lage==='parallel'||a.lage==='unterbruch'||du(a)<=du(b))return;
+      var o=Math.min(en(a),en(b))-Math.max(st(a),st(b)); if(o>=15&&o>mx){ mx=o; best=a; } }); }
     return best;
   };
   var roots=[], over=[], parent={};
@@ -25817,7 +25820,7 @@ var WPD_MIN=44;
   +'#wp-root .wp-col.wp-zn .wp-b .wp-bl,#wp-root .wp-col.wp-zn .wp-b .wp-bt{display:block}#wp-root .wp-col.wp-zn .wp-b .wp-bt{font-size:9px;padding:1px 2px;white-space:nowrap;overflow:hidden;text-overflow:clip}'
   +'#wp-root .wpd-prov{opacity:.8;font-style:italic}'
   +'@container (min-width:65px){#wp-root .wp-b .wb-dj ~ .wp-bl{padding-right:15px}}'
-  +'#wp-root .wp-b.wpd-weg{display:none !important}#wp-root .wp-b.wpd-eng .wp-e,#wp-root .wp-b.wpd-eng .px-ck{display:none}#wp-root .wpd-chip .wpd-zl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:9.5px;opacity:.85}'
+  +'#wp-root .wp-b.wpd-weg{display:none !important}#wp-root .wp-b.wpd-eng .wp-e,#wp-root .wp-b.wpd-eng .px-ck{display:none}#wp-root .wp-b.wpd-eng .wp-bh[data-wpdbl]{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#wp-root .wpd-chip .wpd-zl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:9.5px;opacity:.85}'
   +'#wp-root .wp-b.wpd-chip{font-size:10px;padding:3px 4px;z-index:8;box-shadow:0 0 0 2px var(--lp-bg),0 2px 8px rgba(0,0,0,.45)}'
   +'#wp-root .wpd-hit{position:absolute;z-index:1;cursor:pointer;background:transparent}';
   document.head.appendChild(st); })();
@@ -25870,17 +25873,20 @@ function wpdCol(col,day,cw){
   var zwang=[];
   it.forEach(function(X){
     var T=null; it.forEach(function(c){ if(traegt(c,X)&&(!T||c.h<T.h))T=c; }); if(!T)return;
-    if(X.e.classList.contains('lg-p')){
-      var bt=X.e.querySelector('.wp-bt'), nat=bt?bt.scrollWidth+14:X.w, nah=X.t<T.t+18, nw=Math.max(WPD_MIN,Math.min(nah?Math.round(T.w*0.5):T.w-8,nat));
+    if(X.e.classList.contains('lg-p')||(isOv(X)&&X.t<T.t+40)){
+      var bt=X.e.querySelector('.wp-bt'), nat=bt?bt.scrollWidth+14:X.w, nah=X.t<T.t+[].reduce.call(T.e.querySelectorAll('.wp-bl,.wp-bh'),function(m,n){ return n.offsetHeight?Math.max(m,n.offsetTop+n.offsetHeight):m; },18), nw=Math.max(WPD_MIN,Math.min(nah?Math.round(T.w*0.5):T.w-8,nat));
       if(nw!==X.w){ var nl=T.l+T.w-nw-2; wpdStyle(X.e,'left:'+nl+'px;width:'+nw+'px'); X.l=nl; X.w=nw; }
     }
     if(X.t<T.t+18&&T.h<60&&X.l-T.l-8<40&&wpdItem(T.e,day)&&wpdItem(X.e,day)){ zwang.push([T,X]); return; }
-    if(X.t<T.t+18&&X.l>T.l+20){ var bl=T.e.querySelector('.wp-bl'); if(bl){ var pr=Math.max(parseFloat(bl.style.paddingRight)||0,T.l+T.w-X.l+2); bl.style.paddingRight=pr+'px'; bl.setAttribute('data-wpdbl','1'); T.e.classList.add('wpd-eng'); } }
+    if(X.l>T.l+20)[].forEach.call(T.e.querySelectorAll('.wp-bl,.wp-bh'),function(bl){ if(!bl.offsetHeight||X.t>=T.t+bl.offsetTop+bl.offsetHeight||X.t+X.h<=T.t+bl.offsetTop)return; var pr=Math.max(parseFloat(bl.style.paddingRight)||0,T.l+T.w-X.l+2); bl.style.paddingRight=pr+'px'; bl.setAttribute('data-wpdbl','1'); T.e.classList.add('wpd-eng'); });
   });
   it.forEach(function(X){
     if(!isOv(X)||it.some(function(c){ return traegt(c,X); }))return;
     it.forEach(function(T){
-      if(T===X||isOv(T)||!hor(T,X)||!ver(T,X)||X.l<T.l+20)return;
+      if(T===X||isOv(T)||!hor(T,X)||X.l<T.l+20)return;
+      var vo=Math.min(T.t+T.h,X.t+X.h)-Math.max(T.t,X.t); if(vo<=0)return; if(vo<=3){ if(T.t>X.t)wpdStyle(T.e,'z-index:'+((+getComputedStyle(X.e).zIndex||6)+1)); T.e._wpdPad=X.e; return; }
+      var tb=0; [].forEach.call(T.e.querySelectorAll('.wp-bl,.wp-bh'),function(n){ if(n.offsetHeight)tb=Math.max(tb,n.offsetTop+n.offsetHeight); });
+      if(X.t>=T.t+tb+2){ T.e._wpdPad=X.e; return; }
       var nw=Math.max(WPD_MIN,Math.min(Math.round(T.w*0.5),X.w));
       if(T.w-nw-12<WPD_MIN&&wpdItem(T.e,day)&&wpdItem(X.e,day)){ zwang.push([T,X]); return; }
       if(nw<X.w){ var nl=X.l+X.w-nw; wpdStyle(X.e,'left:'+nl+'px;width:'+nw+'px'); X.l=nl; X.w=nw; }
