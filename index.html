@@ -4639,7 +4639,7 @@ var WPLAN_CAT_COLOR={
 // Vorlagen, Backlog, Tagesabschluss. Datenmodell: D.wochenplan.wochen[MontagsDatum] = {bloecke:[], tagesziele:[]}.
 // Das alte D.wplan (Zellen pro Stunde) bleibt als Quelle unverändert erhalten und wird einmalig pro Woche migriert.
 // ═══════════════════════════════════════════════════════════
-var WP_HP=26;
+var WP_HP=40;
 var WP_KAT_DEFAULT=[
   {id:'uni',name:'Uni',farbe:'var(--c-uni)'},{id:'lernen',name:'Lernen',farbe:'var(--c-accent)'},{id:'arbeit',name:'Arbeit',farbe:'var(--c-work)'},
   {id:'sport',name:'Sport',farbe:'var(--c-ok)'},{id:'liv',name:'Liv',farbe:'var(--c-liv)'},{id:'familie',name:'Familie',farbe:'var(--c-family)'},
@@ -11144,7 +11144,7 @@ wpLanes=function(list){
   var cont=function(b){
     var best=null;
     list.forEach(function(a){
-      if(a===b||a.typ==='vorschlag'||a.status==='verschoben'||(b.lage==='parallel'||b.lage==='unterbruch'||a.lage==='parallel'||a.lage==='unterbruch'))return;
+      if(a===b||a.typ==='vorschlag'||a.status==='verschoben'||(b.lage==='unterbruch'||a.lage==='parallel'||a.lage==='unterbruch'))return;
       if(st(a)<=st(b)&&en(a)>=en(b)&&du(a)>=1.5*du(b)&&du(a)-du(b)>=30&&(!best||du(a)>du(best)))best=a;
     });
     return best;
@@ -11156,7 +11156,7 @@ wpLanes=function(list){
   over.forEach(function(o){ var p=parent[o.id]; (groups[p.id]=groups[p.id]||{p:p,l:[]}).l.push(o); });
   var res=sorted.slice();
   Object.keys(groups).forEach(function(k){
-    var g=groups[k], p=g.p, pl=(p._c||0)*100/(p._n||1), pw=100*(p._sp||1)/(p._n||1), strip=pw*0.18, al=pl+strip, aw=pw-strip;
+    var g=groups[k], p=g.p, pl=(p._c||0)*100/(p._n||1), pw=100*(p._sp||1)/(p._n||1), strip=pw*0.35, al=pl+strip, aw=pw-strip;
     _wpLanes_px(g.l).forEach(function(o){
       o._ol=true; o._ox=al+(o._c||0)*aw/(o._n||1); o._ow=(o._sp||1)*aw/(o._n||1); res.push(o);
     });
@@ -22228,7 +22228,7 @@ wpLanes=function(list){
   var fen=list.filter(function(b){ return b.typ==='fenster'&&b.status!=='verschoben'&&b.lage!=='parallel'&&b.lage!=='unterbruch'; }), sol=list.filter(function(b){ return fen.indexOf(b)<0; });
   if(!fen.length||!sol.length)return _wpLanes_wb24(list);
   var st=function(b){ return lpT2M(b.start); }, en=function(b){ return Math.max(lpT2M(b.ende),st(b)+wpMinMin()); };
-  var res=_wpLanes_wb24(sol).slice(), W=62;
+  var res=_wpLanes_wb24(sol).slice(), W=65;
   var ueber=function(f){ return sol.some(function(s){ return s.status!=='verschoben'&&s.typ!=='vorschlag'&&st(s)<en(f)&&en(s)>st(f); }); };
   _wpLanes_wb24(fen).forEach(function(f){
     if(ueber(f)){ var n=f._n||1, c=f._c||0, sp=f._sp||1; f._ol=true; f._ox=(100-W)+c*W/n; f._ow=sp*W/n; } else f._ol=false;
@@ -24688,11 +24688,11 @@ wpBlockHTML=function(b,z,now){
 (function(){ var st=document.createElement('style'); st.textContent='.wp-b.wp-grp{border-style:solid !important;cursor:pointer;background:color-mix(in srgb,var(--c-accent) 22%,var(--lp-card,#11161d)) !important;border-color:var(--c-accent) !important;color:var(--lp-text) !important}.wp-b.wp-grp .wp-bt::before{content:"▤ ";opacity:.8}.wp-b.wp-grp-s{z-index:6;white-space:nowrap;overflow:hidden}'; document.head.appendChild(st); })();
 function wpgDialog(id){
   var l=WPG[id]||[]; if(!l.length)return;
-  var row=function(x){ var t=x.tk?clTasks().find(function(y){ return y.id===x.id; }):wpFind(x.id); if(!t)return ''; var dn=x.tk?ckTaskDone(t):t.status==='ok';
+  var row=function(x){ var t=x.tk?clTasks().find(function(y){ return y.id===x.id; }):wpFind(x.id); if(!t)return String(x.id).indexOf('md:')===0?'<div class="hg-ln" style="gap:8px"><span style="width:22px;text-align:center">⚽</span><span style="flex:1;min-width:0;font-size:13px;overflow-wrap:anywhere">'+lpEsc(x.titel)+'<span class="lp-mu lp-mono" style="display:block;font-size:10px">'+lpEsc(x.start+'–'+x.ende+' · provisorisch')+'</span></span><button type="button" class="lp-x" data-wpg="bl-edit" data-id="'+lpEsc(x.id)+'" title="Öffnen"><i class="ti ti-pencil"></i></button></div>':''; var dn=x.tk?ckTaskDone(t):t.status==='ok';
     return '<div class="hg-ln" style="gap:8px"><button type="button" class="ck-box'+(dn?' on':'')+'" data-wpg="'+(x.tk?'tk':'bl')+'" data-id="'+lpEsc(x.id)+'" data-g="'+lpEsc(id)+'" aria-label="abhaken"></button><span style="flex:1;min-width:0;font-size:13px;overflow-wrap:anywhere'+(dn?';text-decoration:line-through;opacity:.6':'')+'">'+lpEsc(x.titel)+'<span class="lp-mu lp-mono" style="display:block;font-size:10px">'+lpEsc(x.start+'–'+x.ende+(x.tk?' · Aufgabe':''))+'</span></span><button type="button" class="lp-x" data-wpg="'+(x.tk?'tk-edit':'bl-edit')+'" data-id="'+lpEsc(x.id)+'" title="Bearbeiten"><i class="ti ti-pencil"></i></button></div>'
       // Checkliste des Blocks direkt hier zum Abhaken
       +(x.tk?'':pkItems(t).map(function(c,i){ return '<div class="hg-ln" style="gap:8px;padding-left:30px;min-height:0"><button type="button" class="ck-box'+(c.done?' on':'')+'" data-wpg="ck" data-id="'+lpEsc(x.id)+'" data-i="'+i+'" data-g="'+lpEsc(id)+'" aria-label="abhaken" style="transform:scale(.85)"></button><span style="flex:1;min-width:0;font-size:12px;overflow-wrap:anywhere'+(c.done?';text-decoration:line-through;opacity:.6':'')+'">'+lpEsc(c.text)+'</span></div>'; }).join('')); };
-  syModal('wpg-dlg','<div class="lp-row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><span class="lp-cap">'+l.length+' PENDENZEN · '+lpEsc(l[0].start+'–'+l[l.length-1].ende)+'</span><button type="button" class="lp-x" data-wpg="zu">✕</button></div>'+l.map(row).join(''));
+  syModal('wpg-dlg','<div class="lp-row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><span class="lp-cap">'+l.length+(String(id).indexOf('grp:wpd:')===0?' EINTRÄGE · ':' PENDENZEN · ')+lpEsc(l[0].start+'–'+l[l.length-1].ende)+'</span><button type="button" class="lp-x" data-wpg="zu">✕</button></div>'+l.map(row).join(''));
 }
 document.addEventListener('click',function(ev){
   var el=ev.target.closest&&ev.target.closest('#wp-root .wp-b[data-wpb^="grp:"]'); if(el){ if(typeof WD!=='undefined'&&WD.sup)return; ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation(); return wpgDialog(el.getAttribute('data-wpb')); }
@@ -24716,7 +24716,7 @@ wpLanes=function(list){
   return res;
 };
 var _wpBlockHTML_ue=wpBlockHTML;
-wpBlockHTML=function(b,z,now){ var h=_wpBlockHTML_ue.apply(this,arguments); if(!h||!b||b._maxMin==null)return h; var hp=(typeof WP_HP==='number'&&WP_HP>0)?WP_HP:26, mx=Math.max(13,b._maxMin/60*hp-1);
+wpBlockHTML=function(b,z,now){ var h=_wpBlockHTML_ue.apply(this,arguments); if(!h||!b||b._maxMin==null)return h; var hp=(typeof WP_HP==='number'&&WP_HP>0)?WP_HP:26, mx=Math.max(16,b._maxMin/60*hp-1);
   return h.replace(/height:([\d.]+)px/,function(m,v){ return +v>mx?'height:'+mx.toFixed(1)+'px':m; }).replace('class="wp-b ','class="wp-b ue-kurz '); };
 (function(){ var st=document.createElement('style'); st.textContent='.wp-b.ue-kurz{padding-top:1px;padding-bottom:0;line-height:1.1}.wp-b.ue-kurz .wp-bh{display:none}'; document.head.appendChild(st); })();
 
@@ -25797,6 +25797,87 @@ var _wpSetStatus_ax=wpSetStatus;
 wpSetStatus=function(b){ if(b&&b.autoNein)b.autoNein='weg'; return _wpSetStatus_ax.apply(this,arguments); };
 function axHinweis(d){ return d<AX_AB?'Unbewertete Blöcke bleiben offen und geben keine Punkte.':'Was du bis Ende '+HG_TAGE[lpWd(lpAdd(d,1))]+' nicht bewertest, wird automatisch ✗ (ohne Alltag und Routinen). Korrigieren kannst du es auch später.'; }
 setInterval(function(){ try{ axLauf(); }catch(e){} },60000); setTimeout(function(){ try{ axLauf(); }catch(e){} },8000);
+
+// ═══════════════════════════════════════════════════════════
+// WOCHENPLAN-DARSTELLUNG (17.12.2026) — nur Anzeige, Daten bleiben gleich:
+// · der Titel hat Vorrang: in schmalen Blöcken verschwinden zuerst die Symbole (✎, Checkliste, Info, Priorität, ?), nie der Titel
+// · gestrichelte Blöcke zeigen Zeit und «provisorisch», sobald sie hoch genug sind
+// · gleichzeitige Blöcke, die schmaler als 44 px würden, werden zu einem Chip «2 Einträge · 12:00» (Antippen = Liste)
+// · kurze Blöcke bekommen eine unsichtbare Tapfläche von 44 px Höhe, wenn darunter frei ist
+// · der Wochenplan nutzt am Laptop die ganze Breite
+// ═══════════════════════════════════════════════════════════
+var WPD_MIN=44;
+(function(){ var st=document.createElement('style'); st.textContent=''
+  +'.main:has(#sec-wplan:not([style*="none"])){max-width:none}'
+  +'#wp-root .wp-b{container-type:inline-size}'
+  +'#wp-root .wp-b .wp-bt{flex:1 1 auto;min-width:min(100%,2.6em)}'
+  +'@container (max-width:100px){#wp-root .wp-b .wp-e,#wp-root .wp-b .px-ck{display:none}}'
+  +'@container (max-width:64px){#wp-root .wp-b .px-p,#wp-root .wp-b .lg-ico,#wp-root .wp-b .wp-bi,#wp-root .wp-b .wb-dj{display:none}#wp-root .wp-b .wp-bl{gap:0}}'
+  +'#wp-root .wp-b.ue-kurz{font-size:10px;padding-top:0;padding-bottom:0}'
+  +'#wp-root .wp-col.wp-zn .wp-b .wp-bl,#wp-root .wp-col.wp-zn .wp-b .wp-bt{display:block}#wp-root .wp-col.wp-zn .wp-b .wp-bt{font-size:9px;padding:1px 2px;white-space:nowrap;overflow:hidden;text-overflow:clip}'
+  +'#wp-root .wpd-prov{opacity:.8;font-style:italic}'
+  +'@container (min-width:65px){#wp-root .wp-b .wb-dj ~ .wp-bl{padding-right:15px}}'
+  +'#wp-root .wp-b.wpd-weg{display:none !important}'
+  +'#wp-root .wp-b.wpd-chip{font-size:10px;padding:3px 4px;z-index:8;box-shadow:0 0 0 2px var(--lp-bg),0 2px 8px rgba(0,0,0,.45)}'
+  +'#wp-root .wpd-hit{position:absolute;z-index:1;cursor:pointer;background:transparent}';
+  document.head.appendChild(st); })();
+
+// gestrichelt = provisorisch: Zeit und Hinweis zeigen
+var _wpBlockHTML_wpd=wpBlockHTML;
+wpBlockHTML=function(b,z,now){
+  var h=_wpBlockHTML_wpd.apply(this,arguments); if(!h||!b||b.typ!=='fenster'||b._grp)return h;
+  var m=/height:([\d.]+)px/.exec(h), hh=m?+m[1]:0, prov=' · <span class="wpd-prov">provisorisch</span>';
+  h=h.replace(/title="([^"]*)"/,function(x,t){ return 'title="'+t+' · provisorisch"'; });
+  if(h.indexOf('<div class="wp-bh">')>=0)return hh>=56?h.replace(/(<div class="wp-bh">[^<]*<\/div>)/,'$1<div class="wp-bh wpd-prov">provisorisch</div>'):h.replace(/(<div class="wp-bh">[^<]*)/,'$1'+prov);
+  if(hh>=30)return h.replace(/<\/div>$/,'<div class="wp-bh">'+lpEsc(b.start+'–'+b.ende)+prov+'</div></div>');
+  return h;
+};
+
+function wpdItem(el,day){
+  var id=el.getAttribute('data-wpb')||''; if(!id||id.indexOf('grp:')===0)return null;
+  if(id.indexOf('md:')===0){ var w=null; try{ w=(mdWindows(day)||[]).find(function(x){ return x.id===id; }); }catch(e){} return w?{id:id,tk:false,start:w.start,ende:w.ende,titel:w.titel}:null; }
+  var b=wpFind(id); return b?wpgEintrag(b):null;
+}
+function wpdFix(){
+  var root=document.getElementById('wp-root'); if(!root||!root.offsetParent)return;
+  [].forEach.call(root.querySelectorAll('.wpd-chip,.wpd-hit'),function(e){ e.remove(); });
+  [].forEach.call(root.querySelectorAll('.wpd-weg'),function(e){ e.classList.remove('wpd-weg'); });
+  [].forEach.call(root.querySelectorAll('.wp-grid .wp-col'),function(col){
+    var cw=col.offsetWidth, day=col.getAttribute('data-wpday')||''; if(!cw||col.classList.contains('wp-zn'))return;
+    var box=function(e){ return {e:e,l:e.offsetLeft,t:e.offsetTop,w:e.offsetWidth,h:e.offsetHeight}; };
+    var els=[].filter.call(col.children,function(e){ return e.classList.contains('wp-b'); }).map(box);
+    // 1) schmale, gleichzeitige Blöcke → ein Chip
+    var nar=els.filter(function(x){ return x.w<WPD_MIN&&wpdItem(x.e,day); }), gid=nar.map(function(x,i){ return i; });
+    var root2=function(i){ while(gid[i]!==i)i=gid[i]; return i; };
+    nar.forEach(function(a,i){ nar.forEach(function(c,j){ if(j<=i)return; if(a.t<c.t+c.h&&c.t<a.t+a.h){ gid[root2(j)]=root2(i); } }); });
+    var grp={}; nar.forEach(function(x,i){ (grp[root2(i)]=grp[root2(i)]||[]).push(x); });
+    Object.keys(grp).forEach(function(k){
+      var g=grp[k]; if(g.length<2)return;
+      var it=g.map(function(x){ return wpdItem(x.e,day); }).sort(function(a,b){ return lpT2M(a.start)-lpT2M(b.start); });
+      var L=Math.min.apply(null,g.map(function(x){ return x.l; })), R=Math.max.apply(null,g.map(function(x){ return x.l+x.w; })), T=Math.min.apply(null,g.map(function(x){ return x.t; })), B=Math.max.apply(null,g.map(function(x){ return x.t+x.h; }));
+      var W=Math.min(cw-2,Math.max(R-L,76)); if(L+W>cw-1)L=Math.max(1,cw-1-W);
+      var id='grp:wpd:'+day+':'+it[0].start+':'+k; WPG[id]=it;
+      g.forEach(function(x){ x.e.classList.add('wpd-weg'); });
+      col.insertAdjacentHTML('beforeend','<div class="wp-b wp-grp wpd-chip" data-wpb="'+lpEsc(id)+'" title="'+lpEsc(it.map(function(x){ return x.start+' '+x.titel; }).join(' · '))+'" style="--bc:var(--c-accent);top:'+T+'px;left:'+L+'px;width:'+W+'px;height:'+Math.max(22,B-T)+'px"><div class="wp-bl"><span class="wp-bt">'+it.length+' Einträge'+(W>=120?' · '+lpEsc(it[0].start):'')+'</span></div></div>');
+    });
+    // 2) unsichtbare Tapfläche (44 px hoch), wo darunter frei ist
+    var vis=[].filter.call(col.children,function(e){ return e.classList.contains('wp-b')&&!e.classList.contains('wpd-weg'); }).map(box);
+    vis.forEach(function(x){
+      var id=x.e.getAttribute('data-wpb'); if(!id||x.h>=WPD_MIN)return;
+      var bot=x.t+WPD_MIN, w=Math.max(x.w,Math.min(WPD_MIN,cw-x.l-1));
+      var frei=!vis.some(function(o){ return o!==x&&o.l<x.l+w&&x.l<o.l+o.w&&o.t<bot&&o.t+o.h>x.t+x.h; });
+      if(!frei||bot>col.offsetHeight)return;
+      col.insertAdjacentHTML('beforeend','<div class="wpd-hit" data-wpb="'+lpEsc(id)+'" style="top:'+x.t+'px;left:'+x.l+'px;width:'+w+'px;height:'+WPD_MIN+'px"></div>');
+    });
+  });
+}
+var _wpRender_wpd=wpRender;
+wpRender=function(){ var r=_wpRender_wpd.apply(this,arguments); try{ wpdFix(); }catch(e){} return r; };
+var _wpZoomCols_wpd=wpZoomCols;
+wpZoomCols=function(){ var r=_wpZoomCols_wpd.apply(this,arguments); try{ wpdFix(); }catch(e){} return r; };
+var WPD_RT=0; window.addEventListener('resize',function(){ clearTimeout(WPD_RT); WPD_RT=setTimeout(function(){ try{ wpdFix(); }catch(e){} },200); });
+// Chip in der Tagesansicht: Wechsel des Tages blendet Spalten ein, ohne neu zu zeichnen
+document.addEventListener('click',function(ev){ if(ev.target.closest&&ev.target.closest('#wp-root .wp-tvbar'))setTimeout(function(){ try{ wpdFix(); }catch(e){} },60); });
 
 // ═══════════════════════════════════════════════════════════
 // INIT
