@@ -1753,7 +1753,11 @@ select, input[type="text"], input[type="date"], input[type="datetime-local"], in
 
 /* Hangar */
 .lp-cap { font-family: var(--mono); font-size: 10px; color: var(--c-accent); letter-spacing: .12em; }
-.hg-key { padding: 12px 14px; }
+.hg-key { padding: 12px 14px; cursor: pointer; }
+/* Schalter: grössere Tippfläche als sichtbar */
+.lp-sw::after { content: ''; position: absolute; inset: -12px -8px; }
+/* Handy: Menü nur so hoch wie der sichtbare Teil, sonst liegt «Einstellungen» hinter der Browserleiste */
+@media (max-width: 900px) { @supports (height: 100dvh) { .sb { height: 100dvh !important; } } .sb-footer { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); } .sb-footer .sb-item { min-height: 44px; } }
 .hg-key.on { border-color: var(--c-work) !important; }
 .hg-wrap { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 12px; }
 .hg-nav { display: flex; flex-direction: column; gap: 2px; align-self: start; background: var(--lp-card); border: 1px solid var(--lp-border); border-radius: 18px; padding: 8px 6px; }
@@ -4168,9 +4172,9 @@ function hgUnsavedBar(){
 }
 function renderHangar(){
   var root=document.getElementById('hangar-root'); if(!root)return;
-  var h='<div class="lp-cd hg-key'+(HG.open?' on':'')+'"><div class="lp-row" style="gap:12px"><i class="ti ti-key" style="color:var(--c-work);font-size:22px"></i>'
-    +'<div style="flex:1;min-width:180px"><div style="font-size:14px;font-weight:500">Hangar '+(HG.open?'offen':'geschlossen')+'</div><div class="lp-mu">Alles anpassbar · Änderungen an Punkten gelten ab morgen · alles wird protokolliert</div></div>'
-    +'<button type="button" class="lp-sw'+(HG.open?' on':'')+'" style="'+(HG.open?'background:var(--c-work)':'')+'" data-sos="hg-toggle" aria-label="Hangar öffnen"><i></i></button></div></div>';
+  var h='<div class="lp-cd hg-key'+(HG.open?' on':'')+'" data-sos="hg-toggle"><div class="lp-row" style="gap:12px"><i class="ti ti-key" style="color:var(--c-work);font-size:22px"></i>'
+    +'<div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:500">Hangar '+(HG.open?'offen':'geschlossen')+'</div><div class="lp-mu">Alles anpassbar · Änderungen an Punkten gelten ab morgen · alles wird protokolliert</div></div>'
+    +'<button type="button" class="lp-btn '+(HG.open?'gray':'fill')+'" style="min-height:44px;flex:none" data-sos="hg-toggle">'+(HG.open?'Schliessen':'Öffnen')+'</button></div></div>';
   if(HG.open){
     h+='<div class="hg-wrap" style="margin-top:12px"><div class="hg-nav">'+HG_SECTIONS.map(function(s){
       var ok=!s.pkg;
