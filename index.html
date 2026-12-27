@@ -26104,7 +26104,7 @@ function afRoutinenHTML(){
   var h='<div class="lp-cd af-karte an"><div class="af-h"><i class="ti ti-repeat"></i> Routinen<span class="lp-mono">'+L.length+'</span></div><div class="af-leer">Abläufe mit mehreren Punkten, zum Beispiel der Morgen. Im Wochenplan wählst du sie bei einem Routine-Block aus.</div>'
     +L.map(function(r){ var auf=AF.rt===r.id; return '<div class="af-rt"><button type="button" class="af-kopf" data-af="rt-auf" data-id="'+(auf?'':lpEsc(r.id))+'" aria-expanded="'+auf+'"><span><b>'+lpEsc(r.name)+'</b><small>'+r.items.length+(r.items.length===1?' Punkt':' Punkte')+(auf?'':' · '+lpEsc(r.items.slice(0,4).join(', ')))+'</small></span><i class="ti ti-'+(auf?'chevron-up':'pencil')+'"></i></button>'+(auf?form(r):'')+'</div>'; }).join('')
     +(AF.rt==='neu'?form(null):'<button type="button" class="af-k breit" data-af="rt-auf" data-id="neu"><i class="ti ti-plus"></i> Neue Routine</button>')+'</div>';
-  if(F.length)h+='<div class="lp-cd af-karte an"><div class="af-h"><i class="ti ti-calendar-week"></i> Im Plan, aber noch nicht gespeichert</div>'+F.map(function(x){ return '<div class="af-row"><div class="af-tx"><b>'+lpEsc(x.name)+'</b><span>'+x.n+(x.n===1?' Block':' Blöcke')+' ab heute · '+x.b.checkliste.length+(x.b.checkliste.length===1?' Punkt':' Punkte')+'</span></div><button type="button" class="af-k" data-af="rt-nimm" data-id="'+lpEsc(x.b.id)+'">Übernehmen</button></div>'; }).join('')+'</div>';
+  if(F.length)h+='<div class="lp-cd af-karte an"><div class="af-h"><i class="ti ti-calendar-week"></i> Im Plan, aber noch nicht gespeichert</div>'+F.map(function(x){ return '<div class="af-row rv"><div class="af-tx"><b>'+lpEsc(x.name)+'</b><span>'+x.n+(x.n===1?' Block':' Blöcke')+' ab heute · '+x.b.checkliste.length+(x.b.checkliste.length===1?' Punkt':' Punkte')+'</span></div><div class="af-rvb"><button type="button" class="af-k" data-af="rt-nimm" data-id="'+lpEsc(x.b.id)+'">Übernehmen</button>'+(L.length?'<button type="button" class="af-k" data-af="rt-verb" data-id="'+lpEsc(x.b.id)+'">Verbinden</button>':'')+'<button type="button" class="af-k" data-af="rt-nein" data-id="'+lpEsc(x.b.id)+'">Ablehnen</button></div></div>'; }).join('')+afRtWegHTML()+'</div>'; else h+=afRtWegHTML();
   h+='<div class="lp-cd af-karte an"><div class="af-h"><i class="ti ti-refresh"></i> Wiederkehrende Aufgaben<span class="lp-mono">'+S.length+'</span></div>'+(S.length?S.map(function(t){ return '<div class="af-row"><button type="button" class="af-tx" data-cl="edit" data-id="'+lpEsc(t.id)+'"><b>'+lpEsc(t.name)+'</b><span>'+lpEsc(pdWdhLabel(t.wdh))+' · nächstes Mal '+(clDate(t)<=today()?'offen':lpFmtShort(clDate(t)))+' · '+lpEsc(clBerLbl(clBer(t)))+'</span></button><i class="ti ti-pencil lp-mu"></i></div>'; }).join(''):'<div class="af-leer">Noch keine.</div>')
     +'<div class="af-neu2" style="margin-top:12px"><input class="lp-in" id="af-s-name" placeholder="z. B. Wäsche machen" aria-label="Neue wiederkehrende Aufgabe" data-af-enter="serie" style="flex:1 1 180px"><select class="lp-in" id="af-s-wdh" aria-label="Rhythmus"><option value="tag">täglich</option><option value="woche" selected>wöchentlich</option><option value="nwochen">alle 2 Wochen</option><option value="monat">monatlich</option><option value="jahr">jährlich</option></select><input class="lp-in lp-mono" type="date" id="af-s-ab" value="'+today()+'" aria-label="Erstes Mal"><button type="button" class="lp-btn fill" data-af="serie"><i class="ti ti-plus"></i> Hinzufügen</button></div></div>';
   return h;
@@ -26250,6 +26250,10 @@ function afAktion(a,el){
     case 'rt-save': return afRtSpeichern(id);
     case 'rt-del': AF.rt=null; AF.halt=false; return afWeg('routinen',id,'Routine');
     case 'rt-nimm': d=wpFind(id); if(d){ wpRoutineSave(d.titel.trim(),d.checkliste.map(function(c){ return c.text; })); afSichern(); showToast('Routine «'+d.titel+'» gespeichert ✓','ok'); } return;
+    case 'rt-verb': return afRtVerbDlg(id);
+    case 'rt-verb-ok': return afRtVerbinden(id);
+    case 'rt-nein': d=wpFind(id); if(d)afRtNein(d); return;
+    case 'rt-doch': d=wpFind(id); if(d)afRtDoch(d); return;
     case 'export': return afExport();
     case 'exp-copy': return afKopie();
     case 'exp-kc': if(KC.busy)return showToast('Claude antwortet gerade noch.'); d=afExportText(); afZu(); kcOpen(); return kcSend(d);
@@ -26519,7 +26523,7 @@ function leLabsHTML(f){
   return h.replace(/<\/div>$/,'<button type="button" class="le-btn" style="margin-top:8px" data-le="labs" data-id="'+lpEsc(f.id)+'">'+(LE.labs[f.id]?'Fertige ausblenden':fertig.length+' fertige zeigen')+'</button></div>');
 }
 lpFachViewHTML=function(name){
-  var f=lpFach(name,false), en=lpEsc(name), l=leThemen(name), h='<div class="lp-cd" style="margin-bottom:16px"><div class="lp-row" style="justify-content:space-between;gap:8px;margin-bottom:12px"><span class="le-nm">'+(CURRENT_FACH===name&&SOS_CUR.sec==='fach'?'Themen':en)+'</span><span class="lp-row" style="gap:8px"><button type="button" class="le-btn" data-lpa="fach-edit" data-lpfach="'+en+'" aria-label="Einstellungen zum Fach"><i class="ti ti-settings"></i></button><button type="button" class="le-btn" data-lpa="th-new" data-lpfach="'+en+'">+ Thema</button></span></div>';
+  var f=lpFach(name,false), en=lpEsc(name), l=leThemen(name), h='<div class="lp-cd" style="margin-bottom:16px"><div class="lp-row" style="justify-content:space-between;gap:8px;margin-bottom:12px"><span class="le-nm">'+(CURRENT_FACH===name&&SOS_CUR.sec==='fach'?'Themen':en)+'</span><span class="lp-row" style="gap:8px"><button type="button" class="le-btn" data-lpa="fach-edit" data-lpfach="'+en+'" aria-label="Einstellungen zum Fach"><i class="ti ti-settings"></i></button><button type="button" class="le-btn" data-lpa="th-new" data-lpfach="'+en+'">+ Thema</button><button type="button" class="le-btn" data-sto="fach" data-fach="'+en+'"><i class="ti ti-upload"></i> Stoff</button></span></div>';
   if(LP_UI.fachEdit===name){
     var fm=(f&&f.modusDefault)||(LP_DRILL_FAECHER.indexOf(name)>=0?'drill':'konzept');
     h+='<div class="lp-inner lp-fld" style="margin-bottom:12px;flex-wrap:wrap"><label>Prüfung</label><input class="lp-in" type="date" data-lpc="fach.pruefung" data-lpfach="'+en+'" value="'+lpEsc(f?f.pruefung:'')+'"/>'
@@ -26529,7 +26533,7 @@ lpFachViewHTML=function(name){
   }
   if(LP_UI.formThema===name)h+=lpThemaFormHTML(name,null);
   if(l.length)h+='<div class="le-tg">'+l.map(function(x){ return leThemaKachel(x)+(LP_UI.openThema===x.t.id?'<div class="le-auf"><div class="le-nm" style="margin-bottom:6px">'+lpEsc(x.t.name)+'</div>'+lpThemaOpenHTML(x.t,f)+'</div>':''); }).join('')+'</div>';
-  else if(LP_UI.formThema!==name)h+='<div class="lp-mu">Noch keine Themen. Mit «+ Thema» legst du das erste an.</div>';
+  else if(LP_UI.formThema!==name)h+='<div class="lp-mu">Noch keine Themen. Gib Claude mit «Stoff» deine Folien oder Übungen, oder leg mit «+ Thema» selbst eines an.</div>';
   h+='</div>'; return h+(f&&f.labs?leLabsHTML(f):'');
 };
 
@@ -26725,7 +26729,7 @@ function lxOffen(fach){
   if(L.length)out.push({id:'labs:'+f.id,name:'Labs und Abgaben',due:'',l:L});
   return out;
 }
-function lxFaecher(){ var a=lpAktiveFaecher().slice(); lpEnsure().faecher.forEach(function(f){ var en=nrEntry(f.fach); if(a.indexOf(f.fach)<0&&f.fach!=='Fokus-Blöcke'&&(ppMods().some(function(m){return ppName(m)===f.fach&&m.status!=='bestanden';})||(en&&en.wdh)))a.push(f.fach); }); return a.filter(function(n){ return lxOffen(n).length; }); }
+function lxFaecher(){ var a=lpAktiveFaecher().slice(); lpEnsure().faecher.forEach(function(f){ var en=nrEntry(f.fach); if(a.indexOf(f.fach)<0&&f.fach!=='Fokus-Blöcke'&&(ppMods().some(function(m){return ppName(m)===f.fach&&m.status!=='bestanden';})||(en&&leFach(f.fach).status!=='ok')))a.push(f.fach); }); return a.filter(function(n){ return lxOffen(n).length; }); }
 function lxFach(b){ return b.lernFach||lxFaecher().find(function(n){ return lePasst(n,b.titel); })||''; }
 function lxMin(m){ var h=Math.floor(m/60), r=Math.round(m%60); return h?h+' h'+(r?' '+r:''):r+' Min'; }
 function lxVon(b){ var s={}; lxLinks(b).forEach(function(c){ s[c.lp]=c.text; }); return s; }
@@ -26927,6 +26931,277 @@ document.addEventListener('click',function(ev){
     case 'v-ok': return lxVOk();
   }
 },true);
+
+
+// ═══════════════════════════════════════════════════════════
+// STOFF AN CLAUDE — PDF, Fotos oder Text im Chat anhängen. Claude schlägt Themen und Aufgaben vor (thema_neu) und legt sie
+// in Lernblöcke (lernblock_stoff). Ausgeführt wird nur über die Karte. Die Dateien liegen nur im Arbeitsspeicher und gehen
+// nur an Anthropic; gespeichert wird bloss der Dateiname im Chat. Nach dem Anlegen der Themen fallen sie weg (jede Nachricht damit kostet).
+// ═══════════════════════════════════════════════════════════
+var STO={dat:[],laden:0,kand:[],max:40*1048576};
+var STO_TYP={thema_neu:1,thema_aendern:1,etappe_aendern:1,lernstoff_loeschen:1,lernblock_stoff:1};
+(function(){ var st=document.createElement('style'); st.textContent=[
+  '.sto-ch{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px 0}.sto-c{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:32px;padding:0 4px 0 10px;border-radius:9px;background:color-mix(in srgb,var(--c-accent) 14%,transparent);font-size:12px}.sto-c span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px}.sto-c button{width:32px;height:32px;border:0;background:transparent;color:inherit;font-size:15px;cursor:pointer}',
+  '.sto-an{min-width:44px;min-height:44px;border-radius:10px;border:1px solid var(--lp-border);background:transparent;color:var(--lp-text);font-size:19px;cursor:pointer}.sto-an:hover{border-color:var(--c-accent)}.sto-hin{flex-basis:100%;font-size:11px;color:var(--lp-muted)}'
+  ].join('\n'); document.head.appendChild(st); })();
+
+// ── Dateien lesen ──
+function stoLies(file,art){ return new Promise(function(ok,nein){ var r=new FileReader(); r.onload=function(){ ok(r.result); }; r.onerror=function(){ nein(new Error('nicht lesbar')); }; if(art==='text')r.readAsText(file); else r.readAsDataURL(file); }); }
+function stoBild(file){ return new Promise(function(ok,nein){ var u=URL.createObjectURL(file), im=new Image(); im.onerror=function(){ URL.revokeObjectURL(u); nein(new Error('Dieses Bildformat kann der Browser nicht lesen. Speichere es als JPG.')); }; im.onload=function(){ var k=Math.min(1,2000/Math.max(im.naturalWidth,im.naturalHeight)), c=document.createElement('canvas'); c.width=Math.max(1,Math.round(im.naturalWidth*k)); c.height=Math.max(1,Math.round(im.naturalHeight*k)); var x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg',.88)); }; im.src=u; }); }
+function stoDatei(file){
+  var n=String(file.name||'Datei'), t=String(file.type||''), text=/^text\//.test(t)||/\.(txt|md|csv|tex)$/i.test(n), pdf=t==='application/pdf'||/\.pdf$/i.test(n), bild=/^image\//.test(t)||/\.(jpe?g|png|webp|gif|heic)$/i.test(n);
+  if(!text&&!pdf&&!bild)return Promise.reject(new Error(/\.(pptx?|docx?|key|pages|odt|odp)$/i.test(n)?'Bitte zuerst als PDF speichern.':'Möglich sind PDF, Fotos und Textdateien.'));
+  if(file.size>STO.max)return Promise.reject(new Error('Die Datei ist zu gross (höchstens 40 MB).'));
+  if(text)return stoLies(file,'text').then(function(s){ return {name:n,groesse:file.size,block:{type:'document',source:{type:'text',media_type:'text/plain',data:String(s)||' '},title:n.slice(0,200)}}; });
+  if(pdf)return stoLies(file).then(function(s){ return {name:n,groesse:file.size,block:{type:'document',source:{type:'base64',media_type:'application/pdf',data:String(s).split(',')[1]||''},title:n.slice(0,200)}}; });
+  return stoBild(file).then(function(s){ var d=s.split(',')[1]; return {name:n,groesse:d.length*.75,block:{type:'image',source:{type:'base64',media_type:'image/jpeg',data:d}}}; });
+}
+function stoDazu(files){
+  var l=[].slice.call(files||[]); if(!l.length)return Promise.resolve(); STO.laden++; kcRender(true);
+  return l.reduce(function(p,f){ return p.then(function(){ return stoDatei(f).then(function(x){ var sum=STO.dat.reduce(function(a,y){return a+y.groesse;},0); if(sum+x.groesse>STO.max||STO.dat.length>=20){ showToast('Zusammen höchstens 20 Dateien und 40 MB. «'+f.name+'» fehlt.'); return; } x.id=uid(); STO.dat.push(x); }).catch(function(e){ showToast('«'+f.name+'»: '+((e&&e.message)||'nicht lesbar')); }); }); },Promise.resolve()).then(function(){ STO.laden--; if(KC.open)kcRender(true); });
+}
+function stoWaehle(){
+  var i=document.getElementById('sto-file'); if(i)i.remove(); i=document.createElement('input'); i.type='file'; i.id='sto-file'; i.multiple=true; i.accept='.pdf,application/pdf,image/*,.txt,.md,.csv,.tex'; i.style.display='none';
+  i.onchange=function(){ stoDazu(i.files); }; document.body.appendChild(i); i.click();
+}
+
+// ── Chat: Büroklammer, Dateiliste, Versand ──
+var _kcRender_sto=kcRender;
+kcRender=function(){
+  var r=_kcRender_sto.apply(this,arguments), i=KC.open&&document.getElementById('kc-in'); if(!i)return r; var z=i.parentNode, b=document.createElement('button');
+  b.type='button'; b.className='sto-an'; b.setAttribute('data-sto','datei'); b.setAttribute('aria-label','PDF, Foto oder Text anhängen'); b.title='PDF, Foto oder Text anhängen'; b.innerHTML='<i class="ti ti-paperclip"></i>'; z.insertBefore(b,i);
+  if(STO.dat.length||STO.laden){ var c=document.createElement('div'); c.className='sto-ch'; c.innerHTML=STO.dat.map(function(x){ return '<span class="sto-c"><span>'+lpEsc(x.name)+'</span><button type="button" data-sto="weg" data-id="'+lpEsc(x.id)+'" aria-label="'+lpEsc(x.name)+' entfernen">✕</button></span>'; }).join('')+(STO.laden?'<span class="le-sub">Wird gelesen …</span>':'')+'<span class="sto-hin">'+(STO.dat.some(function(x){return x.weg;})?'Geht mit jeder Nachricht nochmals mit und kostet jedes Mal. Mit ✕ entfernen, sobald du sie nicht mehr brauchst.':'Geht nur an Claude. In der App wird die Datei nicht gespeichert.')+'</span>'; z.parentNode.insertBefore(c,z); }
+  return r;
+};
+var _kcMsgHTML_sto=kcMsgHTML;
+kcMsgHTML=function(m){ var h=_kcMsgHTML_sto.apply(this,arguments); return m.role==='user'&&m.dateien?'<div style="display:flex;justify-content:flex-end;flex-wrap:wrap;gap:4px;margin-top:8px">'+m.dateien.map(function(n){ return '<span class="le-sub"><i class="ti ti-paperclip"></i> '+lpEsc(n)+'</span>'; }).join('')+'</div>'+h:h; };
+var _kcSend_sto=kcSend;
+kcSend=function(text){
+  if(STO.laden)return showToast('Die Datei wird noch gelesen.'); var neu=STO.dat.filter(function(x){return !x.weg;}); text=String(text||'').trim(); if(KC.busy)return;
+  if(!text&&neu.length)text='Mach aus diesen Unterlagen Themen und Aufgaben für meinen Lernplan und plane sie in meine Lernblöcke ein.';
+  var n=kcLoad().length, r=_kcSend_sto(text), m=kcLoad()[n]; if(m&&m.role==='user'&&neu.length){ m.dateien=neu.map(function(x){return x.name;}); neu.forEach(function(x){ x.weg=true; }); kcStore(); if(KC.open)kcRender(true); }
+  return r;
+};
+var _kcCall_sto=kcCall;
+kcCall=function(opts,cb){
+  if(KC._chat&&opts&&!opts.schema&&STO.dat.length&&Array.isArray(opts.messages)){
+    var l=opts.messages.slice(), i=l.length-1; while(i>=0&&l[i].role!=='user')i--;
+    if(i>=0&&typeof l[i].content==='string'){ var B=[]; STO.dat.forEach(function(x){ if(x.block.type==='image')B.push({type:'text',text:'Foto «'+x.name+'»:'}); B.push(Object.assign({},x.block)); }); B[B.length-1].cache_control={type:'ephemeral'}; B.push({type:'text',text:l[i].content}); l[i]={role:'user',content:B}; opts.messages=l; }
+  }
+  return _kcCall_sto(opts,cb);
+};
+var _kcFehler_sto=kcFehler;
+kcFehler=function(status,body){
+  var t=String((body&&body.error&&body.error.message)||'');
+  if(STO.dat.length&&status===400&&!/credit|balance/i.test(t)){ if(/password|encrypt/i.test(t))return 'Das PDF ist geschützt. Speichere es ohne Passwort und häng es nochmals an.'; if(/too long|pages|maximum|exceed/i.test(t))return 'Das ist zu viel auf einmal. Häng weniger Seiten an, zum Beispiel ein Kapitel.'; if(/pdf|document|image/i.test(t))return 'Claude konnte eine angehängte Datei nicht lesen. Entferne sie oder speichere sie neu als PDF.'; }
+  return _kcFehler_sto(status,body);
+};
+
+// ── Themen vorbereiten: gibt es das Thema schon, wird es ergänzt statt doppelt angelegt ──
+function stoS(x,n){ return String(x==null?'':x).replace(/\s+/g,' ').trim().slice(0,n||120); }
+function stoMin(x){ var m=Math.round(+x); return m>=5&&m<=300?m:45; }
+function stoThemen(a){
+  var o={fach:leFachSuche(a.fach),name:stoS(a.name),bis:a.bis?String(a.bis):'',et:[],ap:[],t:null,problem:''}; if(!o.fach){ o.problem='Fach «'+stoS(a.fach)+'» nicht gefunden'; return o; } if(!o.name){ o.problem='Name des Themas fehlt'; return o; }
+  if(o.bis&&!kcIsD(o.bis)){ o.problem='Datum ungültig'; return o; }
+  var f=lpFach(o.fach,false); o.t=f?lpThemenOf(f.id).find(function(t){return leNorm(t.name)===leNorm(o.name);})||null:null;
+  (Array.isArray(a.etappen)?a.etappen:[]).forEach(function(e){ var x=e&&typeof e==='object'?e:{titel:e}, ti=stoS(x.titel); if(ti)o.et.push({titel:ti,min:stoMin(x.minuten)}); });
+  (Array.isArray(a.aufgaben)?a.aufgaben:[]).forEach(function(g){ var q=stoS(g&&g.quelle,60), n=g&&g.nummern; if(!q||n==null)return; var p=apParse(q.replace(/:/g,' ')+': '+(Array.isArray(n)?n.join(','):n)); if(p)p.nummern.forEach(function(y){ o.ap.push({q:p.quelle,n:stoS(y,30)}); }); });
+  o.pool=o.t?lpModus(o.t)==='pool':!o.et.length&&!!o.ap.length;
+  if(o.pool&&o.et.length)o.problem='«'+o.name+'» besteht aus Aufgaben. Etappen brauchen ein eigenes Thema';
+  if(!o.pool&&o.ap.length){ var g={}; o.ap.forEach(function(x){ (g[x.q]=g[x.q]||[]).push(x.n); }); Object.keys(g).forEach(function(q){ o.et.push({titel:q+', Aufgaben '+(g[q].length>4?g[q][0]+' bis '+g[q][g[q].length-1]:g[q].join(', ')),min:Math.min(300,20*g[q].length)}); }); o.ap=[]; }
+  var hat=o.t?(o.pool?lpAufgabenOf(o.t.id).map(function(x){return leNorm(x.quelle+' '+x.nummer);}):lpEtappenOf(o.t.id).map(function(x){return leNorm(x.titel);})):[], neu=function(k){ if(hat.indexOf(k)>=0)return false; hat.push(k); return true; };
+  o.et=o.et.filter(function(x){return neu(leNorm(x.titel));}); o.ap=o.ap.filter(function(x){return neu(leNorm(x.q+' '+x.n));});
+  if(!o.problem&&!o.et.length&&!o.ap.length)o.problem=o.t?'steht schon alles im Lernplan':'enthält weder Etappen noch Aufgaben';
+  if(!o.problem&&(o.et.length>30||o.ap.length>120))o.problem='zu viele Posten für ein Thema';
+  return o;
+}
+function stoPosten(o){ return o.et.map(function(x){ return {name:x.titel,text:o.name+': '+x.titel,min:x.min}; }).concat(o.ap.map(function(x){ return {name:x.q+' · '+x.n,text:o.name+': '+x.q+' · '+x.n,min:20}; })); }
+// Angaben von Claude (Kennung, «Thema: Posten» oder ganzes Thema) auflösen; «kand» sind Themen, die dieselbe Karte erst anlegt
+function stoStoff(fach,liste){
+  var r={da:[],spaeter:[],fehlt:[]}, G=lxOffen(fach).map(function(g){ return {id:g.id,name:g.name,l:g.l}; });
+  STO.kand.forEach(function(a){ var o=stoThemen(a); if(!o.problem&&o.fach===fach)G.push({name:o.name,l:stoPosten(o)}); });
+  (Array.isArray(liste)?liste:[]).forEach(function(s){
+    s=stoS(s,240).replace(/^#/,''); var k=leNorm(s), hit=[]; if(!k)return;
+    G.forEach(function(g){ if(g.id===s||leNorm(g.name)===k)hit=hit.concat(g.l); }); if(!hit.length)G.forEach(function(g){ hit=hit.concat(g.l.filter(function(x){ return (x.ref&&x.ref.slice(2)===s)||leNorm(x.text)===k; })); });
+    if(!hit.length){ var n=[]; G.forEach(function(g){ n=n.concat(g.l.filter(function(x){return leNorm(x.name)===k;})); }); if(n.length===1)hit=n; }
+    if(!hit.length)r.fehlt.push(s); hit.forEach(function(x){ var z=x.ref?r.da:r.spaeter; if(!z.some(function(y){return y.text===x.text;}))z.push(x); });
+  });
+  return r;
+}
+function stoObj(id){ var t=lpThema(id); if(t)return {k:'t',o:t,name:t.name}; var e=lpEtappe(id); if(e)return {k:'e',o:e,name:e.titel}; var a=kcPool(id); return a?{k:'a',o:a,name:a.quelle+' · '+a.nummer}:null; }
+
+// ── Aktionen für die Karte ──
+var _kcAktInfo_sto=kcAktInfo;
+kcAktInfo=function(a){
+  if(!a||!STO_TYP[a.typ])return _kcAktInfo_sto(a);
+  var o={text:'',sub:'',problem:'',loeschen:false}, g=stoS(a.grund,200), x, r, b, k, td=today();
+  if(a.typ==='thema_neu'){
+    x=stoThemen(a); o.problem=x.problem; o.text=(x.t?'Thema ergänzen: ':'Neues Thema: ')+(x.fach||stoS(a.fach))+' › '+x.name; r=stoPosten(x);
+    o.sub=r.length+(x.pool?' Aufgabe'+(r.length===1?'':'n'):' Etappe'+(r.length===1?'':'n'))+(r.length?': '+r.slice(0,6).map(function(y){return y.name;}).join(', ')+(r.length>6?' und '+(r.length-6)+' weitere':''):'')+(x.bis?' · bis '+lpFmt(x.bis):'');
+  } else if(a.typ==='lernblock_stoff'){
+    b=a.id?wpFind(a.id):null; var f=leFachSuche(a.fach)||(b&&lxFach(b))||'', neu=!a.id, ta=b?b.tag:a.tag, s=b?b.start:a.start, e=b?b.ende:a.ende, zeit=kcIsD(ta)&&kcIsT(s)&&kcIsT(e);
+    o.text=(neu?'Neuer Lernblock':'Lernblock')+(zeit?' '+kcBFmt(ta,s,e):'')+(b?' «'+b.titel+'»':f?' · '+f:'');
+    if(a.id&&!b)o.problem='Block nicht gefunden'; else if(!f)o.problem='Fach fehlt oder unbekannt'; else if(!zeit)o.problem='Angaben unvollständig'; else if(b&&!wbIstLernBlock(b))o.problem='ist kein Lernblock'; else if(b&&b.status!=='offen')o.problem='Block ist schon abgeschlossen'; else if(ta<td)o.problem='liegt in der Vergangenheit'; else if(neu&&lpT2M(e)<=lpT2M(s))o.problem='Ende liegt vor dem Start';
+    if(!o.problem){ r=stoStoff(f,a.stoff); var L=r.da.concat(r.spaeter), sum=L.reduce(function(q,y){return q+y.min;},0), dauer=b?wpDurMin(b):lpT2M(e)-lpT2M(s);
+      if(!L.length)o.problem=r.fehlt.length?'nicht im Lernplan: '+r.fehlt.slice(0,3).join(', '):'kein Stoff angegeben';
+      else { o.sub=L.slice(0,6).map(function(y){return y.text;}).join(', ')+(L.length>6?' und '+(L.length-6)+' weitere':'')+' · etwa '+lxMin(sum)+' von '+lxMin(dauer)+(r.fehlt.length?' · nicht gefunden: '+r.fehlt.slice(0,3).join(', '):''); if(neu&&(k=kcUeberschn(a.tag,a.start,a.ende,null))){ o.warnung=true; o.sub+=' · Achtung: überschneidet sich mit «'+k.titel+'» ('+k.start+'–'+k.ende+'), darum nicht vorgehakt'; } } }
+  } else {
+    x=stoObj(a.id); if(!x){ o.text='Lernplan ändern'; o.problem='Eintrag nicht gefunden'; }
+    else if(a.typ==='lernstoff_loeschen'){ o.loeschen=true; var c=x.k==='t'?lpEtappenOf(x.o.id).length+lpAufgabenOf(x.o.id).length:0; o.text=(x.k==='t'?'Thema löschen: ':'Aus dem Lernplan löschen: ')+x.name; o.sub=c?'mit '+c+' Etappen oder Aufgaben':''; }
+    else if(a.typ==='thema_aendern'){ var T=[]; if(x.k!=='t')o.problem='ist kein Thema'; else { if(a.name&&stoS(a.name)!==x.o.name)T.push('Name «'+stoS(a.name)+'»'); if(a.bis!=null&&String(a.bis)!==(x.o.meilenstein||'')){ if(a.bis&&!kcIsD(a.bis))o.problem='Datum ungültig'; else T.push(a.bis?'bis '+lpFmt(a.bis):'kein Datum'); } if(!T.length&&!o.problem)o.problem='ändert nichts'; } o.text='Thema «'+x.name+'»: '+(T.join(' · ')||'keine Änderung'); }
+    else { var E=[]; if(x.k!=='e')o.problem='ist keine Etappe'; else { if(a.titel&&stoS(a.titel)!==x.o.titel)E.push('Titel «'+stoS(a.titel)+'»'); if(a.minuten!=null&&stoMin(a.minuten)!==x.o.dauerMin)E.push(stoMin(a.minuten)+' Min'); if(!E.length)o.problem='ändert nichts'; } o.text='Etappe «'+x.name+'»: '+(E.join(' · ')||'keine Änderung'); }
+  }
+  if(g)o.sub=(o.sub?o.sub+' · ':'')+g; return o;
+};
+var _kcAktRun_sto=kcAktRun;
+kcAktRun=function(a,days){
+  if(!a||!STO_TYP[a.typ])return _kcAktRun_sto(a,days);
+  var L=lpEnsure(), x, b, snap;
+  if(a.typ==='thema_neu'){
+    x=stoThemen(a); if(x.problem)throw new Error(x.problem); var akt0=L.settings.aktiveFaecher?L.settings.aktiveFaecher.slice():null, m=ppMods().find(function(y){return ppName(y)===x.fach;}), f, t=x.t, u={typ:'sto_thema',neu:!t,ids:[]};
+    if(m)ppActivate(m); f=lpFach(x.fach,true); if(lpAktiveFaecher().indexOf(x.fach)<0){ var cur=lpAktiveFaecher().concat(x.fach); L.settings.aktiveFaecher=ALL_FAECHER.filter(function(n){return cur.indexOf(n)>=0;}); }
+    if(!t){ t={id:uid(),fachId:f.id,name:x.name,modus:x.pool?'pool':'konzept',minimum:stoS(a.minimum,160),aufwandMin:0,meilenstein:x.bis,reihenfolge:L.themen.filter(function(y){return y.fachId===f.id;}).reduce(function(q,y){return Math.max(q,y.reihenfolge||0);},0)+1,ts:Date.now()}; L.themen.push(t); } else if(x.bis&&x.bis!==t.meilenstein){ u.bis=t.meilenstein||''; t.meilenstein=x.bis; lpTouch(t); }
+    x.et.forEach(function(e){ var vor=L.etappen.length; lpNewEtappe(t.id,e.titel,e.min); u.ids.push(L.etappen[vor].id); }); var P=lpAufgaben(), n0=P.length; if(x.ap.length)x.ap.forEach(function(p){ apAdd(t.id,p.q,[p.n],true); }); lpAufgaben().slice(n0).forEach(function(p){ u.ids.push(p.id); });
+    u.t=t.id; u.akt=akt0; u.fach=x.fach; return {undo:u};
+  }
+  if(a.typ==='lernblock_stoff'){
+    b=a.id?wpFind(a.id):null; var fa=leFachSuche(a.fach)||(b&&lxFach(b)), neu=!b, sel; snap=b?pdSnap(b):null;
+    var r=stoStoff(fa,a.stoff); if(!r.da.length)throw new Error('Stoff nicht im Lernplan');
+    if(neu){ b=wpNew({tag:a.tag,start:a.start,ende:a.ende,titel:stoS(a.titel)||fa,kategorie:'lernen',typ:'aufgabe',quelle:'ki'}); b.bereich=nrEntry(fa)?'studium':'ppl'; wpAdd(b); }
+    sel=a.ersetzen===true?{}:lxVon(b); lxLinks(b).forEach(function(c){ if(c.done)sel[c.lp]=c.text; }); r.da.forEach(function(y){ sel[y.ref]=y.text; }); lxSetze(b,sel,fa); days[b.tag]=1;
+    return {undo:neu?{typ:'block_weg',id:b.id}:{typ:'sto_block',snap:snap}};
+  }
+  x=stoObj(a.id); snap=pdSnap(x.o);
+  if(a.typ==='thema_aendern'){ if(a.name)x.o.name=stoS(a.name); if(a.bis!=null)x.o.meilenstein=String(a.bis); lpTouch(x.o); return {undo:{typ:'sto_feld',snap:snap}}; }
+  if(a.typ==='etappe_aendern'){ if(a.titel)x.o.titel=stoS(a.titel); if(a.minuten!=null)x.o.dauerMin=stoMin(a.minuten); lpTouch(x.o); return {undo:{typ:'sto_feld',snap:snap}}; }
+  var et=x.k==='t'?lpEtappenOf(x.o.id).map(pdSnap):x.k==='e'?[snap]:[], ap=x.k==='t'?lpAufgabenOf(x.o.id).map(pdSnap):x.k==='a'?[snap]:[]; stoWeg(x.k==='t'?x.o.id:'',et.concat(ap).map(function(y){return y.id;}));
+  return {undo:{typ:'sto_wieder',t:x.k==='t'?snap:null,et:et,ap:ap}};
+};
+function stoWeg(tid,ids){
+  var L=lpEnsure(); ids.forEach(function(i){ var e=lpEtappe(i); if(e)lpRemoveEtappe(e); else markDeleted(i); }); D.lpAufgaben=lpAufgaben().filter(function(a){return ids.indexOf(a.id)<0;});
+  if(tid){ markDeleted(tid); L.themen=L.themen.filter(function(t){return t.id!==tid;}); if(LP_UI.openThema===tid)LP_UI.openThema=null; }
+  lxBloecke(today(),function(b){ if(!lxLinks(b).some(function(c){return !c.done&&ids.indexOf(c.lp.slice(2))>=0;}))return; b.checkliste=pkItems(b).filter(function(c){ return !c.lp||c.done||ids.indexOf(c.lp.slice(2))<0; }); if(!b.checkliste.length)delete b.checkliste; lpTouch(b); }); LX.memo=null;
+}
+var _kcUndoRun_sto=kcUndoRun;
+kcUndoRun=function(u,days){
+  if(!u||String(u.typ).indexOf('sto_')!==0)return _kcUndoRun_sto(u,days); var L=lpEnsure(), o;
+  if(u.typ==='sto_block'){ o=wpFind(u.snap.id); if(o){ pdRestore(o,u.snap); lpTouch(o); days[o.tag]=1; } }
+  else if(u.typ==='sto_feld'){ o=stoObj(u.snap.id); if(o){ pdRestore(o.o,u.snap); lpTouch(o.o); } }
+  else if(u.typ==='sto_thema'){ var t=lpThema(u.t), rest=t?lpEtappenOf(t.id).concat(lpAufgabenOf(t.id)).filter(function(x){return u.ids.indexOf(x.id)<0;}).length:0; if(t&&u.bis!=null){ t.meilenstein=u.bis; lpTouch(t); } stoWeg(u.neu&&!rest?u.t:'',u.ids); if(u.akt&&u.neu&&u.akt.indexOf(u.fach)<0&&!lpThemenOf((lpFach(u.fach,false)||{}).id).length)L.settings.aktiveFaecher=u.akt; }
+  else if(u.typ==='sto_wieder'){   // gelöschte Kennungen bleiben wegen des Syncs gesperrt, darum neue
+    var tid=u.t?uid():'', frisch=function(x){ var y=pdSnap(x); y.id=uid(); y.ts=Date.now(); if(tid)y.themaId=tid; (y.checkpoints||[]).forEach(function(c){c.id=uid();}); return y; }; if(u.t){ var nt=pdSnap(u.t); nt.id=tid; nt.ts=Date.now(); L.themen.push(nt); } u.et.forEach(function(x){ L.etappen.push(frisch(x)); }); u.ap.forEach(function(x){ lpAufgaben().push(frisch(x)); }); }
+  LX.memo=null;
+};
+var _kcNachAenderung_sto=kcNachAenderung;
+kcNachAenderung=function(days){ LX.memo=null; _kcNachAenderung_sto(days); leNeu(); };
+// Themen zuerst, damit Lernblöcke derselben Karte sie finden; vor dem Ausführen zählen sie als «kommt noch»
+function stoKand(L){ return L.filter(function(a){ return a&&a.typ==='thema_neu'; }); }
+var _kcKarteParse_sto=kcKarteParse;
+kcKarteParse=function(text){
+  var alt=STO.kand, i=String(text||'').indexOf('```aenderungen'), K; try{ var j=text.indexOf('```',i+14), o=i<0?null:JSON.parse(text.slice(i+14,j<0?text.length:j)); STO.kand=stoKand(Array.isArray(o)?o:(o&&o.aktionen)||[]); }catch(e){ STO.kand=[]; }
+  try{ K=_kcKarteParse_sto(text); }finally{ STO.kand=alt; }
+  if(K&&K.items&&K.items.some(function(x){return x.a&&x.a.typ==='lernblock_stoff';}))K.items=K.items.filter(function(x){return x.a&&x.a.typ==='thema_neu';}).concat(K.items.filter(function(x){return !x.a||x.a.typ!=='thema_neu';}));
+  return K;
+};
+var _kcKarteHTML_sto=kcKarteHTML;
+kcKarteHTML=function(m){ var alt=STO.kand; STO.kand=m.karte&&m.karte.status==='offen'&&!m.karte.laeuft?stoKand(m.karte.items.map(function(x){return x.a;})):[]; try{ return _kcKarteHTML_sto.apply(this,arguments); }finally{ STO.kand=alt; } };
+var _kcKarteRun_sto=kcKarteRun;
+kcKarteRun=function(mi){
+  STO.kand=[]; var r=_kcKarteRun_sto.apply(this,arguments), K=(kcLoad()[mi]||{}).karte;
+  if(K&&K.items&&K.items.some(function(x){return x.a&&x.a.typ==='thema_neu'&&x.status==='ok';})&&STO.dat.some(function(x){return x.weg;})){ STO.dat=STO.dat.filter(function(x){return !x.weg;}); if(KC.open)kcRender(true); }
+  return r;
+};
+
+// ── Lese-Werkzeuge: ganzer Lernstoff eines Fachs, Lernblöcke mit freier Zeit und Belastung pro Tag ──
+KC_TOOLS.push(
+  {name:'listLernstoff',description:'Lernplan mit Kennungen. Ohne fach: alle Fächer mit Prüfungsdatum und Zahl der offenen Posten. Mit fach: alle Themen mit Etappen, Aufgaben und Labs, Dauer in Minuten, Stand und wann sie geplant sind.',input_schema:{type:'object',properties:{fach:{type:'string'}}}},
+  {name:'listLernbloecke',description:'Pro Tag zwischen von und bis (höchstens 62 Tage): Lernblöcke mit Kennung, Dauer und bereits gewähltem Stoff, Minuten Dienst und Unterricht, Ende des letzten festen Termins und freie Zeiten ab 45 Minuten (07:00–22:00).',input_schema:{type:'object',properties:{von:{type:'string',description:'JJJJ-MM-TT'},bis:{type:'string',description:'JJJJ-MM-TT'}},required:['von','bis']}});
+function stoFrei(d){ var o=lnOccupied(d).map(function(x){return x.slice();}).sort(function(a,b){return a[0]-b[0];}), p=420, out=[]; wpBlocksOn(lpAdd(d,-1)).forEach(function(b){ if(b.endTag===d&&b.status!=='verschoben')p=Math.max(p,lpT2M(b.ende)); }); o.concat([[1320,1320]]).forEach(function(x){ if(Math.min(x[0],1320)-p>=45)out.push(wpM2T(p)+'–'+wpM2T(Math.min(x[0],1320))); p=Math.max(p,x[1]); }); return out; }
+function stoTag(d){
+  var fest=wpBlocksOn(d).filter(function(b){ return b.tag===d&&b.status!=='verschoben'&&b.typ!=='fenster'&&['uni','arbeit','fliegen','reise'].indexOf(b.kategorie)>=0; });
+  return {tag:d,wochentag:lpDayLbl(d),freier_tag:lpWd(d)===+cfg('zeiten.freierTag')||undefined,dienst_unterricht_min:fest.reduce(function(a,b){return a+wpDurMin(b);},0),letzter_fester_termin_bis:fest.map(function(b){return b.ende;}).sort().pop(),
+    lernbloecke:wpBlocksOn(d).filter(function(b){ return b.tag===d&&wbIstLernBlock(b)&&b.status!=='verschoben'&&!b.pruefDatum; }).map(function(b){ return {id:b.id,start:b.start,ende:b.ende,minuten:wpDurMin(b),titel:b.titel,fach:lxFach(b)||undefined,status:b.status,stoff:lxLinks(b).map(function(c){return c.text+(c.done?' (geschafft)':'');})}; }),frei:stoFrei(d)};
+}
+var _kcToolRun_sto=kcToolRun;
+kcToolRun=function(name,inp){
+  inp=inp||{};
+  if(name==='listLernbloecke'){ if(!kcIsD(inp.von)||!kcIsD(inp.bis)||inp.bis<inp.von)return {fehler:'von und bis als JJJJ-MM-TT angeben'}; var out=[], b=lpDayDiff(inp.von,inp.bis)>61?lpAdd(inp.von,61):inp.bis; for(var d=inp.von;d<=b;d=lpAdd(d,1))out.push(stoTag(d)); return {tage:out}; }
+  if(name!=='listLernstoff')return _kcToolRun_sto(name,inp);
+  var alle=nrModules().map(function(m){return m.fach;}).concat(ppMods().map(ppName)), pr=function(f){ var t=leTerminLesen(f,'sep'), z=leTerminLesen(f,'zp'); return {pruefung:t.datum||undefined,pruefung_platzhalter:t.prov||undefined,zwischenpruefung:z.datum||undefined}; };
+  if(!inp.fach)return {faecher:alle.map(function(f){ return Object.assign({fach:f,themen_offen:lxOffen(f).length,posten_offen:lxOffen(f).reduce(function(a,g){return a+g.l.length;},0)},pr(f)); })};
+  var f=leFachSuche(inp.fach), F=f&&lpFach(f,false); if(!f)return {fehler:'Fach nicht gefunden',faecher:alle}; if(!F)return Object.assign({fach:f,themen:[]},pr(f));
+  return Object.assign({fach:f,themen:lpThemenOf(F.id).map(function(t){ var m=lpModus(t), P=m==='pool'; return {id:t.id,name:t.name,bis:t.meilenstein||undefined,art:P?'aufgaben':'etappen',posten:(P?lpAufgabenOf(t.id):lpEtappenOf(t.id)).map(function(x){ var r=(P?'a:':'e:')+x.id; return {id:x.id,name:P?x.quelle+' · '+x.nummer:x.titel,minuten:P?20:(x.dauerMin||45),erledigt:lxFertigRef(r,x),geplant:lxWann(r)||undefined}; })}; }),
+    labs:lpLabsOf(F.id).map(function(l){ return {id:l.id,name:l.titel,abgabe:labDue(l)||undefined,erledigt:lxFertigRef('l:'+l.id,l),geplant:lxWann('l:'+l.id)||undefined}; })},pr(f));
+};
+var _kcAendPrompt_sto=kcAendPrompt;
+kcAendPrompt=function(){ return _kcAendPrompt_sto()+'\n\nLERNSTOFF: Der Nutzer kann PDF, Fotos und Text anhängen (Folien, Übungsserien, Skripte). Daraus baust du seinen Lernplan. Diese Aktionen gehen nur über den «aenderungen»-Block, nicht über applyBatch:\n'
+  +'- thema_neu: fach, name, dazu entweder etappen (Liste von {titel, minuten}, für Theorie, 3 bis 6 kleine Schritte von 20 bis 60 Minuten) oder aufgaben (Liste von {quelle, nummern}, z. B. {"quelle":"Serie 5","nummern":"1-8"} oder "1a-1d, 2"); freiwillig bis (JJJJ-MM-TT) und minimum (was mindestens sitzen muss). Gibt es das Thema schon, wird es ergänzt.\n'
+  +'- lernblock_stoff: fach, stoff (Liste: Kennung eines Postens, genau «Thema: Posten» oder der Name eines ganzen Themas) und entweder id eines bestehenden Lernblocks oder tag, start, ende für einen neuen; freiwillig titel, ersetzen (true = bisher gewählten, noch offenen Stoff ersetzen). Aufgaben heissen als Posten «Quelle · Nummer», z. B. «Taylorreihen: Serie 5 · 3».\n'
+  +'- thema_aendern: id, name und/oder bis\n- etappe_aendern: id, titel und/oder minuten\n- lernstoff_loeschen: id (Thema, Etappe oder Aufgabe), nur wenn er es verlangt\n'
+  +'Vorgehen: 1. Lies mit listLernstoff, was es im Fach schon gibt, und verwende bestehende Themennamen. 2. Nimm Themen, Serien und Aufgabennummern nur aus den Unterlagen, erfinde keine; was unleserlich ist, sagst du. Ist das Fach nicht klar, frag zuerst. 3. Wenn er auch einplanen will, lies listLernbloecke und verteile: bestehende leere Lernblöcke zuerst, neue nur in freien Zeiten. An Tagen mit langem Dienst oder viel Unterricht höchstens ein kurzer Block (bis 45 Minuten) oder nichts, dafür an leichteren Tagen länger; freien Tag frei lassen. Pro Block nur so viel Stoff, wie in die Zeit passt, eine Aufgabe zählt etwa 20 Minuten. Schwieriges früh, vor der Prüfung einige Tage zum Wiederholen frei lassen; ist das Datum ein Platzhalter, sag das. 4. Themen und Lernblöcke gehören in denselben Block, Themen zuerst. Im Text nur zwei bis vier kurze Sätze, die Einzelheiten stehen in der Karte.'; };
+
+// ── Einstieg auf der Fachseite ──
+function stoStart(fach){
+  KC.open=true; kcRender(); var i=document.getElementById('kc-in'); if(!i)return; if(!i.value.trim())i.value='Mach aus diesen Unterlagen Themen und Aufgaben für «'+fach+'» und plane sie in meine Lernblöcke ein.'; stoWaehle();
+}
+document.addEventListener('click',function(ev){
+  var n=ev.target.closest&&ev.target.closest('[data-kc="neu"]'); if(n)STO.dat=[];
+  var el=ev.target.closest&&ev.target.closest('[data-sto]'); if(!el)return; ev.preventDefault(); ev.stopPropagation(); var a=el.getAttribute('data-sto');
+  if(a==='datei')return stoWaehle();
+  if(a==='weg'){ STO.dat=STO.dat.filter(function(x){return x.id!==el.getAttribute('data-id');}); return kcRender(true); }
+  if(a==='fach')return stoStart(el.getAttribute('data-fach'));
+},true);
+
+
+// ═══════════════════════════════════════════════════════════
+// ROUTINEN IM PLAN — gefundene Routinen übernehmen, mit einer gespeicherten verbinden (r.auch = weitere Namen) oder ablehnen (cfg rt.weg)
+// ═══════════════════════════════════════════════════════════
+CFG_DEFAULTS['rt.weg']=[]; CFG_META['rt.weg']={gruppe:'Anzeige',label:'Abgelehnte Routine-Vorschläge'};
+CFG_VALIDATE['rt.weg']=function(v){ return Array.isArray(v)?null:'Liste erwartet.'; };
+function afRtN(s){ return String(s||'').trim().toLowerCase(); }
+var _afRtFehlt_rv=afRtFehlt;
+afRtFehlt=function(alle){
+  var hat={}; wpRoutinen().forEach(function(r){ (r.auch||[]).forEach(function(n){ hat[n]=1; }); }); if(alle!=='weg')(cfg('rt.weg')||[]).forEach(function(n){ hat[n]=1; });
+  return _afRtFehlt_rv().filter(function(x){ return !hat[afRtN(x.name)]; });
+};
+// Wer die gespeicherte Routine ändert, erreicht auch Blöcke mit einem verbundenen Namen
+var _afRtBloecke_rv=afRtBloecke;
+afRtBloecke=function(name){ var r=wpEnsure().routinen.find(function(x){ return afRtN(x.name)===afRtN(name); }), o=_afRtBloecke_rv(name); ((r&&r.auch)||[]).forEach(function(n){ _afRtBloecke_rv(n).forEach(function(b){ if(o.indexOf(b)<0)o.push(b); }); }); return o; };
+function afRtWegHTML(){
+  var w=cfg('rt.weg')||[], l=w.length?afRtFehlt('weg').filter(function(x){ return w.indexOf(afRtN(x.name))>=0; }):[]; if(!l.length)return '';
+  return '<details class="af-rvw"><summary>'+l.length+' abgelehnt</summary>'+l.map(function(x){ return '<div class="af-row"><div class="af-tx"><b>'+lpEsc(x.name)+'</b></div><button type="button" class="af-k" data-af="rt-doch" data-id="'+lpEsc(x.b.id)+'">Wieder zeigen</button></div>'; }).join('')+'</details>';
+}
+function afRtNein(b){
+  var n=afRtN(b.titel), alt=(cfg('rt.weg')||[]).slice(); if(alt.indexOf(n)>=0)return; setCfg('rt.weg',alt.concat(n),'routinen'); afSichern();
+  pdUndoPush('«'+b.titel.trim()+'» abgelehnt, die Blöcke bleiben im Plan',function(){ afRtDoch(b); });
+}
+function afRtDoch(b){ var n=afRtN(b.titel); setCfg('rt.weg',(cfg('rt.weg')||[]).filter(function(x){ return x!==n; }),'routinen'); afSichern(); }
+// ähnlichste Routine zuerst: gemeinsame Punkte und Wortanfang im Namen
+function afRtNah(b){
+  var p=(b.checkliste||[]).map(function(c){ return leNorm(c.text); }), n=leNorm(b.titel), wert=function(r){ var rn=leNorm(r.name), it=r.items.map(leNorm), g=p.filter(function(x){ return it.indexOf(x)>=0; }).length; return g/Math.max(1,Math.min(p.length,it.length))+(rn&&(n.indexOf(rn)>=0||rn.indexOf(n)>=0)?1:0); };
+  return wpRoutinen().map(function(r){ return {r:r,w:wert(r)}; }).sort(function(a,b2){ return b2.w-a.w||a.r.name.localeCompare(b2.r.name); }).map(function(x){ return x.r; });
+}
+function afRtPunkte(b,r){ var p=b.checkliste.map(function(c){ return c.text; }), k=r.items.map(leNorm); return {alt:r.items.slice(),plan:p,alle:r.items.concat(p.filter(function(t){ return k.indexOf(leNorm(t))<0; }))}; }
+function afRtVerbDlg(id){
+  var b=wpFind(id), L=b?afRtNah(b):[]; if(!b)return; if(!L.length)return showToast('Es gibt noch keine gespeicherte Routine zum Verbinden.');
+  syModal('af-dlg','<div class="lp-cap" style="margin-bottom:6px">VERBINDEN</div><div style="font-size:16px;margin-bottom:12px">«'+lpEsc(b.titel.trim())+'» ist dasselbe wie …</div><div class="af-form"><label>Gespeicherte Routine<select class="lp-in" id="af-rv-r" data-b="'+lpEsc(id)+'">'+L.map(function(r){ return '<option value="'+lpEsc(r.id)+'">'+lpEsc(r.name)+'</option>'; }).join('')+'</select></label><div id="af-rv-p"></div></div>'
+    +'<div class="lp-row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button type="button" class="lp-btn gray" data-af="zu">Abbrechen</button><button type="button" class="lp-btn fill" data-af="rt-verb-ok" data-id="'+lpEsc(id)+'">Verbinden</button></div>'); afRtVerbWahl();
+}
+function afRtVerbWahl(){
+  var s=document.getElementById('af-rv-r'), z=document.getElementById('af-rv-p'), b=s&&wpFind(s.getAttribute('data-b')), r=s&&wpEnsure().routinen.find(function(x){ return x.id===s.value; }); if(!b||!r||!z)return; var P=afRtPunkte(b,r), m=(document.querySelector('[name="af-rv"]:checked')||{}).value||'alt';
+  z.innerHTML='<div class="lp-mu" style="font-size:13px;margin-bottom:4px">Welche Punkte gelten?</div>'+[['alt','Gespeicherte Liste'],['plan','Liste aus dem Plan'],['alle','Beide zusammen']].map(function(o){ return '<label class="af-rv"><input type="radio" name="af-rv" value="'+o[0]+'"'+(o[0]===m?' checked':'')+'><span><b>'+o[1]+' · '+P[o[0]].length+'</b><small>'+lpEsc(P[o[0]].join(', '))+'</small></span></label>'; }).join('')+'<div class="lp-mu" style="font-size:12px;margin-top:8px">Gilt für offene Blöcke ab heute. Vergangene und angefangene bleiben, wie sie sind.</div>';
+}
+function afRtVerbinden(id){
+  var b=wpFind(id), s=document.getElementById('af-rv-r'), r=b&&s&&wpEnsure().routinen.find(function(x){ return x.id===s.value; }); if(!r)return;
+  var m=(document.querySelector('[name="af-rv"]:checked')||{}).value||'alt', it=afRtPunkte(b,r)[m], n=afRtN(b.titel), name=b.titel.trim(), alt=pdSnap(r);
+  // ändert sich die gespeicherte Liste, gelten die Punkte auch für ihre bisherigen Blöcke
+  var B=afRtBloecke(name); if(m!=='alt')afRtBloecke(r.name).forEach(function(x){ if(B.indexOf(x)<0&&(x.checkliste||[]).map(function(c){ return c.text; }).join('\n')===alt.items.join('\n'))B.push(x); }); var bs=B.map(pdSnap);
+  r.items=it.slice(); r.auch=(r.auch||[]).filter(function(x){ return x!==n; }).concat(n); r.ts=Date.now();
+  B.forEach(function(x){ x.titel=r.name; wpRoutineSetItems(x,it); lpTouch(x); }); afZu(); afSichern(); try{ wpRender(); }catch(e){}
+  pdUndoPush('Mit «'+r.name+'» verbunden'+(B.length?', '+B.length+(B.length===1?' Block':' Blöcke')+' angepasst':''),function(){ var c=wpEnsure().routinen.find(function(x){ return x.id===r.id; }); if(c){ pdRestore(c,alt); c.ts=Date.now(); } bs.forEach(function(y){ var x=wpFind(y.id); if(x){ pdRestore(x,y); lpTouch(x); } }); afSichern(); try{ wpRender(); }catch(e){} });
+}
+document.addEventListener('change',function(ev){ if(ev.target&&ev.target.id==='af-rv-r')afRtVerbWahl(); });
+(function(){ var st=document.createElement('style'); st.textContent='.af-rvb{display:flex;gap:8px;flex-wrap:wrap}@media(max-width:640px){.af-row.rv{flex-wrap:wrap;padding:8px 0 12px}.af-row.rv .af-tx{flex-basis:100%}.af-rvb{width:100%}.af-rvb .af-k{flex:1}}.af-rvw summary{min-height:44px;display:flex;align-items:center;font-size:13px;color:var(--lp-muted);cursor:pointer}.af-form label.af-rv{flex-direction:row;align-items:flex-start;gap:10px;padding:9px 0;border-top:1px solid var(--lp-border);color:var(--lp-text);cursor:pointer}.af-rv input{margin-top:3px}.af-rv span{min-width:0}.af-rv b{display:block;font-size:14px;font-weight:500}.af-rv small{display:block;font-size:12px;color:var(--lp-muted);overflow-wrap:anywhere}'; document.head.appendChild(st); })();
 
 
 // ═══════════════════════════════════════════════════════════
