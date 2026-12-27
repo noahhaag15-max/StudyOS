@@ -27736,6 +27736,46 @@ document.addEventListener('click',function(ev){
   +'#sb-nav-foot .sb-item[data-area="lagebericht"]{opacity:.75}#sb-nav-foot .sb-item[data-area="lagebericht"]:hover{opacity:1}'; document.head.appendChild(st); })();
 
 // ═══════════════════════════════════════════════════════════
+// NOTEN AUS SICHERUNG — füllt nur Fächer ohne jede Note, ändert sonst nichts (die Noten stehen nie im Code)
+// ═══════════════════════════════════════════════════════════
+var NRH_K=['ergebnis','vor','zp','sep'];
+function nrhLeer(en){ return !!en&&NRH_K.every(function(k){ return typeof en[k]!=='number'; }); }
+function nrhFehlt(){ return nrModules().filter(function(m){ return nrhLeer(nrEntry(m.fach)); }); }
+function nrhUebernehmen(inc){
+  var f=inc&&inc.noten&&inc.noten.f, n=0; if(!f||typeof f!=='object')return -1;
+  nrhFehlt().forEach(function(m){
+    var a=nrEntry(m.fach), b=f[m.fach]; if(!b||nrhLeer(b))return;
+    var ok=NRH_K.every(function(k){ var x=b[k]; return x==null||(typeof x==='number'&&isFinite(x)&&x>=0&&x<=(k==='sep'&&m.typ==='prog'?nrRegeln().sepMax:6)); }); if(!ok)return;
+    if(a.wdh&&!b.wdh)return;
+    NRH_K.forEach(function(k){ if(typeof b[k]==='number')a[k]=b[k]; });
+    a.wdh=!!b.wdh; a.spaeter=!!b.spaeter; if(a.ts)a.ts=Date.now(); n++;
+  });
+  return n;
+}
+function nrhHTML(){
+  var n=nrhFehlt().length; if(!n)return '';
+  return '<div class="lp-cd nrh" style="margin-bottom:12px"><div class="lp-row" style="justify-content:space-between;flex-wrap:wrap;gap:10px"><div style="flex:1;min-width:180px"><div style="font-size:14px;font-weight:500">'+(n===1?'1 Fach hat':n+' Fächer haben')+' hier noch keine Note</div><div class="lp-mu" style="font-size:12px;margin-top:2px">Aus einer Sicherung holen. Vorhandene Einträge bleiben, wie sie sind.</div></div>'
+    +'<button type="button" class="lp-btn fill" data-nrh="datei"><i class="ti ti-file-import"></i> Noten holen</button></div></div>';
+}
+var _nrRender_nrh=nrRender;
+nrRender=function(){ var r=_nrRender_nrh.apply(this,arguments), el=document.getElementById('noten-root'); if(el)el.insertAdjacentHTML('afterbegin',nrhHTML()); return r; };
+var _renderFaecherPage_nrh=renderFaecherPage;
+renderFaecherPage=function(){ var r=_renderFaecherPage_nrh.apply(this,arguments), el=document.getElementById('faecher-root'); if(el)el.insertAdjacentHTML('afterbegin',nrhHTML()); return r; };
+function nrhLesen(text){
+  var o=null, n; try{ o=JSON.parse(text); }catch(e){}
+  n=nrhUebernehmen(o);
+  if(n<0){ showToast('In dieser Datei stehen keine Noten. Nimm eine neuere Sicherung.'); return n; }
+  if(!n){ showToast('Diese Sicherung hat keine Noten für die leeren Fächer.'); return n; }
+  nrAfter(null); showToast((n===1?'1 Note':n+' Noten')+' übernommen','ok'); return n;
+}
+document.addEventListener('click',function(ev){
+  var b=ev.target.closest&&ev.target.closest('[data-nrh]'); if(!b)return; ev.preventDefault();
+  var i=document.createElement('input'); i.type='file'; i.accept='.json,application/json';
+  i.addEventListener('change',function(){ var f=i.files&&i.files[0]; if(!f)return; var r=new FileReader(); r.onload=function(){ nrhLesen(r.result); }; r.onerror=function(){ showToast('Die Datei liess sich nicht lesen.'); }; r.readAsText(f); });
+  i.click();
+});
+
+// ═══════════════════════════════════════════════════════════
 // INIT
 // ═══════════════════════════════════════════════════════════
 var INITIAL_DATA = {"woechentlich":[{"id":"bsp-1","name":"Beispiel-Aufgabe (löschen oder umbenennen)","erledigt":false,"faellig":"","notizen":""}]};
