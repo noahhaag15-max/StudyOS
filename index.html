@@ -4082,7 +4082,7 @@ function renderFaecherPage(){
     +'<span class="lp-mu">Noten aus den bisherigen Semestern · Notenrechner folgt</span></div><div class="sos-fgrid">';
   SOS_SEM_FAECHER[SOS_SEM].forEach(function(name){
     var st=lpFachStats(name), note=FACH_NOTEN[name], rep=fachWiederholen(name);
-    var line=st.days==null?'kein Prüfungsdatum':('Prüfung in '+st.days+' T'+(st.tempo!=null?' · '+lpDec(st.tempo)+'/Tag':''));
+    var line=st.days==null?'Prüfungstermin folgt':('Prüfung in '+st.days+' T'+(st.tempo!=null?' · '+lpDec(st.tempo)+'/Tag':''));
     var status=rep?'Wiederholung':(note>=4?'bestanden ✓':'nicht bestanden');
     var noteTxt=typeof note==='number'?(rep?'Vornote ':'')+note.toFixed(1).replace('.',','):'–';
     h+='<div class="fk" data-sos="open-fach" data-fach="'+lpEsc(name)+'"><div class="lp-row" style="justify-content:space-between"><span style="font-size:13px">'+lpEsc(name)+'</span>'
@@ -6239,7 +6239,7 @@ function renderFaecherPage(){
     +nrPruefungenHTML()+'<div class="sos-fgrid">';
   SOS_SEM_FAECHER[SOS_SEM].forEach(function(name){
     var st=lpFachStats(name), m=nrModulOf(name), en=nrEntry(name)||{}, r=m?nrModul(m,false):{note:null};
-    var line=st.days==null?'kein Prüfungsdatum':('Prüfung in '+st.days+' T'+(st.tempo!=null?' · '+lpDec(st.tempo)+'/Tag':''));
+    var line=st.days==null?'Prüfungstermin folgt':('Prüfung in '+st.days+' T'+(st.tempo!=null?' · '+lpDec(st.tempo)+'/Tag':''));
     var status=r.note!=null?(nrPass(r.note)?'bestanden ✓':'nicht bestanden'):(en.wdh?'Wiederholung':'offen');
     if(r.note!=null&&!nrPass(r.note)&&en.spaeter)status='Wiederholung geplant';
     var noteTxt=r.note!=null?nrF(r.note,1):'–';
@@ -11520,7 +11520,7 @@ function lpThemaFormHTML(fachName,t){
     +'<button type="button" class="'+(modus==='drill'?'on':'')+'" data-lpa="seg" data-val="drill">Drill</button>'
     +'<button type="button" class="'+(modus==='konzept'?'on':'')+'" data-lpa="seg" data-val="konzept">Konzept</button>'
     +'<button type="button" class="'+(modus==='pool'?'on':'')+'" data-lpa="seg" data-val="pool">Aufgaben-Pool</button></div></div>'
-    +'<div class="lp-fld"><label>Minimum-Ziel</label><input class="lp-in"'+attr('minimum')+' value="'+(edit?lpEsc(t.minimum||''):'')+'" placeholder="Was muss mindestens sitzen? z.B. 3 Aufgaben ohne Hilfe"/></div>'
+    +'<div class="lp-fld"><label>Minimum-Ziel (freiwillig)</label><input class="lp-in"'+attr('minimum')+' value="'+(edit?lpEsc(t.minimum||''):'')+'" placeholder="Was muss mindestens sitzen? z.B. 3 Aufgaben ohne Hilfe"/></div>'
     +'<div class="lp-fld"><label>Aufwand (Std)</label><input class="lp-in lp-mono" type="number" min="0" step="0.5" style="max-width:90px"'+(edit?' data-lpc="th.aufwandStd" data-id="'+id+'" value="'+(t.aufwandMin?t.aufwandMin/60:'')+'"':' data-k="aufwand"')+'/>'
     +'<label style="margin-left:8px">Meilenstein</label><input class="lp-in" type="date"'+attr('meilenstein')+(edit?' value="'+lpEsc(t.meilenstein||'')+'"':'')+'/></div>';
   if(!edit){
@@ -11544,7 +11544,7 @@ function lpThemaOpenHTML(t,f){
   if(m==='pool')return lpPoolThemaHTML(t,f);
   var sum=es.reduce(function(a,e){return a+(e.dauerMin||0);},0);
   var h='<div class="lp-tbody">'
-    +'<div class="lp-mu" style="margin-bottom:2px">'+(t.minimum?'🎯 Minimum: '+lpEsc(t.minimum):'🎯 Minimum fehlt — unter «Thema bearbeiten» ergänzen')+'</div>'
+    +'<div class="lp-mu" style="margin-bottom:2px">'+(t.minimum?'🎯 Minimum: '+lpEsc(t.minimum):'')+'</div>'
     +'<div class="lp-mu lp-mono">'+(t.aufwandMin?'Aufwand '+(t.aufwandMin/60)+' Std · ':'')+'Etappen '+sum+' Min'+(t.aufwandMin&&sum>t.aufwandMin?' (mehr als erwartet)':'')+'</div>'
     +lpRouteHTML(t,es,m,f)+lpLegendHTML(m);
   var sel=lpSelectedEtappe(t);
@@ -11757,7 +11757,6 @@ function lpAction(a,el){
       form=el.closest('[data-lpform]');
       var nm=lpFormVal(form,'name'), mn=lpFormVal(form,'minimum');
       if(!nm){showToast('Themenname eingeben!');return;}
-      if(!mn){showToast('Bitte ein Minimumziel angeben, z.B. «3 Aufgaben ohne Hilfe lösen».');return;}
       var f=lpFach(form.getAttribute('data-lpfach'),true);
       var maxR=L.themen.filter(function(x){return x.fachId===f.id;}).reduce(function(acc,x){return Math.max(acc,x.reihenfolge||0);},0);
       t={id:uid(),fachId:f.id,name:nm,modus:lpFormVal(form,'modus')||'drill',minimum:mn,aufwandMin:Math.round((parseFloat(lpFormVal(form,'aufwand').replace(',','.'))||0)*60),meilenstein:lpFormVal(form,'meilenstein'),reihenfolge:maxR+1,ts:Date.now()};
@@ -12176,7 +12175,7 @@ function lpDashHTML(){
   h+='</div><div class="lp-tiles">';
   lpAktiveFaecher().forEach(function(name){
     var st=lpFachStats(name), col=lpAmpelVar(st.ampel);
-    var line=st.days==null?'kein Prüfungsdatum':('Prüfung in '+st.days+' T'+(st.tempo!=null?' · '+lpDec(st.tempo)+'/Tag':''));
+    var line=st.days==null?'Prüfungstermin folgt':('Prüfung in '+st.days+' T'+(st.tempo!=null?' · '+lpDec(st.tempo)+'/Tag':''));
     h+='<div class="lp-cd lp-tile" data-lpa="goto-lp" style="padding:10px;cursor:pointer"><div class="lp-row" style="justify-content:space-between"><span style="font-size:13px">'+lpEsc(name)+'</span>'
       +'<span class="lp-dot" style="background:'+col+'" title="'+(st.ampel==='ok'?'im Plan':st.ampel==='review'?'leichter Rückstand':st.ampel==='danger'?'Rückstand':'kein Plan')+'"></span></div>'
       +'<div class="lp-mu lp-mono" style="margin-top:4px">'+lpEsc(line)+'</div>'
@@ -18214,7 +18213,7 @@ function lpPoolThemaHTML(t,f){
   var due=list.filter(function(a){return a.naechsteWdh&&a.naechsteWdh<=today();}).sort(function(a,b){return (a.naechsteWdh||'')<(b.naechsteWdh||'')?-1:1;});
   var neu=list.filter(function(a){return a.status==='neu'&&!due.some(function(d){return d.id===a.id;});}).sort(function(a,b){return (b.kern?1:0)-(a.kern?1:0);});
   var rest=list.filter(function(a){return due.indexOf(a)<0&&neu.indexOf(a)<0;});
-  var h='<div class="lp-tbody">'+(t.minimum?'<div class="lp-mu" style="margin-bottom:6px">🎯 Minimum: '+lpEsc(t.minimum):'<div class="lp-mu" style="margin-bottom:6px">🎯 Minimum fehlt — unter «Thema bearbeiten» ergänzen')+'</div>'
+  var h='<div class="lp-tbody">'+(t.minimum?'<div class="lp-mu" style="margin-bottom:6px">🎯 Minimum: '+lpEsc(t.minimum):'<div class="lp-mu" style="margin-bottom:6px">')+'</div>'
     +apThemaBalken(t.id)+'<div style="margin-top:10px"></div>'+apHinweisHTML(t.id);
   if(due.length)h+='<div class="lp-cap" style="margin:10px 0 6px">FÄLLIG · '+due.length+'</div>'+due.map(apRowHTML).join('');
   if(neu.length)h+='<div class="lp-cap" style="margin:10px 0 6px">NEU · '+neu.length+'</div>'+neu.slice(0,8).map(apRowHTML).join('')+(neu.length>8?'<div class="lp-mu" style="font-size:11px">+'+(neu.length-8)+' weitere</div>':'');
@@ -26296,6 +26295,388 @@ waHgHTML=function(){
   +'.af-z{display:flex;align-items:center;gap:4px;font-size:13px}.af-z button{width:34px;height:34px;border:1px solid var(--lp-border);border-radius:9px;background:none;color:var(--lp-text);font-size:17px;cursor:pointer}.af-rt{border-top:1px solid var(--lp-border)}.af-form{display:flex;flex-direction:column;gap:10px;padding:4px 0 14px}.af-form label{font-size:13px;color:var(--lp-muted);display:flex;flex-direction:column;gap:4px}.af-form .lp-in{font-size:15px;line-height:1.5}.af-form label.af-ck{flex-direction:row;align-items:center;gap:8px;color:var(--lp-text)}'
   +'.af-nt{padding:10px 0;border-top:1px solid var(--lp-border)}.af-nt b{display:block;font-size:14px;font-weight:500;margin-bottom:6px}.af-nl{display:flex;align-items:center;gap:8px;min-height:36px;font-size:15px}.af-nl span{flex:1;min-width:0;overflow-wrap:anywhere}.af-nt .lp-in{min-height:42px;font-size:15px}#st-root .af-plus{width:100%;min-height:48px;display:flex;align-items:center;gap:8px;background:none;border:0;border-top:1px solid var(--lp-border);padding:0;font-size:15px;color:var(--c-accent)}.st-nm .st-wegk+.af-plus{border-top:0}#st-root .af-w{margin-top:0;padding:0;border-top:1px solid var(--lp-border)}'
   +'@media(max-width:480px){.af-neu2 .lp-btn{flex:1 1 100%}.af-neu2 .lp-in{flex:1 1 0;min-width:0}}'; document.head.appendChild(st); })();
+
+// ═══════════════════════════════════════════════════════════
+// LERNEN: ÜBERSICHT (Präfix le): Semester mit Fachkarten, grosse Prüfungskarten, Themen als Kacheln,
+// Am-Arsch-O-Meter v5 (ein Posten pro Lab und pro Thema statt pro Einzelaufgabe).
+// ═══════════════════════════════════════════════════════════
+var LE={labs:{},offen:{}};
+(function(){
+  var st=document.createElement('style'); st.textContent=[
+  '.le-ex{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:22px}',
+  '.le-x{display:flex;align-items:center;gap:16px;text-align:left;width:100%;padding:16px 18px;border-radius:16px;border:1px solid color-mix(in srgb,var(--f) 45%,transparent);background:linear-gradient(100deg,color-mix(in srgb,var(--f) 20%,transparent),color-mix(in srgb,var(--f) 5%,transparent));color:var(--lp-text);font:inherit;cursor:pointer}',
+  '.le-x .n{font-family:var(--mono);font-size:44px;line-height:1;font-weight:700;color:var(--f);text-align:center;min-width:62px}',
+  '.le-x .n small{display:block;font-size:11px;font-weight:400;color:var(--lp-muted);margin-top:4px}',
+  '.le-x .t{flex:1;min-width:0}.le-x .t b{display:block;font-size:17px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}.le-x .t span{display:block;font-size:12px;color:var(--lp-muted);margin-top:2px}',
+  '.le-bar{height:7px;border-radius:9px;background:color-mix(in srgb,var(--lp-muted) 25%,transparent);overflow:hidden;margin-top:8px}.le-bar i{display:block;height:100%;border-radius:9px;background:var(--f,var(--c-accent))}',
+  '.le-sem{margin-bottom:28px}.le-sh{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:12px}',
+  '.le-sh h2{font-size:22px;font-weight:600;margin:0;color:var(--lp-text)}.le-sh p{margin:3px 0 0;font-size:12px;color:var(--lp-muted)}.le-sh .s{text-align:right;font-family:var(--mono);font-size:30px;line-height:1;font-weight:700;background:none;border:0;color:var(--lp-text);cursor:pointer;padding:4px 0}.le-sh .s small{display:block;font-size:11px;font-weight:400;color:var(--lp-muted);margin-bottom:4px}',
+  '.le-g{display:grid;gap:12px}.le-g.a{grid-template-columns:repeat(auto-fit,minmax(320px,1fr));margin-bottom:12px}.le-g.b{grid-template-columns:repeat(3,minmax(0,1fr))}',
+  '.le-k{position:relative;border:1px solid color-mix(in srgb,var(--f) 45%,transparent);border-radius:14px;background:color-mix(in srgb,var(--f) 7%,var(--lp-card));padding:14px 16px;cursor:pointer;color:var(--lp-text);min-width:0}',
+  '.le-k:hover,.le-th:hover{border-color:var(--f)}.le-k:focus-visible,.le-x:focus-visible,.le-th:focus-visible{outline:2px solid var(--c-accent);outline-offset:2px}',
+  '.le-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.le-nm{font-size:17px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}.le-sub{font-size:12px;color:var(--lp-muted);margin-top:3px;line-height:1.45}',
+  '.le-nt{font-family:var(--mono);font-size:36px;line-height:1;font-weight:700;white-space:nowrap}.le-nt{color:var(--f)}.le-nt.leer{color:var(--lp-muted);opacity:.6}',
+  '.le-zp{display:inline-block;margin-top:8px;padding:4px 9px;border-radius:8px;font-size:12px;font-weight:500;color:#ffb35c;background:rgba(255,160,64,.14)}.le-x .t .le-zp{display:inline-block;margin:6px 0 2px;color:#ffb35c}.le-k .le-st{color:var(--f);font-weight:500}',
+  '.le-g.b .le-k{display:flex;align-items:center;gap:12px;min-height:76px}.le-g.b .le-k>.m{flex:1;min-width:0}.le-g.b .le-nm{font-size:14px}.le-g.b .le-nt{font-size:28px}',
+  '.le-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.le-chip{font-size:12px;padding:4px 9px;border-radius:8px;background:color-mix(in srgb,var(--lp-muted) 16%,transparent);color:var(--lp-text)}.le-chip b{font-family:var(--mono);font-weight:700}',
+  '.le-mt{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:13px}.le-mt .e{font-size:24px;line-height:1}.le-mt .le-bar{flex:1;margin:0}.le-mt b{font-family:var(--mono)}',
+  '.le-hero{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid color-mix(in srgb,var(--f) 45%,transparent);border-radius:18px;background:linear-gradient(110deg,color-mix(in srgb,var(--f) 16%,transparent),transparent 70%);overflow:hidden}.le-hero>div{padding:18px;min-width:0}.le-hero>div+div{border-left:1px solid var(--lp-border)}',
+  '.le-cap{font-size:12px;color:var(--lp-muted);margin-bottom:8px}.le-big{font-family:var(--mono);font-size:46px;line-height:1;font-weight:700}.le-info{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:13px}.le-info span{color:var(--lp-muted)}.le-info b{font-weight:500;overflow-wrap:anywhere}',
+  '.le-btn{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--lp-border);background:transparent;color:var(--lp-text);font:inherit;font-size:13px;cursor:pointer}.le-btn:hover{border-color:var(--c-accent)}',
+  '.le-tg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;grid-auto-flow:dense}.le-th{--f:var(--c-accent);display:flex;flex-direction:column;justify-content:space-between;gap:10px;text-align:left;min-height:104px;padding:12px;border-radius:12px;border:1px solid color-mix(in srgb,var(--f) 38%,transparent);background:color-mix(in srgb,var(--f) 7%,transparent);color:var(--lp-text);font:inherit;cursor:pointer;min-width:0}',
+  '.le-th.an{--f:#f2c94c}.le-th.fertig{--f:var(--c-ok);background:color-mix(in srgb,var(--f) 16%,transparent)}.le-th.on{outline:2px solid var(--f)}.le-th .f b{font-weight:500;color:var(--f)}',
+  '.le-th .h{display:flex;gap:8px;align-items:flex-start;font-size:13px;font-weight:500;line-height:1.35;overflow-wrap:anywhere}.le-th .h span{flex:1;min-width:0}.le-th .f{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--lp-muted);margin-top:6px}.le-th .f .sp{color:var(--c-work)}',
+  '.le-seg{display:flex;gap:3px}.le-seg i{flex:1;height:8px;border-radius:3px;background:color-mix(in srgb,var(--lp-muted) 28%,transparent)}.le-seg i.v{background:var(--c-ok)}.le-seg i.h{background:#f2c94c}',
+  '.le-auf{grid-column:1/-1;border:1px solid var(--c-accent);border-radius:12px;padding:12px;min-width:0}',
+  '.le-of{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--lp-border);font-size:14px}.le-of:first-of-type{border-top:0}.le-of .d{min-width:84px;font-size:12px;color:var(--lp-muted)}.le-of .d.sp{color:var(--c-work)}.le-of .x{flex:1;min-width:0;overflow-wrap:anywhere}.le-of .x small{display:block;font-size:12px;color:var(--lp-muted)}',
+  '.le-et{margin:8px 0 12px}.le-et button{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:6px 8px;border:0;border-radius:8px;background:transparent;color:var(--lp-text);font:inherit;font-size:14px;text-align:left;cursor:pointer}.le-et button.on{background:color-mix(in srgb,var(--c-accent) 14%,transparent)}.le-et i{width:5px;align-self:stretch;min-height:26px;border-radius:4px;flex-shrink:0}.le-et span{flex:1;min-width:0;overflow-wrap:anywhere}.le-et small{font-size:12px;color:var(--lp-muted);white-space:nowrap}',
+  '#fach-mehr{margin-top:20px}#fach-mehr>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--tx2);margin-bottom:10px}',
+  '@media(max-width:900px){.le-g.b{grid-template-columns:repeat(2,minmax(0,1fr))}.le-hero{grid-template-columns:1fr}.le-hero>div+div{border-left:0;border-top:1px solid var(--lp-border)}}',
+  '@media(max-width:560px){.le-g.b{grid-template-columns:1fr;gap:8px}.le-g.b .le-k{min-height:62px;padding:10px 12px}.le-g.a{grid-template-columns:1fr}.le-ex{grid-template-columns:1fr;gap:8px}.le-x{padding:14px}.le-x .n{font-size:38px}.le-tg{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.le-hero>div{padding:14px 16px}#fach-detail-hdr{flex:1 0 100% !important;order:3}#fach-moodle-link{margin-left:auto}}'
+  ].join('\n'); document.head.appendChild(st);
+})();
+
+// ── Welcher Text gehört zu welchem Fach? (Kurznamen aus dem Stundenplan) ──
+var LE_NAMEN={
+  'Analysis 1':/\banalysis(?!\s*2)/i,'Analysis 2':/\banalysis\s*2/i,
+  'Lineare Algebra 1':/(lineare algebra|\blin\.?\s?alg\w*)(?!\s*2)/i,'Lineare Algebra 2':/(lineare algebra|\blin\.?\s?alg\w*)\s*2/i,
+  'Aviation Law':/aviation law/i,'Aviation Basics':/aviation basics/i,'Intercultural Communication and Management':/intercultural/i,
+  'Informatik Programmieren 1':/programmier|programming|\bpython\b/i,'Informatik Tools':/informatik tools/i,
+  'Principles of Flight':/principles of flight|\bpof\b/i,'Business Administration':/business administration/i,
+  'CCB':/\bccb\b|communications? competence/i,'CAD for AV':/\bcad\b/i
+};
+function lePasst(fach,txt){ txt=String(txt||''); if(txt.toLowerCase().indexOf(String(fach).toLowerCase())>=0)return true; var r=LE_NAMEN[fach]; return r?r.test(txt):aomMatch(txt,aomKeys(fach)); }
+function leCol(fach){ return FACH_COL[fach]||'var(--c-accent)'; }
+var LE_PRUEF=/zwischenpr(ü|ue)fung|semesterendpr(ü|ue)fung/i;
+
+// ── Aus dem Wochenplan: Zimmer, nächster Unterricht, Prüfungen in Terminen ──
+function lePlan(){
+  var W=wpEnsure().wochen, l=[]; Object.keys(W).forEach(function(k){ (W[k].bloecke||[]).forEach(function(b){ if(b.kategorie==='uni'&&b.tag&&b.status!=='verschoben')l.push(b); }); });
+  return l.sort(function(a,b){ return (a.tag+a.start)<(b.tag+b.start)?-1:1; });
+}
+function leFach(fach,plan){
+  var td=today(), m=nrModulOf(fach), en=nrEntry(fach)||{}, r=m?nrModul(m,false):{note:null}, fd=(D.fachData||{})[fach]||{}, meine=(plan||lePlan()).filter(function(b){ return lePasst(fach,b.titel); });
+  var unt=meine.filter(function(b){ return !/^pruef:/.test(String(b.quelle||''))&&!/^(Semesterend|Zwischen)prüfung/.test(b.titel); }), kommend=unt.filter(function(b){ return b.tag>=td; }), mitOrt=kommend.filter(function(b){return b.ort;})[0]||unt.filter(function(b){return b.ort;}).pop();
+  var o={fach:fach,m:m,en:en,note:r.note,fd:fd,zimmer:fd.zimmer||(mitOrt?mitOrt.ort:''),prof:fd.prof||'',next:kommend[0]||null,pr:lePruefVon(fach,meine)};
+  o.geschrieben=o.note==null&&!!en.sepDatum&&en.sepDatum<td;
+  o.status=o.note!=null?(nrPass(o.note)?'ok':'nein'):(o.geschrieben?'wartet':((en.wdh||o.pr.length||lpAktiveFaecher().indexOf(fach)>=0)?'laeuft':'offen'));
+  return o;
+}
+function lePruefVon(fach,bl){
+  var td=today(), en=nrEntry(fach), f=lpFach(fach,false), out=[], hat=function(d){ return out.some(function(x){return x.datum===d;}); };
+  if(en)LE_ART.forEach(function(k){ if(en[k[1]]&&en[k[1]]>=td)out.push({fach:fach,art:k[0],typ:k[3],datum:en[k[1]],prov:!!en[k[2]]}); });
+  else if(f&&f.pruefung&&f.pruefung>=td)out.push({fach:fach,art:'sep',typ:'Prüfung',datum:f.pruefung,prov:!!f.pruefProv});
+  bl.forEach(function(b){ var m=LE_PRUEF.exec(b.titel), art=m&&(/^z/i.test(m[0])?'zp':'sep'); if(m&&b.tag>=td&&!hat(b.tag)&&!out.some(function(x){return x.art===art;}))out.push({fach:fach,art:art,typ:art==='zp'?'Zwischenprüfung':'Semesterendprüfung',datum:b.tag}); });
+  return out.sort(function(a,b){return a.datum<b.datum?-1:1;});
+}
+var LE_ART=[['zp','zpDatum','zpProv','Zwischenprüfung'],['sep','sepDatum','sepProv','Semesterendprüfung']];
+function leEnd(l){ return l.filter(function(p){return p.art!=='zp';})[0]||null; }
+function leZw(l){ return l.filter(function(p){return p.art==='zp';})[0]||null; }
+// Eine Karte pro Fach: {fach, end, zw, erste}
+function lePruefungen(){
+  var plan=lePlan(), out=[], fs=nrModules().map(function(m){return m.fach;}); lpEnsure().faecher.forEach(function(f){ if(f.pruefung&&fs.indexOf(f.fach)<0)fs.push(f.fach); });
+  fs.forEach(function(n){ var l=lePruefVon(n,nrModulOf(n)?plan.filter(function(b){return lePasst(n,b.titel);}):[]); if(l.length)out.push({fach:n,end:leEnd(l),zw:leZw(l),erste:l[0].datum}); });
+  nrPruefungen().forEach(function(p){ if(!p.fach)out.push({fach:'',end:p,zw:null,erste:p.datum}); });
+  return out.sort(function(a,b){return a.erste<b.erste?-1:a.erste>b.erste?1:0;});
+}
+function leDat(p){ return (p.prov?'ungefähr ':'')+lpDayLbl(p.datum)+' '+lpFmt(p.datum); }
+function leZwHTML(p){ if(!p)return ''; var t=leTage(p.datum); return '<span class="le-zp">Zwischenprüfung '+(p.prov?'ungefähr ':'')+lpDayLbl(p.datum)+' '+lpFmtShort(p.datum)+' · '+(t[1]?'noch '+t[0]+' '+(t[0]==='1'?'Tag':'Tage'):'heute')+'</span>'; }
+function leTage(d){ var n=lpDayDiff(today(),d); return n===0?['Heute','']:n===1?['1','Tag']:[String(n),'Tage']; }
+function lePruefHTML(l){
+  return '<div class="le-ex">'+l.map(function(x){ var p=x.end||x.zw, t=leTage(p.datum), g=x.fach?leStoff(x.fach):null;
+    return '<button type="button" class="le-x" style="--f:'+(x.end?'var(--c-danger)':'#ffa040')+'"'+(x.fach?' data-le="fach" data-fach="'+lpEsc(x.fach)+'"':'')+'><span class="n"'+(t[1]?'':' style="font-size:24px"')+'>'+t[0]+(t[1]?'<small>'+t[1]+(p.prov?', ca.':'')+'</small>':'')+'</span><span class="t"><b>'+lpEsc(x.fach||p.typ)+'</b><span>'+(x.fach?lpEsc(p.typ)+' · ':'')+leDat(p)+'</span>'
+      +(x.end&&x.zw?leZwHTML(x.zw):'')+(g?'<div class="le-bar" style="--f:var(--c-accent)"><i style="width:'+g.pct+'%"></i></div><span>'+g.fertig+' von '+g.total+' Themen fertig</span>':'')+'</span></button>'; }).join('')+'</div>';
+}
+// Ohne Termin steht hier bewusst nichts: Die Daten kommen erst etwa 1½ Monate vorher.
+nrPruefungenHTML=function(){ var l=lePruefungen(); return l.length?lePruefHTML(l.slice(0,6)):''; };
+
+// ── Posten: was für ein Fach zählt (Lab = 1, Thema = 1, alle Coderunner/Minitests zusammen = 1) ──
+function leNorm(s){ return String(s||'').toLowerCase().replace(/[^a-zäöüéè0-9]+/g,' ').trim(); }
+function leLabWert(l){
+  labMigrate2(l); if(labEinzel(l))return labAbg(l)?1:0;
+  var t=[], a=labPct(l,'lab')||0, c=labPct(l,'cr')||0;
+  if(labHat(l,'lab'))t.push(l.fertig||a>=100?(l.mitHilfe?0.5:1):(a>0?0.5:0));
+  if(labHat(l,'cr'))t.push(l.fertig||c>=100?1:(c>0?0.5:0));
+  return t.length?t.reduce(function(x,y){return x+y;},0)/t.length:0;
+}
+// «P04 …» oder «Lab Woche 1» in einem Thema meint das Lab mit dieser Nummer: abgegeben heisst dort auch erledigt
+function leEtappeLab(e,labs){
+  var n=leNorm(e.titel), gl=labs.find(function(l){ return leNorm(l.titel)===n; }); if(gl)return gl;
+  var m=/^(?:praktikum )?p0?(\d{1,2})\b/i.exec(e.titel)||/\blab (?:woche )?0?(\d{1,2})\b/i.exec(e.titel); if(!m)return null;
+  return labs.find(function(l){ return !labEinzel(l)&&+l.nummer===+m[1]; })||null;
+}
+function leThema(t,labs){
+  var m=lpModus(t), w=[], hilfe=0, seg;
+  if(m==='pool')w=lpAufgabenOf(t.id).map(function(a){ return (a.status==='sitzt'||a.status==='pruefungsfest')?1:(a.status==='ueben'?0.5:0); });
+  else w=lpEtappenOf(t.id).map(function(e){
+    var cp=lpCpProg(e), lg=e.log||[], last=lg.length?lg[lg.length-1].ergebnis:'', v=lpEtappeDone(e,m)?(last==='hilfe'?0.5:1):(cp.total?cp.done/cp.total:((e.stufe||0)>0||lg.length?0.5:0));
+    var lab=leEtappeLab(e,labs||[]); if(lab)v=Math.max(v,leLabWert(lab)); return v; });
+  seg=w.slice().sort(function(a,b){return b-a;});
+  return {t:t,pool:m==='pool',w:seg,total:w.length,done:w.filter(function(v){return v>=1;}).length,v:w.length?w.reduce(function(a,b){return a+b;},0)/w.length:0};
+}
+function leThemen(fach){ var f=lpFach(fach,false); if(!f)return []; var labs=lpLabsOf(f.id); return lpThemenOf(f.id).map(function(t){ return leThema(t,labs); }); }
+function leStoff(fach){ var l=leThemen(fach).filter(function(x){return x.total;}); if(!l.length)return null; return {total:l.length,fertig:l.filter(function(x){return x.v>=1;}).length,pct:Math.round(l.reduce(function(a,x){return a+x.v;},0)/l.length*100)}; }
+function lePosten(fach){
+  var f=lpFach(fach,false), out=[], td=today(); if(!f)return out;
+  var labs=lpLabsOf(f.id), klein={vor:[],nach:[]}, titel=[];
+  labs.forEach(function(l){
+    titel.push(leNorm(l.titel)); var d=labDue(l); if(!d)return; var v=leLabWert(l);
+    if(labEinzel(l)){ klein[d<=td?'vor':'nach'].push({l:l,d:d,v:v}); return; }
+    var a=labPct(l,'lab')||0, c=labPct(l,'cr')||0, inf=[]; if(v<1&&!l.fertig){ if(labHat(l,'lab')&&a<100)inf.push('Lab '+(a?a+' %':'offen')); if(labHat(l,'cr')&&c<100)inf.push('Code-Review '+(c?c+' %':'offen')); }
+    out.push({t:'Lab '+l.nummer+' · '+l.titel,d:d,v:v,info:inf.join(' · ')});
+  });
+  ['vor','nach'].forEach(function(k){ var g=klein[k]; if(!g.length)return; var off=g.filter(function(x){return x.v<1;}), ds=(off.length?off:g).map(function(x){return x.d;}).sort();
+    out.push({t:'Coderunner und Minitests',d:ds[0],v:(g.length-off.length)/g.length,info:off.length?'offen: '+off.map(function(x){return x.l.titel;}).join(', '):g.length+' abgegeben'}); });
+  leThemen(fach).forEach(function(x){ if(!x.total)return; lpEtappenOf(x.t.id).forEach(function(e){ titel.push(leNorm(e.titel)); });
+    out.push({t:'Thema '+x.t.name,d:x.t.meilenstein||'',v:x.v,info:x.done+' von '+x.total+(x.pool?' Aufgaben':' Etappen')}); });
+  // Eigene Aufgaben zum Fach, ausser sie meinen ein Lab, eine Etappe oder die Prüfung selbst
+  (D.woechentlich||[]).forEach(function(t){
+    if(!t.faellig||!lePasst(fach,t.name))return; var n=leNorm(t.name); if(/^(semesterend|zwischen)?prüfung\b|deadline|\blab \d/.test(n)||titel.some(function(x){return x.length>5&&n.indexOf(x)>=0;}))return;
+    out.push({t:t.name,d:String(t.faellig).slice(0,10),v:(t.erledigt||t.status==='Erledigt')?1:0,info:'Aufgabe'});
+  });
+  return out;
+}
+aomItems=lePosten;
+aomStats=function(fach){
+  var td=today(), wEnd=lpAdd(lpMonday(td),6), it=lePosten(fach), f=lpFach(fach,false), sum=function(l){return l.reduce(function(a,x){return a+x.v;},0);}, nach=function(a,b){return (a.d||'9')<(b.d||'9')?-1:1;};
+  var due=it.filter(function(x){return x.d?x.d<=td:x.v>=1;}), vor=it.filter(function(x){return x.d>td&&x.v>0;});
+  return {soll:due.length,ist:sum(due),det:due.map(function(x){return [x.t+(x.d?' ('+lpFmtShort(x.d)+')':''),x.v,1];}),vor:vor,vorsprung:sum(vor),
+    woche:it.filter(function(x){return x.v<1&&(x.d?x.d<=wEnd:x.v>0);}).sort(nach),next:it.filter(function(x){return x.v<1&&x.d>wEnd;}).sort(nach),rows:[],pruefung:f&&f.pruefung||''};
+};
+function leStufe(s){
+  var pct=s.soll>0?Math.round(s.ist/s.soll*100):100, l=pct>=100?['🍺',s.soll?'Gönn dir ein Bier':'Nichts fällig','#2ecc7f']:pct>=90?['🔥','Du bist krass am grinden','#00c8aa']:pct>=70?['💪','Oha wie gut','#4f7cff']:pct>=50?['🌱','Start to believe','#a070ff']:pct>=30?['😬','Friiiied','#ffaa30']:['💀','Massiv am Arsch','#ff4060'];
+  return {pct:pct,e:l[0],t:l[1],c:l[2]};
+}
+function leZahl(x){ return String(Math.round(x*10)/10).replace('.',','); }
+
+// ── Fächer-Seite: beide Semester untereinander, laufende Fächer gross ──
+function leVornoten(o){
+  var c=[], en=o.en; if(typeof en.vor==='number')c.push(['Letztes Mal',nrF(en.vor,1)]); if(typeof en.zp==='number')c.push(['Zwischenprüfung',nrF(en.zp,1)]);
+  if(o.m&&o.m.typ==='prog'){ var L=nrLabs(en); if(L.erf)c.push(['Lab-Punkte',nrF(L.summe,L.summe%1?1:0)+' / '+nrRegeln().labMax]); }
+  if(typeof en.sep==='number')c.push(['Semesterendprüfung',nrF(en.sep,o.m&&o.m.typ==='prog'?0:1)]);
+  return c.length?'<div class="le-chips">'+c.map(function(x){return '<span class="le-chip">'+x[0]+' <b>'+x[1]+'</b></span>';}).join('')+'</div>':'';
+}
+function leOrtZeile(o){ return [o.zimmer,o.prof].filter(Boolean).map(lpEsc).join(' · '); }
+function leNaechste(o){ return o.next?lpDayLbl(o.next.tag)+' '+lpFmtShort(o.next.tag)+' '+lpEsc(o.next.start):''; }
+function leNoteHTML(o){ return '<span class="le-nt'+(o.note==null?' leer':'')+'">'+nrF(o.note,1)+'</span>'; }
+function leKarte(o){
+  var attr=' style="--f:'+(o.status==='ok'?'var(--c-ok)':o.status==='nein'?'var(--c-danger)':'var(--c-accent)')+'" role="button" tabindex="0" data-le="fach" data-fach="'+lpEsc(o.fach)+'"', ort=leOrtZeile(o);
+  if(o.status==='laeuft'||o.status==='wartet'){
+    var s=aomStats(o.fach), st=leStufe(s), nx=leNaechste(o), p=leEnd(o.pr), z=leZw(o.pr);
+    return '<div class="le-k"'+attr+'><div class="le-top"><div style="min-width:0"><div class="le-nm">'+lpEsc(o.fach)+'</div><div class="le-sub">'+(ort||'Zimmer und Prof noch offen')+'</div></div>'+leNoteHTML(o)+'</div>'
+      +'<div class="le-sub">'+(o.geschrieben?'Geschrieben am '+lpFmt(o.en.sepDatum)+', Note noch offen':[o.en.wdh?'Wiederholung':'läuft',p?'Prüfung '+(p.prov?'ungefähr ':'')+lpFmtShort(p.datum):'',nx?'nächster Unterricht '+nx:''].filter(Boolean).join(' · '))+'</div>'+leZwHTML(z)+leVornoten(o)
+      +(s.soll?'<div class="le-mt"><span class="e">'+st.e+'</span><span>'+st.t+'</span><div class="le-bar" style="--f:'+st.c+'"><i style="width:'+Math.min(100,st.pct)+'%"></i></div><b>'+st.pct+' %</b></div>':'')+'</div>';
+  }
+  var sub=o.status==='ok'?'<span class="le-st">bestanden</span>'+(ort?' · '+ort:''):o.status==='nein'?'<span class="le-st">nicht bestanden</span>'+(o.en.spaeter?' · Wiederholung'+(o.next?' ab '+lpFmtShort(o.next.tag):' geplant'):''):(ort||'noch keine Note');
+  return '<div class="le-k"'+attr+'>'+'<div class="m"><div class="le-nm">'+lpEsc(o.fach)+'</div><div class="le-sub">'+sub+'</div></div>'+leNoteHTML(o)+'</div>';
+}
+renderFaecherPage=function(){
+  var el=document.getElementById('faecher-root'); if(!el)return; nrEnsure();
+  var plan=lePlan(), sem=[1,2].map(function(n){ var l=nrModules().filter(function(m){return m.sem===n;}).map(function(m){return leFach(m.fach,plan);}); return {n:n,l:l,a:l.filter(function(o){return o.status==='laeuft'||o.status==='wartet';}),b:l.filter(function(o){return o.status!=='laeuft'&&o.status!=='wartet';}),S:nrSem(n,false)}; });
+  if(!sem[0].a.length&&sem[1].a.length)sem.reverse();
+  el.innerHTML=nrPruefungenHTML()+sem.map(function(s){ var S=s.S;
+    return '<section class="le-sem"><div class="le-sh"><div style="flex:1;min-width:0"><h2>Semester '+s.n+'</h2><p>'+S.crOk+' von '+S.crT+' Credits bestanden</p><div class="le-bar" style="max-width:340px;--f:var(--c-ok)"><i style="width:'+(S.crT?Math.round(S.crOk/S.crT*100):0)+'%"></i></div></div><button type="button" class="s" data-nra="goto" title="Zum Notenrechner"><small>Schnitt</small>'+nrF(S.schnitt,2)+'</button></div>'
+      +(s.a.length?'<div class="le-g a">'+s.a.map(leKarte).join('')+'</div>':'')+(s.b.length?'<div class="le-g b">'+s.b.map(leKarte).join('')+'</div>':'')+'</section>'; }).join('');
+};
+
+// ── Fach-Seite: Kopf mit Prüfung, Stand und Infos ──
+aomRender=function(fach){
+  var el=document.getElementById('fach-aom'); if(!el||!fach)return; el.classList.add('lp');
+  var o=leFach(fach), s=aomStats(fach), st=leStufe(s), z=leZw(o.pr), p=leEnd(o.pr)||z, t=p?leTage(p.datum):null, g=leStoff(fach), f=lpEsc(fach), R=nrRegeln(), info=[];
+  var links=o.note!=null?'<div class="le-cap">Note</div><div class="le-top" style="justify-content:flex-start;align-items:center"><span class="le-big" style="color:'+(nrPass(o.note)?'var(--c-ok)':'var(--c-danger)')+'">'+nrF(o.note,1)+'</span>'+'<span class="le-nm" style="color:'+(nrPass(o.note)?'var(--c-ok)':'var(--c-danger)')+'">'+(nrPass(o.note)?'bestanden':'nicht bestanden')+'</span></div>'
+    :p?'<div class="le-cap">'+p.typ+'</div><span class="le-big" style="color:'+(p.art==='zp'?'#ffa040':'var(--c-danger)')+'">'+t[0]+'</span> '+t[1]+'<div class="le-sub">'+leDat(p)+(p.prov?' (Platzhalter)':'')+'</div>'+(z&&z!==p?leZwHTML(z):'')
+    :o.geschrieben?'<div class="le-cap">Prüfung</div><div class="le-nm">Geschrieben</div><div class="le-sub">Note noch offen</div>':'<div class="le-cap">Prüfung</div><div class="le-nm">Termin folgt</div><div class="le-sub">Trag ihn ein, sobald er feststeht.</div>';
+  if(o.note==null&&o.m&&o.m.typ!=='fix'){ var br=nrBrauchtText(o.m,nrMinNote(R.bestehen-R.tol),false); if(!/noch offen/.test(br))links+='<div class="le-sub">Für eine '+nrF(R.bestehen,1)+': '+lpEsc(br)+'</div>'; }
+  var mitte=(lpFach(fach,false)&&(s.soll||s.woche.length||s.next.length))?'<div class="le-cap">Am-Arsch-O-Meter</div><div class="lp-row" style="gap:14px"><span style="font-size:44px;line-height:1">'+st.e+'</span><div style="min-width:0"><div class="le-nm" style="color:'+st.c+'">'+st.t+'</div><div class="le-sub">'+(s.soll?leZahl(s.ist)+' von '+s.soll+' fälligen Posten':'Bis heute ist nichts fällig.')+'</div></div></div>'
+    +'<div class="le-bar" style="--f:'+st.c+'"><i style="width:'+Math.min(100,st.pct)+'%"></i></div>'+(s.vorsprung>0?'<div class="le-sub" style="color:var(--c-ok)">'+leZahl(s.vorsprung)+' Posten voraus</div>':'')+(g?'<div class="le-sub">Ganzer Stoff: '+g.fertig+' von '+g.total+' Themen fertig</div>':'')
+    :'<div class="le-cap">Stand</div><div class="le-sub">Für dieses Fach ist noch nichts erfasst.</div>';
+  info.push(['Zimmer',lpEsc(o.zimmer)||'–'],['Prof',o.prof?lpEsc(o.prof)+(o.fd.mail?'<br><a href="mailto:'+lpEsc(o.fd.mail)+'" style="color:var(--c-accent)">'+lpEsc(o.fd.mail)+'</a>':''):'–']); if(o.next)info.push(['Unterricht',leNaechste(o)]);
+  el.innerHTML='<div class="le-hero" style="--f:'+leCol(fach)+'"><div>'+links+'</div><div>'+mitte+'</div><div><div class="le-info">'+info.map(function(x){return '<span>'+x[0]+'</span><b>'+x[1]+'</b>';}).join('')+'</div>'+leVornoten(o)
+    +'<div class="lp-row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><button type="button" class="le-btn" data-le="edit" data-fach="'+f+'"><i class="ti ti-pencil"></i> Bearbeiten</button><button type="button" class="le-btn" data-nra="goto">Noten</button></div></div></div>';
+  leOffen(fach,s);
+};
+function leOffen(fach,s){
+  var lp=document.getElementById('fach-lp'); if(!lp)return; var el=document.getElementById('fach-offen');
+  if(!el){ el=document.createElement('div'); el.id='fach-offen'; el.className='lp'; lp.parentNode.insertBefore(el,lp.nextSibling); }
+  var td=today(), alle=s.woche.concat(s.next); if(!alle.length){ el.innerHTML=''; return; }
+  var auf=LE.offen[fach], n=auf?alle.length:Math.min(5,alle.length);
+  el.innerHTML='<div class="lp-cd" style="margin-bottom:16px"><div class="le-nm" style="margin-bottom:6px">Was ist offen?</div>'+alle.slice(0,n).map(function(x){
+    return '<div class="le-of"><span class="d'+(x.d&&x.d<td?' sp':'')+'">'+(!x.d?'angefangen':x.d<td?'seit '+lpFmtShort(x.d):x.d===td?'heute':lpDayLbl(x.d)+' '+lpFmtShort(x.d))+'</span><span class="x">'+lpEsc(x.t)+(x.info?'<small>'+lpEsc(x.info)+'</small>':'')+'</span></div>'; }).join('')
+    +(alle.length>5?'<button type="button" class="le-btn" data-le="offen" data-fach="'+lpEsc(fach)+'">'+(auf?'Weniger zeigen':'Alle '+alle.length+' zeigen')+'</button>':'')
+    +(s.det.length?'<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:var(--lp-muted)">Was zählt im Am-Arsch-O-Meter?</summary><div class="le-sub" style="margin:6px 0">Jedes Lab und jedes Thema ist ein Posten, sobald es fällig ist. Teilweise erledigt zählt anteilig.</div>'+s.det.map(function(x){ return '<div class="lp-row" style="justify-content:space-between;gap:8px;font-size:12px;padding:2px 0"><span>'+lpEsc(x[0])+'</span><span class="lp-mono">'+Math.round(x[1]*100)+' %</span></div>'; }).join('')+'</details>':'')+'</div>';
+}
+
+// ── Themen als Kacheln statt farbiger Punkte; das offene Thema klappt direkt darunter auf ──
+function leThemaKachel(x){
+  var t=x.t, td=today(), fertig=x.total&&x.v>=1, on=LP_UI.openThema===t.id, sp=!fertig&&t.meilenstein&&t.meilenstein<td;
+  var seg=x.total>14||!x.total?'<div class="le-bar" style="margin:0;--f:var(--c-ok)"><i style="width:'+Math.round(x.v*100)+'%"></i></div>':'<div class="le-seg">'+x.w.map(function(v){return '<i class="'+(v>=1?'v':v>0?'h':'')+'"></i>';}).join('')+'</div>';
+  return '<button type="button" class="le-th'+(fertig?' fertig':x.v>0?' an':'')+(on?' on':'')+'" data-lpa="toggle-thema" data-id="'+lpEsc(t.id)+'" aria-expanded="'+on+'"><span class="h"><span>'+lpEsc(t.name)+'</span>'+'</span><span style="display:block;width:100%">'+seg
+    +'<span class="f"><span>'+(x.total?'<b>'+(fertig?'fertig':x.v>0?'angefangen':'offen')+'</b> '+x.done+'/'+x.total:'noch leer')+'</span>'+(!fertig&&t.meilenstein?'<span'+(sp?' class="sp"':'')+'>'+(sp?'seit ':'bis ')+lpFmtShort(t.meilenstein)+'</span>':'')+'</span></span></button>';
+}
+function leLabsHTML(f){
+  var h=lpLabsHTML(f), fertig=lpLabsOf(f.id).filter(function(l){return leLabWert(l)>=1&&!LAB_EXP[l.id];}); if(fertig.length<3)return h;
+  if(!LE.labs[f.id])fertig.forEach(function(l){ h=h.split(labCardHTML(l)).join(''); });
+  return h.replace(/<\/div>$/,'<button type="button" class="le-btn" style="margin-top:8px" data-le="labs" data-id="'+lpEsc(f.id)+'">'+(LE.labs[f.id]?'Fertige ausblenden':fertig.length+' fertige zeigen')+'</button></div>');
+}
+lpFachViewHTML=function(name){
+  var f=lpFach(name,false), en=lpEsc(name), l=leThemen(name), h='<div class="lp-cd" style="margin-bottom:16px"><div class="lp-row" style="justify-content:space-between;gap:8px;margin-bottom:12px"><span class="le-nm">'+(CURRENT_FACH===name&&SOS_CUR.sec==='fach'?'Themen':en)+'</span><span class="lp-row" style="gap:8px"><button type="button" class="le-btn" data-lpa="fach-edit" data-lpfach="'+en+'" aria-label="Einstellungen zum Fach"><i class="ti ti-settings"></i></button><button type="button" class="le-btn" data-lpa="th-new" data-lpfach="'+en+'">+ Thema</button></span></div>';
+  if(LP_UI.fachEdit===name){
+    var fm=(f&&f.modusDefault)||(LP_DRILL_FAECHER.indexOf(name)>=0?'drill':'konzept');
+    h+='<div class="lp-inner lp-fld" style="margin-bottom:12px;flex-wrap:wrap"><label>Prüfung</label><input class="lp-in" type="date" data-lpc="fach.pruefung" data-lpfach="'+en+'" value="'+lpEsc(f?f.pruefung:'')+'"/>'
+      +'<label>Puffer (Tage)</label><input class="lp-in lp-mono" type="number" min="0" max="60" style="max-width:70px" data-lpc="fach.pufferTage" data-lpfach="'+en+'" value="'+(f&&f.pufferTage!=null?f.pufferTage:8)+'"/>'
+      +'<label>Standard-Modus</label><select class="lp-in" data-lpc="fach.modusDefault" data-lpfach="'+en+'"><option value="drill"'+(fm==='drill'?' selected':'')+'>Drill</option><option value="konzept"'+(fm==='konzept'?' selected':'')+'>Konzept</option></select>'
+      +'<label>Labs</label><select class="lp-in" data-lpc="fach.labs" data-lpfach="'+en+'"><option value="0"'+(f&&f.labs?'':' selected')+'>Aus</option><option value="1"'+(f&&f.labs?' selected':'')+'>An</option></select></div>';
+  }
+  if(LP_UI.formThema===name)h+=lpThemaFormHTML(name,null);
+  if(l.length)h+='<div class="le-tg">'+l.map(function(x){ return leThemaKachel(x)+(LP_UI.openThema===x.t.id?'<div class="le-auf"><div class="le-nm" style="margin-bottom:6px">'+lpEsc(x.t.name)+'</div>'+lpThemaOpenHTML(x.t,f)+'</div>':''); }).join('')+'</div>';
+  else if(LP_UI.formThema!==name)h+='<div class="lp-mu">Noch keine Themen. Mit «+ Thema» legst du das erste an.</div>';
+  h+='</div>'; return h+(f&&f.labs?leLabsHTML(f):'');
+};
+
+// Etappen eines Themas als Liste mit Häkchen (Tippen wählt die Etappe, deren Karte darunter steht)
+lpRouteHTML=function(t,es,modus,f){
+  var sel=lpSelectedEtappe(t), labs=f?lpLabsOf(f.id):[]; if(!es.length)return '';
+  return '<div class="le-et">'+es.map(function(e){
+    var fertig=lpEtappeDone(e,modus), cp=lpCpProg(e), lab=fertig?null:leEtappeLab(e,labs), ab=lab&&leLabWert(lab)>=1, an=!fertig&&!ab&&(cp.done>0||(e.stufe||0)>0);
+    var txt=fertig?(modus==='drill'&&(e.stufe||0)<4?'sitzt':'erledigt'):ab?'Lab abgegeben':cp.total?cp.done+' von '+cp.total:an?'angefangen':(e.dauerMin?e.dauerMin+' Min':'');
+    return '<button type="button" class="'+(sel&&sel.id===e.id?'on':'')+'" data-lpa="sel-et" data-id="'+lpEsc(e.id)+'"><i style="background:'+(fertig||ab?'var(--c-ok)':an?'#f2c94c':'var(--c-accent)')+'"></i><span>'+lpEsc(e.titel)+'</span><small>'+txt+'</small></button>'; }).join('')+'</div>';
+};
+lpLegendHTML=function(){ return ''; };
+
+// ── Prüfungsdatum lesen und setzen (Dialog und Claude benutzen denselben Weg) ──
+function leTerminLesen(fach,art){
+  var en=nrEntry(fach), k=LE_ART[art==='zp'?0:1], f=lpFach(fach,false); if(en)return {datum:en[k[1]]||'',prov:!!en[k[2]]};
+  var m=ppMods().find(function(x){return ppName(x)===fach;}); return {datum:art==='zp'?'':(f&&f.pruefung)||(m&&m.pruefDatum)||'',prov:!!(f&&f.pruefProv)};
+}
+function leTerminSetzen(fach,art,datum,prov){
+  var en=nrEntry(fach), k=LE_ART[art==='zp'?0:1]; datum=datum||''; prov=!!(datum&&prov);
+  if(en){ en[k[1]]=datum; en[k[2]]=prov; nrTouch(fach); nrSyncTermine(fach); }
+  else { var m=ppMods().find(function(x){return ppName(x)===fach;}), f=lpFach(fach,true); f.pruefung=datum; f.pruefProv=prov; lpTouch(f); if(m){ m.pruefDatum=datum; m.pdKnown=datum; m.ts=Date.now(); } }
+  try{ exSync(); }catch(e){}
+  // Wurde das Datum früher einmal gelöscht, legt exSync keinen Block mehr an: hier bewusst neu anlegen
+  if(en&&datum>=today()){ var q='pruef:'+fach+'|'+art; if(!wpFindByQuelle(q)){ var b=wpNew({tag:datum,start:'08:00',ende:'10:00',titel:k[3]+' '+fach,kategorie:'uni',typ:'fix',quelle:q}); b.pruefDatum=datum; wpAdd(b); } }
+}
+
+// ── Claude darf Prüfungsdaten vorbereiten (wie immer nur über die Karte) ──
+function leFachSuche(n){
+  n=String(n||'').trim(); var alle=nrModules().map(function(m){return m.fach;}).concat(ppMods().map(ppName)), k=n.toLowerCase();
+  return alle.find(function(x){return x.toLowerCase()===k;})||(function(){ var l=alle.filter(function(x){return x.toLowerCase().indexOf(k)>=0||(LE_NAMEN[x]&&LE_NAMEN[x].test(n));}); return k&&l.length===1?l[0]:null; })();
+}
+var _kcAktInfo_le=kcAktInfo;
+kcAktInfo=function(a){
+  if(!a||a.typ!=='pruefung_datum')return _kcAktInfo_le(a);
+  var o={text:'Prüfungsdatum ändern',sub:String(a.grund||''),problem:'',loeschen:false}, f=leFachSuche(a.fach), art=a.art==='zp'?'zp':'sep'; if(!f){ o.problem='Fach «'+String(a.fach||'')+'» nicht gefunden'; return o; }
+  var alt=leTerminLesen(f,art), d=a.datum?String(a.datum):'', pr=a.platzhalter===true;
+  o.text=(art==='zp'?'Zwischenprüfung ':nrEntry(f)?'Semesterendprüfung ':'Prüfung ')+f+': '+(alt.datum?lpFmt(alt.datum)+(alt.prov?' (Platzhalter)':'')+' → ':'')+(d&&kcIsD(d)?lpFmt(d)+(pr?' (Platzhalter)':''):'kein Datum');
+  if(art==='zp'&&!nrEntry(f))o.problem='Für PPL-Fächer gibt es keine Zwischenprüfung'; else if(a.art&&a.art!=='zp'&&a.art!=='sep')o.problem='art muss sep oder zp sein'; else if(d&&(!kcIsD(d)||d<today()))o.problem='Datum ungültig oder vorbei'; else if(d===alt.datum&&pr===alt.prov)o.problem='ändert nichts';
+  if(!d)o.loeschen=true; return o;
+};
+var _kcAktRun_le=kcAktRun;
+kcAktRun=function(a,days){
+  if(!a||a.typ!=='pruefung_datum')return _kcAktRun_le(a,days);
+  var f=leFachSuche(a.fach), art=a.art==='zp'?'zp':'sep', alt=leTerminLesen(f,art); if(alt.datum)days[alt.datum]=1; if(a.datum)days[a.datum]=1;
+  leTerminSetzen(f,art,a.datum||'',a.platzhalter===true); leNeu(); return {undo:{typ:'pruef_restore',fach:f,art:art,alt:alt,neu:a.datum||''}};
+};
+var _kcUndoRun_le=kcUndoRun;
+kcUndoRun=function(u,days){ if(u&&u.typ==='pruef_restore'){ if(u.neu)days[u.neu]=1; if(u.alt.datum)days[u.alt.datum]=1; leTerminSetzen(u.fach,u.art,u.alt.datum,u.alt.prov); saveD(); return leNeu(); } return _kcUndoRun_le(u,days); };
+function leNeu(){ try{ renderFaecherPage(); nrRender(); if(SOS_CUR.sec==='fach')aomRender(CURRENT_FACH); }catch(e){} }
+var _kcAendPrompt_le=kcAendPrompt;
+kcAendPrompt=function(){ return _kcAendPrompt_le()+'\n\nPrüfungsdaten: pruefung_datum: fach (genauer Name), art («sep» = Semesterendprüfung oder PPL-Prüfung, «zp» = Zwischenprüfung), datum (JJJJ-MM-TT, leer = entfernen), platzhalter (true, solange das Datum nur geschätzt ist; false, sobald das echte Datum feststeht). Der Prüfungsblock im Wochenplan zieht automatisch mit, ändere ihn nicht zusätzlich. Die echten Daten kennt der Nutzer erst etwa 1½ Monate vorher; frag nicht danach.'; };
+var _kcLernplanText_le=kcLernplanText;
+kcLernplanText=function(){
+  var l=[]; nrModules().map(function(m){return m.fach;}).concat(ppMods().filter(function(m){return m.status!=='bestanden';}).map(ppName)).forEach(function(f){ var en=nrEntry(f), a=['sep','zp'].map(function(k){ var t=leTerminLesen(f,k); return t.datum?(k==='zp'?'Zwischenprüfung ':'Prüfung ')+t.datum+(t.prov?' (Platzhalter)':''):''; }).filter(Boolean); if(a.length||(en&&en.wdh)||!en)l.push(' '+f+': '+(a.join(', ')||'noch kein Datum')); });
+  return _kcLernplanText_le()+(l.length?'\nPrüfungsdaten (Fachnamen für pruefung_datum):\n'+l.join('\n'):'');
+};
+
+// ── PPL: «Lernplan anlegen» öffnet die eigene Fachseite mit dem Formular, statt es unter den anderen Fächern zu verstecken ──
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest&&ev.target.closest('[data-pp="open"]'); if(!el)return; ev.preventDefault(); ev.stopImmediatePropagation();
+  var m=ppMods().find(function(x){return x.name===el.getAttribute('data-name');}); if(!m)return; ppActivate(m);
+  var n=ppName(m), f=lpFach(n,false), leer=!f||!lpThemenOf(f.id).length; LP_UI.formThema=leer?n:null; openFach(n); window.scrollTo(0,0);
+  if(leer){ var i=document.querySelector('#fach-lp input:not([type=date])'); if(i){ i.scrollIntoView({block:'center'}); i.focus({preventScroll:true}); } }
+},true);
+
+// ── Archiv nach Tag, Woche oder Monat, auch für den Export ──
+var LE_AR={art:'woche',d:''};
+function leArZeit(){
+  var d=LE_AR.d||today(), a=LE_AR.art; if(a==='alle')return {von:'',bis:'9',t:'Alles'}; if(a==='tag')return {von:d,bis:d,t:d===today()?'Heute, '+lpFmt(d):lpDayLbl(d)+' '+lpFmt(d)};
+  if(a==='woche'){ var m=lpMonday(d); return {von:m,bis:lpAdd(m,6),t:'KW '+wbKW(m)+', '+lpFmtShort(m)+' bis '+lpFmt(lpAdd(m,6))}; }
+  var v=d.slice(0,8)+'01'; return {von:v,bis:lpAdd(leMonat(v,1),-1),t:['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'][+d.slice(5,7)-1]+' '+d.slice(0,4)};
+}
+function leMonat(d,n){ var y=+d.slice(0,4), m=+d.slice(5,7)-1+n; return new Date(Date.UTC(y,m,1)).toISOString().slice(0,10); }
+function leArListe(){ var z=leArZeit(); return afFertig().filter(function(x){ return LE_AR.art==='alle'||(x.am&&x.am>=z.von&&x.am<=z.bis); }); }
+afArchivHTML=function(){
+  var z=leArZeit(), L=leArListe(), g=null, ein=LE_AR.art!=='alle';
+  return '<div class="af-fil" style="margin-bottom:10px">'+[['tag','Tag'],['woche','Woche'],['monat','Monat'],['alle','Alles']].map(function(x){ return '<button type="button" class="wp-pill'+(LE_AR.art===x[0]?' on':'')+'" data-le="ar-art" data-v="'+x[0]+'">'+x[1]+'</button>'; }).join('')+'</div>'
+    +'<div class="lp-cd af-karte an"><div class="lp-row" style="justify-content:space-between;gap:8px;margin-bottom:8px">'+(ein?'<button type="button" class="le-btn" data-le="ar-geh" data-v="-1" aria-label="Zurück"><i class="ti ti-chevron-left"></i></button>':'')+'<div style="flex:1;text-align:'+(ein?'center':'left')+'"><div class="le-nm">'+z.t+'</div><div class="le-sub">'+L.length+' erledigt</div></div>'+(ein?'<button type="button" class="le-btn" data-le="ar-geh" data-v="1" aria-label="Weiter"'+(z.bis>=today()?' disabled style="opacity:.35"':'')+'><i class="ti ti-chevron-right"></i></button>':'')+'</div>'
+    +(L.length?L.slice(0,400).map(function(x){ var k=x.am||'', t=''; if(k!==g&&LE_AR.art!=='tag')t='<div class="af-kw">'+(k?lpDayLbl(k)+' '+lpFmt(k):'Ohne Datum')+'</div>'; g=k; return t+(x.t?afRow(x.t):afZielRow(x.z,x.k)); }).join(''):'<div class="af-leer">In diesem Zeitraum ist nichts als erledigt eingetragen.</div>')
+    +(L.length>400?'<div class="af-leer">'+(L.length-400)+' ältere stehen unter Woche oder Monat.</div>':'')+'</div>';
+};
+var _afExportText_le=afExportText;
+afExportText=function(){
+  if(AF.seite!=='archiv')return _afExportText_le.apply(this,arguments);
+  var z=leArZeit(), L=leArListe().slice().reverse(), g=null, T=['# Erledigt in StudyOS · '+z.t,'Stand '+lpFmt(today())+' · '+L.length+' erledigt, sortiert nach dem Tag, an dem ich es gemacht habe']; if(!L.length)T.push('','- nichts eingetragen');
+  L.forEach(function(x){ var y=x.t||x.z, d=x.t?clDate(x.t):'', k=x.am||''; if(k!==g){ g=k; T.push('','## '+(k?lpDayLbl(k)+' '+lpFmt(k)+' (KW '+wbKW(lpMonday(k))+')':'Ohne Datum')); } T.push('- '+y.name+(x.t?(d?' · fällig war '+lpFmt(d):''):x.k==='monat'?' · Monatsziel':' · Jahresziel')); });
+  return T.join('\n');
+};
+
+var _afExport_le=afExport;
+afExport=function(){
+  _afExport_le.apply(this,arguments); if(AF.seite!=='archiv')return;
+  var m=document.getElementById('af-exp'), t=m&&m.querySelector('.lp-mu'), k=m&&m.querySelector('[data-af="exp-kc"]'); if(t)t.textContent='Alles Erledigte aus dem gewählten Zeitraum ('+leArZeit().t+'), nach Tagen sortiert.'; if(k)k.remove();
+};
+
+// ── Bearbeiten: Zimmer, Prof, Prüfungsdaten, letzte Note ──
+function leDlg(fach){
+  var o=leFach(fach), en=o.en, fd=o.fd, f=lpEsc(fach), z=function(l,id,val,typ,ph){ return '<label style="display:block;margin-top:10px;font-size:12px;color:var(--lp-muted)">'+l+'<input class="lp-in" id="'+id+'" type="'+typ+'" value="'+lpEsc(val==null?'':val)+'" placeholder="'+lpEsc(ph||'')+'" style="display:block;width:100%;box-sizing:border-box;min-height:42px;margin-top:4px;font-size:15px"></label>'; }, ca=function(id,an){ return '<label style="display:flex;align-items:center;gap:8px;min-height:36px;font-size:13px"><input type="checkbox" id="'+id+'"'+(an?' checked':'')+'> Datum ist erst ein Platzhalter</label>'; };
+  syModal('le-dlg','<div class="le-nm">'+f+'</div>'+z('Zimmer','le-zi',fd.zimmer||'','text',o.zimmer?'aus dem Wochenplan: '+o.zimmer:'')+z('Prof','le-pr',fd.prof,'text')+z('E-Mail','le-ma',fd.mail,'email')
+    +(o.m?z('Letzte Note (vor der Wiederholung)','le-vo',typeof en.vor==='number'?nrF(en.vor,1):'','text')+z('Semesterendprüfung am','le-se',en.sepDatum,'date')+ca('le-sep',en.sepProv)+z('Zwischenprüfung am (falls es eine gibt)','le-zp',en.zpDatum,'date')+ca('le-zpp',en.zpProv):z('Prüfung am','le-se',(lpFach(fach,false)||{}).pruefung,'date')+ca('le-sep',(lpFach(fach,false)||{}).pruefProv))
+    +'<div class="lp-row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button type="button" class="le-btn" data-le="zu">Abbrechen</button><button type="button" class="lp-btn fill" style="min-height:40px" data-le="save" data-fach="'+f+'">Speichern</button></div>');
+}
+function leSpeichern(fach){
+  var v=function(id){ var e=document.getElementById(id); return e?e.value.trim():null; }, en=nrEntry(fach), neu=false, vo=v('le-vo'), n=nrNum(vo);
+  if(vo&&(n==null||n<1||n>6)){ showToast('Noten gehen von 1 bis 6.'); return; }
+  var fd=getFachData(fach); fd.zimmer=v('le-zi'); fd.prof=v('le-pr'); fd.mail=v('le-ma');
+  if(en&&vo!=null&&n!==(typeof en.vor==='number'?en.vor:null)){ en.vor=n; neu=true; nrTouch(fach); }
+  [['sep','le-se','le-sep'],['zp','le-zp','le-zpp']].forEach(function(k){ var d=v(k[1]), a=leTerminLesen(fach,k[0]), pr=!!(document.getElementById(k[2])||{}).checked; if(d!=null&&(d!==a.datum||pr!==a.prov)){ leTerminSetzen(fach,k[0],d,pr); neu=true; } });
+  document.getElementById('le-dlg').remove(); nrAfter(neu?fach:null); renderFachDetail(); showToast('Gespeichert ✓','ok');
+}
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest&&ev.target.closest('[data-le]'); if(!el)return; if(ev.target.closest('[data-nra]'))return; ev.preventDefault();
+  var a=el.getAttribute('data-le'), f=el.getAttribute('data-fach'), id=el.getAttribute('data-id');
+  if(a==='fach'){ if(SOS_CUR.sec!=='faecher')goSec('faecher'); if(SOS_CUR.sec==='faecher'){ openFach(f); window.scrollTo(0,0); } return; }
+  if(a==='edit')return leDlg(f);
+  if(a==='save')return leSpeichern(f);
+  if(a==='zu')return document.getElementById('le-dlg').remove();
+  if(a==='ar-art'){ LE_AR.art=el.getAttribute('data-v'); LE_AR.d=''; return clBacklog(); }
+  if(a==='ar-geh'){ var n=+el.getAttribute('data-v'), d=LE_AR.d||today(); LE_AR.d=LE_AR.art==='tag'?lpAdd(d,n):LE_AR.art==='woche'?lpAdd(d,7*n):leMonat(d.slice(0,8)+'01',n); if(LE_AR.d>today())LE_AR.d=''; return clBacklog(); }
+  if(a==='offen'){ LE.offen[f]=!LE.offen[f]; return aomRender(f); }
+  if(a==='labs'){ LE.labs[id]=!LE.labs[id]; return lpRender(); }
+});
+document.addEventListener('keydown',function(ev){ if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches&&ev.target.matches('.le-k')){ ev.preventDefault(); ev.target.click(); } });
+
+// ── Alte Formulare der Fach-Seite in einen eingeklappten Teil verschieben (bleiben voll nutzbar) ──
+(function(){
+  var lp=document.getElementById('fach-lp'); if(!lp)return; var d=document.createElement('details'); d.id='fach-mehr'; d.innerHTML='<summary><i class="ti ti-chevron-down"></i> Aufgaben, Termine, Kontakt und Links</summary>';
+  while(lp.nextSibling)d.appendChild(lp.nextSibling); lp.parentNode.appendChild(d);
+})();
+
+// ── Cockpit: Prüfungen in den nächsten 45 Tagen stehen gross zuoberst ──
+var _ckRender_le=ckRender;
+ckRender=function(){
+  var r=_ckRender_le.apply(this,arguments);
+  try{ var root=document.getElementById('ck-root'), alt=document.getElementById('le-ck'); if(alt)alt.remove();
+    if(root&&root.firstChild){ var l=lePruefungen().filter(function(p){return lpDayDiff(today(),p.erste)<=45;}).slice(0,3); if(l.length){ var e=document.createElement('div'); e.id='le-ck'; e.innerHTML=lePruefHTML(l); root.insertBefore(e,root.firstChild); } } }catch(e){}
+  return r;
+};
+
+// ── Sync: Noten ohne Zeitstempel (nur aus dem Grundstand) nicht durch einen leeren Eintrag verdrängen ──
+var _nrMergeIncoming_le=nrMergeIncoming;
+nrMergeIncoming=function(inc){
+  try{ if(inc&&inc.noten&&inc.noten.f){ nrEnsure(); var voll=function(x){ return ['vor','ergebnis','zp','sep','zpDatum','sepDatum'].filter(function(k){return x[k]!=null&&x[k]!=='';}).length+(x.wdh?1:0)+(x.spaeter?1:0); };
+    Object.keys(inc.noten.f).forEach(function(k){ var a=D.noten.f[k], b=inc.noten.f[k]; if(a&&b&&!(a.ts||0)&&!(b.ts||0)&&!voll(a)&&voll(b))D.noten.f[k]=Object.assign({},b,{labs:lpMergeById(a.labs||[],b.labs||[])}); }); } }catch(e){}
+  return _nrMergeIncoming_le.apply(this,arguments);
+};
 
 // ═══════════════════════════════════════════════════════════
 // INIT
