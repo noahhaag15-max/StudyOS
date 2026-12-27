@@ -3825,7 +3825,8 @@ var SOS_MIGRATION_PENDING=false;
 // ── Bereiche & Reiter ──
 var SOS_AREAS=[
   {id:'cockpit',label:'Cockpit',icon:'gauge',fixed:true,tabs:[{id:'dash',label:'Dashboard'},{id:'strasse',label:'Fokusmodus'}]},
-  {id:'wochenplan',label:'Wochenplan',icon:'calendar-week',tabs:[{id:'wplan',label:'Wochenplan'},{id:'planung',label:'Planung'},{id:'aufgaben',label:'Backlog'},{id:'countdown',label:'Countdowns'}]},
+  {id:'wochenplan',label:'Wochenplan',icon:'calendar-week',tabs:[{id:'wplan',label:'Wochenplan'},{id:'planung',label:'Planung'},{id:'countdown',label:'Countdowns'}]},
+  {id:'aufgaben',label:'Aufgaben',icon:'checklist',tabs:[{id:'aufgaben',label:'Aufgaben'}]},
   {id:'lernen',label:'Lernen',icon:'school',tabs:[{id:'faecher',label:'Fächer'},{id:'noten',label:'Noten'},{id:'lernplan',label:'Lernplan'},{id:'lp-woche',label:'Woche & Statistik'},{id:'ppl',label:'PPL'}]},
   {id:'logbuch',label:'Logbuch',icon:'notebook',tabs:[{id:'tracking',label:'Tracking'},{id:'leben',label:'Vorsätze & Ziele'}]},
   {id:'arbeit',label:'Arbeit',icon:'briefcase',tabs:[{id:'arbeit',label:'Arbeit'}]},
@@ -3836,7 +3837,7 @@ var SOS_AREAS=[
   {id:'lagebericht',label:'Lagebericht',icon:'world',tabs:[{id:'lagebericht',label:'Lagebericht'}]},
   {id:'einstellungen',label:'Einstellungen',icon:'settings',fixed:true,foot:true,tabs:[{id:'set-allgemein',label:'Allgemein'},{id:'set-links',label:'Links'},{id:'set-sync',label:'Cloud-Sync'},{id:'set-hangar',label:'Hangar'}]}
 ];
-var SOS_SEC_AREA={dash:'cockpit',wplan:'wochenplan',planung:'wochenplan',aufgaben:'wochenplan',countdown:'wochenplan',faecher:'lernen',fach:'lernen',noten:'lernen',lernplan:'lernen',ppl:'lernen',
+var SOS_SEC_AREA={dash:'cockpit',wplan:'wochenplan',planung:'aufgaben',aufgaben:'aufgaben',countdown:'aufgaben',faecher:'lernen',fach:'lernen',noten:'lernen',lernplan:'lernen',ppl:'lernen',
   tracking:'logbuch',leben:'logbuch',arbeit:'arbeit',liv:'liv',fussball:'freizeit',bucket:'freizeit',lounge:'lounge',werdegang:'werdegang',lagebericht:'lagebericht',tools:'einstellungen'};
 var SOS_CUR={sec:'dash',tab:'dash'}, SOS_LAST={}, SOS_SET_TAB='allgemein', SOS_SEM=1;
 var SOS_MAIN_IDS=SOS_AREAS.filter(function(a){return !a.foot;}).map(function(a){return a.id;});
@@ -3845,10 +3846,10 @@ var SOS_MAIN_IDS=SOS_AREAS.filter(function(a){return !a.foot;}).map(function(a){
 var CFG_DEFAULTS={'nav.order':SOS_MAIN_IDS.slice(),'nav.hidden':[]};
 var CFG_META={'nav.order':{gruppe:'Navigation',label:'Reihenfolge der Bereiche'},'nav.hidden':{gruppe:'Navigation',label:'Ausgeblendete Bereiche'}};
 var CFG_VALIDATE={
-  'nav.order':function(v){ if(!Array.isArray(v)||v.length!==SOS_MAIN_IDS.length||SOS_MAIN_IDS.some(function(i){return v.indexOf(i)<0;}))return 'Reihenfolge ungültig — alle 9 Bereiche müssen vorkommen.'; return null; },
+  'nav.order':function(v){ if(!Array.isArray(v)||v.length!==SOS_MAIN_IDS.length||SOS_MAIN_IDS.some(function(i){return v.indexOf(i)<0;}))return 'Reihenfolge ungültig — alle Bereiche müssen vorkommen.'; return null; },
   'nav.hidden':function(v){ if(!Array.isArray(v))return 'Ungültige Liste.'; if(v.indexOf('cockpit')>=0)return 'Das Cockpit lässt sich nicht ausblenden.'; if(v.some(function(i){return SOS_MAIN_IDS.indexOf(i)<0;}))return 'Unbekannter Bereich.'; return null; }
 };
-function cfg(p){ var e=D.cfg&&D.cfg[p]; return (e&&e.v!==undefined)?e.v:CFG_DEFAULTS[p]; }
+function cfg(p){ var e=D.cfg&&D.cfg[p], v=(e&&e.v!==undefined)?e.v:CFG_DEFAULTS[p]; if(p==='nav.order'&&Array.isArray(v)&&v.indexOf('aufgaben')<0){ v=v.slice(); v.splice(v.indexOf('wochenplan')+1,0,'aufgaben'); } return v; }
 function setCfg(p,v,quelle){
   if(!D.cfg)D.cfg={}; if(!Array.isArray(D.cfgLog))D.cfgLog=[];
   var alt=cfg(p); if(JSON.stringify(alt)===JSON.stringify(v))return false;
@@ -9498,11 +9499,11 @@ vsHabitsOffen=function(){ return []; };
 // ═══════════════ NAVIGATION (C1) ═══════════════
 function clAreaTabs(){
   SOS_AREAS.forEach(function(a){
-    if(a.id==='wochenplan')a.tabs=[{id:'wplan',label:'Plan'},{id:'aufgaben',label:'Aufgaben'}];
+    if(a.id==='wochenplan')a.tabs=[{id:'wplan',label:'Plan'}];
     if(a.id==='lernen')a.tabs=[{id:'faecher',label:'Fächer'},{id:'noten',label:'Noten'},{id:'lernplan',label:'Lernplan'},{id:'lp-woche',label:'Statistik'},{id:'ppl',label:'PPL'}];
     if(a.id==='logbuch')a.tabs=[{id:'tracking',label:'Heute'},{id:'verlauf',label:'Verlauf'},{id:'leben',label:'Vorsätze'}];
   });
-  SOS_SEC_AREA.verlauf='logbuch'; SOS_SEC_AREA.planung='wochenplan'; SOS_SEC_AREA.countdown='wochenplan';
+  SOS_SEC_AREA.verlauf='logbuch'; SOS_SEC_AREA.planung='aufgaben'; SOS_SEC_AREA.countdown='aufgaben';
 }
 var _sosPreGo_cl=sosPreGo;
 sosPreGo=function(s){ if(s==='planung'||s==='countdown')s='aufgaben'; return _sosPreGo_cl(s); };
@@ -13141,7 +13142,7 @@ function renderMonatsziele(){
   el.querySelectorAll('.crow[data-mid]').forEach(function(r){r.addEventListener('click',function(e){
     if(e.target.tagName==='BUTTON')return;
     var id=this.getAttribute('data-mid');var z=D.monatsziele.find(function(x){return x.id===id;});
-    if(z)z.erledigt=!z.erledigt;saveD();renderMonatsziele();renderAufgabenCurrent();
+    if(z){z.erledigt=!z.erledigt;z.erledigtAm=z.erledigt?today():null;}saveD();renderMonatsziele();renderAufgabenCurrent();
     var cnt=document.getElementById('monziel-cnt');if(cnt)cnt.textContent=(D.monatsziele.filter(function(x){return x.erledigt;}).length)+'/'+D.monatsziele.length;
   });});
   var cnt=document.getElementById('monziel-cnt');if(cnt)cnt.textContent=(items.filter(function(z){return z.erledigt;}).length)+'/'+items.length;
@@ -13158,7 +13159,7 @@ function renderJahresziele(){
   el.querySelectorAll('.crow[data-jid]').forEach(function(r){r.addEventListener('click',function(e){
     if(e.target.tagName==='BUTTON')return;
     var id=this.getAttribute('data-jid');var z=D.jahresziele.find(function(x){return x.id===id;});
-    if(z)z.erledigt=!z.erledigt;saveD();renderJahresziele();renderAufgabenCurrent();
+    if(z){z.erledigt=!z.erledigt;z.erledigtAm=z.erledigt?today():null;}saveD();renderJahresziele();renderAufgabenCurrent();
     var cnt=document.getElementById('jahrziel-cnt');if(cnt)cnt.textContent=(D.jahresziele.filter(function(x){return x.erledigt;}).length)+'/'+D.jahresziele.length;
   });});
   var cnt=document.getElementById('jahrziel-cnt');if(cnt)cnt.textContent=(items.filter(function(z){return z.erledigt;}).length)+'/'+items.length;
@@ -15680,7 +15681,7 @@ function renderAufgaben(filter){
       var id=this.getAttribute('data-aufmzid');
       var z=D.monatsziele.find(function(x){return x.id===id;});
       if(!z)return;
-      z.erledigt=true;
+      z.erledigt=true; z.erledigtAm=today();
       saveD();renderMonatsziele();renderAufgaben(filter);
     });
   });
@@ -15690,7 +15691,7 @@ function renderAufgaben(filter){
       var id=this.getAttribute('data-aufjzid');
       var z=D.jahresziele.find(function(x){return x.id===id;});
       if(!z)return;
-      z.erledigt=true;
+      z.erledigt=true; z.erledigtAm=today();
       saveD();renderJahresziele();renderAufgaben(filter);
     });
   });
@@ -19977,8 +19978,8 @@ document.addEventListener('change',function(ev){
 // ── Hangar: Bereich «Wochenbefehl» ──
 var WA_UI={modus:'normal'};
 function waHgHTML(){
-  var mod=WA_UI.modus, h='<div class="lp-cd"><div class="lp-cap" style="margin-bottom:8px">WOCHENBEFEHL</div>'
-    +'<div class="hg-ln"><div style="min-width:0;flex:1"><div style="font-size:13px">Wochenbefehl aktiv</div><div class="lp-mu" style="font-size:11px">Bereichs-Ampel, Regeln, Änderungsanträge, Tagesrapport und Heute-Ansicht.</div></div><button type="button" class="lp-sw'+(cfg('wb.aktiv')?' on':'')+'" data-wa="aktiv" aria-label="aktiv"><i></i></button></div>'
+  var mod=WA_UI.modus, h='<div class="lp-cd"><div class="lp-cap" style="margin-bottom:8px">PLANUNG</div>'
+    +'<div class="hg-ln"><div style="min-width:0;flex:1"><div style="font-size:13px">Bereiche auswerten</div><div class="lp-mu" style="font-size:11px">Bereichs-Ampel, Tagesrapport und Heute-Ansicht.</div></div><button type="button" class="lp-sw'+(cfg('wb.aktiv')?' on':'')+'" data-wa="aktiv" aria-label="aktiv"><i></i></button></div>'
     +'<div class="hg-ln"><span>XP-Abzüge und Antragskosten ab (leer = sofort)</span><span class="lp-row" style="gap:6px"><input class="lp-in lp-mono" type="date" id="wa-ab" value="'+lpEsc(cfg('wb.ab')||'')+'" style="width:auto"><button type="button" class="lp-btn gray" data-wa="ab">Speichern</button></span></div></div>'
     +'<div class="lp-cd" style="margin-top:12px"><div class="lp-cap" style="margin-bottom:6px">MINIMUM · STANDARD · MAXIMUM</div><div class="lp-row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">'
     +WB_MODI.map(function(m){ return '<button type="button" class="wp-pill'+(mod===m[0]?' on':'')+'" data-wa="modus" data-id="'+m[0]+'">'+m[1]+'</button>'; }).join('')+'</div>'
@@ -19993,7 +19994,7 @@ function waHgHTML(){
 }
 var _hgSectionHTML_wa=hgSectionHTML;
 hgSectionHTML=function(){ if(HG.sec==='wochenbefehl')return '<div id="wa-hg">'+waHgHTML()+'</div>'; return _hgSectionHTML_wa(); };
-(function(){ var i=HG_SECTIONS.findIndex(function(s){return s.id==='daten';}); HG_SECTIONS.splice(i<0?HG_SECTIONS.length:i,0,{id:'wochenbefehl',label:'Wochenbefehl',icon:'target-arrow'}); })();
+(function(){ var i=HG_SECTIONS.findIndex(function(s){return s.id==='daten';}); HG_SECTIONS.splice(i<0?HG_SECTIONS.length:i,0,{id:'wochenbefehl',label:'Planung und Claude',icon:'target-arrow'}); })();
 function waHgRender(){ var e=document.getElementById('wa-hg'); if(e)e.innerHTML=waHgHTML(); }
 document.addEventListener('click',function(ev){
   var el=ev.target.closest&&ev.target.closest('[data-wa]'); if(!el||el.tagName==='SELECT'||el.tagName==='INPUT')return; ev.preventDefault();
@@ -20099,7 +20100,7 @@ function wbAmpelHTML(mon){
     h+='<div class="hg-ln" data-wb27="row" data-r="'+r.id+'" style="gap:8px;cursor:pointer" title="Antippen: zeigt die gezählten Blöcke"><span style="flex:1;min-width:0;font-size:13px"><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:'+st[1]+';margin-right:7px"></i>'+lpEsc(r.name)+'<span class="lp-mu" style="font-size:10px"> · '+({woche:'Woche',monat:'Monat','14t':'2 Wochen'}[r.scope])+'</span></span>'
       +'<span class="lp-mono" style="font-size:13px;color:'+st[1]+'">'+ist+(!A.vorbei&&r.ist!==r.plan?' <span class="lp-mu" style="font-size:10px">('+r.ist+')</span>':'')+'</span><span class="lp-mu lp-mono" style="font-size:10px;min-width:92px;text-align:right">'+wbSoll(r.w,r.einheit)+'</span></div>';
   });
-  if(!A.rows.length)h+='<div class="lp-mu" style="font-size:12px">Für diesen Modus sind keine Werte gesetzt (Hangar › Wochenbefehl).</div>';
+  if(!A.rows.length)h+='<div class="lp-mu" style="font-size:12px">Für diesen Modus sind keine Werte gesetzt (Hangar › Planung und Claude).</div>';
   return h+'</div></details>';
 }
 var _wpRender_wb2=wpRender;
@@ -20702,7 +20703,7 @@ function wbUrteilWoche(mon){
   return {unter:unter,ueber:ueber,stabil:wbStabil(mon)};
 }
 function wbBilanz(date){
-  var L=[], X=cfg('wb.xp'); if(!wbScharf(date)||date>today())return L;
+  var L=[], X=cfg('wb.xp'); if(date>=U2_AB||!wbScharf(date)||date>today())return L;
   var mon=lpMonday(date), fz=wbFreigabe(mon);
   if(!fz)return L;
   var T=wbRegelTreffer(mon).filter(function(x){ return x.typ==='bruch'&&x.tag===date; });
@@ -20742,7 +20743,7 @@ function wbMigrate(){
     if(last&&last.ab<morgen){ var w=Object.assign({},last.werte); zero(w); sets.push({ab:morgen,werte:w}); }
     setCfg('punkte',sets,'wochenbefehl');
     setCfg('wb.migriert',true,'wochenbefehl');
-    showToast('Wochenbefehl: Meilen-Abzüge entfallen ab '+lpFmtShort(morgen)+' (stattdessen Regeln und Änderungsanträge).','ok');
+    showToast('Meilen-Abzüge entfallen ab '+lpFmtShort(morgen),'ok');
   }catch(e){}
 }
 
@@ -20758,7 +20759,7 @@ function wbRapportHTML(d){
   h+='<div class="lp-mu" style="font-size:12px;margin:10px 0 4px">'+(nein?'3':'2')+' · Morgen zuerst: was kommt als Erstes dran?</div><input class="lp-in" id="wbr-morgen" value="'+lpEsc(r.morgen||'')+'" placeholder="z. B. Lernblock Analysis" style="width:100%">'
     +(tm.length?'<div class="lp-row" style="gap:6px;flex-wrap:wrap;margin-top:6px">'+tm.map(function(b){ return chip('mo',lpEsc(b.titel),lpEsc(b.titel)+' · '+b.start,false); }).join('')+'</div>':'');
   var L=wbBilanz(d).concat((D.wbAntraege||[]).filter(function(a){return a.datum===d&&a.kosten>0;}).map(function(a){ return {label:'Änderungsantrag: '+a.titel,betrag:-a.kosten,einheit:'XP'}; }));
-  h+='<div class="lp-mu" style="font-size:12px;margin:12px 0 4px">Automatisch verbucht (Wochenbefehl)</div>'
+  if(d<U2_AB)h+='<div class="lp-mu" style="font-size:12px;margin:12px 0 4px">Automatisch verbucht (Wochenbefehl)</div>'
     +(L.length?L.map(function(l){ return '<div class="hg-ln"><span style="font-size:12px">'+lpEsc(l.label)+'</span><span class="lp-mono" style="font-size:12px;color:'+(l.betrag<0?'var(--c-fun)':'var(--c-ok)')+'">'+(l.betrag>0?'+':'')+l.betrag+' '+(l.einheit||'XP')+'</span></div>'; }).join(''):'<div class="lp-mu" style="font-size:12px">Heute nichts Besonderes.</div>');
   return h+'</div>';
 }
@@ -21135,8 +21136,8 @@ waHgMehr=function(){
   var e=cfg('wb.erinnerung');
   return _waHgMehr_wb7()+'<div class="lp-cd" style="margin-top:12px"><div class="lp-cap" style="margin-bottom:6px">ANSICHT UND ERINNERUNGEN</div>'
     +'<div class="hg-ln"><div style="min-width:0;flex:1"><div style="font-size:13px">Heute-Ansicht im Cockpit</div><div class="lp-mu" style="font-size:11px">Zeigt nur Jetzt, Heute zuerst und Diese Woche; die übrigen Karten liegen unter «Alles anzeigen».</div></div><button type="button" class="lp-sw'+(cfg('wb.heute')?' on':'')+'" data-wa="heute" aria-label="Heute-Ansicht"><i></i></button></div>'
-    +'<div class="hg-ln"><div style="min-width:0;flex:1"><div style="font-size:13px">Erinnerungen (Push)</div><div class="lp-mu" style="font-size:11px">Sonntag: Wochenbefehl · Mittwoch: Export. Ruhezeiten gelten.</div></div><button type="button" class="lp-sw'+(e.on?' on':'')+'" data-wa="erinn" aria-label="Erinnerungen"><i></i></button></div>'
-    +'<div class="hg-ln"><span style="font-size:12px;flex:1">Uhrzeit Sonntag · Mittwoch</span><span class="lp-row" style="gap:6px"><input class="lp-in lp-mono" type="time" data-wa="erzeit" data-k="sonntag" value="'+lpEsc(e.sonntag)+'" style="width:auto"><input class="lp-in lp-mono" type="time" data-wa="erzeit" data-k="mittwoch" value="'+lpEsc(e.mittwoch)+'" style="width:auto"></span></div></div>';
+    +'<div class="hg-ln"><div style="min-width:0;flex:1"><div style="font-size:13px">Erinnerungen (Push)</div><div class="lp-mu" style="font-size:11px">Mittwoch: Export. Ruhezeiten gelten.</div></div><button type="button" class="lp-sw'+(e.on?' on':'')+'" data-wa="erinn" aria-label="Erinnerungen"><i></i></button></div>'
+    +'<div class="hg-ln"><span style="font-size:12px;flex:1">Uhrzeit Mittwoch</span><span class="lp-row" style="gap:6px"><input class="lp-in lp-mono" type="time" data-wa="erzeit" data-k="mittwoch" value="'+lpEsc(e.mittwoch)+'" style="width:auto"></span></div></div>';
 };
 document.addEventListener('click',function(ev){
   var el=ev.target.closest&&ev.target.closest('[data-wa]'); if(!el||el.tagName==='INPUT'||el.tagName==='SELECT')return; var a=el.getAttribute('data-wa');
@@ -21159,7 +21160,6 @@ pwBuildSchedule=function(){
     items.forEach(function(i){ seen[i.tag]=1; });
     for(var i=0;i<10;i++){
       var d=lpAdd(td,i), wd=lpWd(d);
-      if(wd===0&&!wbFreigabe(lpAdd(lpMonday(d),7))){ var t=at(d,E.sonntag||'18:00'); if(t>now+30000&&!quiet(t)&&!seen['wb-'+d]){ items.push({t:t,title:'Wochenbefehl',body:'Die nächste Woche ist noch nicht geplant. Jetzt in Ruhe planen und freigeben.',tag:'wb-'+d,url:'./'}); } }
       if(wd===3){ var t2=at(d,E.mittwoch||'12:00'); if(t2>now+30000&&!quiet(t2)&&!seen['wbx-'+d]){ items.push({t:t2,title:'Mittwochs-Zwischenstand',body:'Kurz den Zwischenstand der Woche exportieren und prüfen.',tag:'wbx-'+d,url:'./'}); } }
     }
     items.sort(function(a,b){return a.t-b.t;}); items=items.slice(0,300);
@@ -21215,7 +21215,7 @@ document.addEventListener('click',function(ev){
 // ═══════════════════════════════════════════════════════════
 // CHECKPOINT-PAKET IMPORTIEREN (Format «sos-checkpoint», Version 1)
 // blocks → Wochenplan-Blöcke · appointments → Zeitspannen · tasks → Backlog · monthGoals → Monatsziele (mit Zähler)
-// rules, lessons → Notizen «Regeln und Erkenntnisse» (Hangar › Wochenbefehl). Gleiche Id = bestehenden Eintrag aktualisieren.
+// rules, lessons → Notizen «Regeln und Erkenntnisse» (Hangar › Planung und Claude). Gleiche Id = bestehenden Eintrag aktualisieren.
 // Überschneidungen mit bestehenden Blöcken werden als Konflikt gezeigt und sind standardmässig nicht angehakt.
 // Die Pakete enthalten persönliche Inhalte: sie werden nur per Text/Datei eingelesen und nie im Code abgelegt.
 // ═══════════════════════════════════════════════════════════
@@ -21394,7 +21394,7 @@ renderMonatsziele=function(){
 document.addEventListener('click',function(ev){
   var el=ev.target.closest&&ev.target.closest('[data-ckmg]'); if(!el)return; ev.preventDefault(); ev.stopPropagation();
   var z=(D.monatsziele||[]).find(function(x){return x.id===el.getAttribute('data-id');}); if(!z)return;
-  z.stand=Math.max(0,(z.stand||0)+(el.getAttribute('data-ckmg')==='+'?1:-1)); z.erledigt=z.ziel>0&&z.stand>=z.ziel; lpTouch(z); saveD(); try{ renderMonatsziele(); renderAufgabenCurrent(); }catch(e){}
+  z.stand=Math.max(0,(z.stand||0)+(el.getAttribute('data-ckmg')==='+'?1:-1)); z.erledigt=z.ziel>0&&z.stand>=z.ziel; z.erledigtAm=z.erledigt?(z.erledigtAm||today()):null; lpTouch(z); saveD(); try{ renderMonatsziele(); renderAufgabenCurrent(); }catch(e){}
 },true);
 
 // ── Notizen «Regeln und Erkenntnisse» + Import-Knopf (Hangar) ──
@@ -21470,7 +21470,7 @@ var _hgSectionHTML_uw=hgSectionHTML;
 hgSectionHTML=function(){ var h=_hgSectionHTML_uw(); return HG.sec==='daten'?h+'<div class="lp-cd" style="margin-top:12px"><div class="lp-cap" style="margin-bottom:6px">UNI-BLÖCKE ENTFERNEN</div><div class="lp-mu" style="font-size:12px;margin-bottom:8px">Wenn du an einem Wochentag nicht mehr zur Uni gehst: alle künftigen Uni-Blöcke dieses Tages mit Vorschau entfernen.</div><button type="button" class="lp-btn fill" data-uw="open">Uni-Blöcke eines Wochentags entfernen</button></div>':h; };
 
 // ═══════════════════════════════════════════════════════════
-// BEREICHE ERWEITERN: neuer Standardbereich «Selbstentwicklung» und eigene Bereiche (Hangar › Wochenbefehl › Eigene Bereiche)
+// BEREICHE ERWEITERN: neuer Standardbereich «Selbstentwicklung» und eigene Bereiche (Hangar › Planung und Claude › Eigene Bereiche)
 // Eigene Bereiche erscheinen im Block-Editor, in der Kategorie-Zuordnung, in den Regeln und als Zeile in der Min/Std/Max-Tabelle.
 // ═══════════════════════════════════════════════════════════
 var WB_BER_BASE=WB_BEREICHE.slice();
@@ -21595,7 +21595,7 @@ waInit=function(){ wb13Konsum(); _waInit_wb13(); };
 // • Lernplan: Prognose nur mit Baseline und mindestens 2 Wochen Verlauf (sonst nur Soll-Tempo).
 // • Bücher: erst sichtbar, wenn ein Ziel gesetzt ist; gezählt wird ab dem Tag, an dem das Ziel gesetzt wurde.
 // • Kraftwochen: ein/aus, Wochen, Einheiten, Anteil, «alle Körper-Blöcke» wählbar; zu wenig erfasste Wochen = «noch offen».
-// Einstellen: Hangar › Wochenbefehl › Karte «Kurs-Prüfung» (Bücher im Fenster «Kurs-Prüfung» selbst).
+// Einstellen: Hangar › Planung und Claude › Karte «Kurs-Prüfung» (Bücher im Fenster «Kurs-Prüfung» selbst).
 // ═══════════════════════════════════════════════════════════
 CFG_DEFAULTS['wb.buecher']={ziel:0,bis:'',von:''};
 CFG_DEFAULTS['wb.kraft']={an:true,wochen:12,min:2,anteil:80,alle:false};
@@ -22326,7 +22326,7 @@ document.addEventListener('click',function(ev){
   var h='<div class="wb27-list lp-inner" style="margin:2px 0 8px 18px;padding:6px 10px">';
   if(!L.length)h+='<div class="lp-mu" style="font-size:12px">Keine Blöcke gezählt. Gezählt wird, was im Bereich «'+lpEsc(row?row.name:id)+'» steht (Bereich und Unterart im Block-Editor, sonst automatisch aus Kategorie und Titel).</div>';
   else L.forEach(function(b){ var ok=(b.status==='ok'||b.status==='teil'); h+='<div class="hg-ln" style="gap:6px"><span style="font-size:12px;min-width:0;flex:1">'+lpEsc(b.titel)+'</span><span class="lp-mono lp-mu" style="font-size:11px;white-space:nowrap">'+lpEsc(lpDayLbl(b.tag)+' '+lpFmtShort(b.tag)+' '+b.start)+'</span><span style="font-size:12px;color:'+(ok?'var(--c-ok)':'var(--tx3)')+'">'+(ok?'✓':'offen')+'</span></div>'; });
-  h+='<div class="lp-mu" style="font-size:10px;margin-top:4px">Falsch eingeordnet? Im Block-Editor Bereich und Unterart ändern, oder im Hangar › Wochenbefehl die Kategorie einem anderen Bereich zuordnen.</div></div>';
+  h+='<div class="lp-mu" style="font-size:10px;margin-top:4px">Falsch eingeordnet? Im Block-Editor Bereich und Unterart ändern, oder im Hangar › Planung und Claude die Kategorie einem anderen Bereich zuordnen.</div></div>';
   el.insertAdjacentHTML('afterend',h);
 });
 
@@ -22519,7 +22519,7 @@ trkRender=function(){
     }
   }catch(e){}
 };
-// Hangar › Wochenbefehl: Ein/Aus und Uhrzeit
+// Hangar › Planung und Claude: Ein/Aus und Uhrzeit
 var _waHgMehr_ms=waHgMehr;
 waHgMehr=function(){
   var c=cfg('ms.auto')||{};
@@ -22748,7 +22748,7 @@ function kcContext(fokusMon){
   return {text:parts.join('\n\n'),teile:teile};
 }
 var KC_SYSTEM='Du bist Claude, eingebaut in «Study OS», die persönliche Planungs-App eines Studenten (Aviation, Schweiz). Du hilfst ihm, seine Woche zu planen und den Überblick zu behalten.\n\n'
-  +'So arbeitet die App: Der Wochenplan ist die einzige Wahrheit. Jeder Block gehört zu einem Bereich (z. B. Studium, PPL, Arbeit, Körper, Erholung). Normale Blöcke sind «befohlen», Blöcke mit «(optional)» sind unverbindliche Fenster, «(fix)» sind feste Termine. Die Bereichs-Ampel vergleicht die geplante Menge je Bereich mit Minimum, Standard und Maximum; der Modus der Woche (Normal, Lernphase, Unterwegs, Militär) bestimmt diese Werte. Eine freigegebene Woche ist festgehalten, Änderungen daran brauchen in der App einen Änderungsantrag.\n\n'
+  +'So arbeitet die App: Der Wochenplan ist die einzige Wahrheit. Jeder Block gehört zu einem Bereich (z. B. Studium, PPL, Arbeit, Körper, Erholung). Normale Blöcke sind «befohlen», Blöcke mit «(optional)» sind unverbindliche Fenster, «(fix)» sind feste Termine. Die Bereichs-Ampel vergleicht die geplante Menge je Bereich mit Minimum, Standard und Maximum; der Modus der Woche (Normal, Lernphase, Unterwegs, Militär) bestimmt diese Werte. Aufgaben haben einen Zeitraum: Tag (Nebenmission), Woche, Monat oder Jahr; der Nutzer sieht sie im Bereich «Aufgaben».\n\n'
   +'Unten stehen die Daten, die der Nutzer für dich freigegeben hat. Stütze dich nur darauf und auf das, was er im Chat schreibt. Wenn etwas nicht in den Daten steht, sag das offen, statt zu raten; nenne bei Aussagen kurz, worauf sie beruhen (z. B. «laut Ampel», «im Wochenplan am Mittwoch»). Als «privat (belegt)» markierte Zeiten sind verplant, den Inhalt kennst du nicht.\n\n'
   +'{{AEND}}\n\n'
   +'Ton: Der Nutzer hat ADHS. Antworte kurz, konkret und ohne Vorwurf; Rückstände neutral benennen und den nächsten machbaren Schritt zeigen. Deutsch mit Schweizer Orthografie (kein Eszett, Datum TT.MM.). Schlichter Text mit kurzen Absätzen oder Listen mit «- », keine Tabellen und keine Überschriften.';
@@ -22756,7 +22756,7 @@ var KC_SYSTEM='Du bist Claude, eingebaut in «Study OS», die persönliche Planu
 // ── API-Aufruf (Streaming) ──
 function kcFehler(status,body){
   var t=''; try{ t=String((body&&body.error&&body.error.message)||''); }catch(e){}
-  if(status===401||status===403)return 'Der API-Schlüssel wird abgelehnt. Im Hangar › Wochenbefehl › Claude entfernen und neu eintragen.';
+  if(status===401||status===403)return 'Der API-Schlüssel wird abgelehnt. Im Hangar › Planung und Claude › Claude entfernen und neu eintragen.';
   if(status===400&&/credit|balance/i.test(t))return 'Kein Guthaben mehr beim Anthropic-Konto (console.anthropic.com › Billing).';
   if(status===404)return 'Das gewählte Modell ist für diesen Schlüssel nicht verfügbar. Im Hangar ein anderes Modell wählen.';
   if(status===413)return 'Die Anfrage ist zu gross. Im Hangar weniger Daten freigeben oder einen neuen Chat beginnen.';
@@ -22766,7 +22766,7 @@ function kcFehler(status,body){
 }
 // opts: {system:[blocks], messages, schema?, maxTokens?, onText?(ganzerText)} → cb(err, text, info)
 function kcCall(opts,cb){
-  var key=lbKiKey(); if(!key)return cb('Kein API-Schlüssel auf diesem Gerät. Im Hangar › Wochenbefehl › Claude eintragen.');
+  var key=lbKiKey(); if(!key)return cb('Kein API-Schlüssel auf diesem Gerät. Im Hangar › Planung und Claude › Claude eintragen.');
   var model=kcModell(), mitFallback=(model!=='claude-haiku-5-5'), done=false, ctrl=(typeof AbortController!=='undefined')?new AbortController():null;
   var fin=function(e,t,i){ if(done)return; done=true; KC.abort=null; cb(e,t,i); };
   var run=function(fb){
@@ -22879,12 +22879,12 @@ document.addEventListener('change',function(ev){ var el=ev.target; if(el&&el.id=
 (function(){ var st=document.createElement('style'); st.textContent='#kc-fab{position:fixed;right:19px;bottom:76px;z-index:840;width:46px;height:46px;border-radius:50%;border:1px solid color-mix(in srgb,var(--c-accent) 55%,transparent);background:var(--lp-card,#11161d);color:var(--c-accent);font-size:20px;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45)}#kc-fab:hover{background:color-mix(in srgb,var(--c-accent) 14%,var(--lp-card,#11161d))}@media(max-width:700px){#kc-host{padding:0 !important}#kc-host>.lp-cd{border-radius:0;max-width:none !important}}'; document.head.appendChild(st); })();
 setTimeout(function(){ if(document.getElementById('kc-fab'))return; var b=document.createElement('button'); b.type='button'; b.id='kc-fab'; b.className='lp'; b.setAttribute('data-kc','open'); b.setAttribute('aria-label','Claude öffnen'); b.title='Claude'; b.innerHTML='<i class="ti ti-sparkles"></i>'; document.body.appendChild(b); },800);
 
-// ── Hangar › Wochenbefehl: Schlüssel, Modell, Daten ──
+// ── Hangar › Planung und Claude: Schlüssel, Modell, Daten ──
 var _waHgMehr_kc=waHgMehr;
 waHgMehr=function(){
   var key=lbKiKey(), dat=kcDaten(), m=kcModell();
   return _waHgMehr_kc()+'<div class="lp-cd" style="margin-top:12px" id="kc-hg"><div class="lp-cap" style="margin-bottom:6px">CLAUDE (KI IN DER APP)</div>'
-    +'<div class="lp-mu" style="font-size:11px;margin-bottom:8px">Chat über den Knopf mit dem Stern-Symbol unten rechts, dazu «Vorschlag» und «Einschätzung» im Wochenbefehl. Anfragen gehen direkt von diesem Gerät an Anthropic und werden über dein Anthropic-Konto nach Verbrauch abgerechnet.</div>'
+    +'<div class="lp-mu" style="font-size:11px;margin-bottom:8px">Chat über den Knopf mit dem Stern-Symbol unten rechts. Anfragen gehen direkt von diesem Gerät an Anthropic und werden über dein Anthropic-Konto nach Verbrauch abgerechnet.</div>'
     +'<div class="hg-ln"><div style="min-width:0;flex:1"><div style="font-size:13px">API-Schlüssel</div><div class="lp-mu" style="font-size:11px">'+(key?'Auf diesem Gerät gespeichert (endet auf …'+lpEsc(key.slice(-4))+'). Wird nicht synchronisiert.':'Noch keiner auf diesem Gerät. console.anthropic.com › API Keys.')+'</div></div>'+(key?'<button type="button" class="lp-btn gray" data-kc="hg-key-del">Entfernen</button>':'<span class="lp-row" style="gap:6px"><input class="lp-in lp-mono" id="kc-hg-key" type="password" placeholder="sk-ant-…" autocomplete="off" style="width:150px"/><button type="button" class="lp-btn fill" data-kc="hg-key-save">Speichern</button></span>')+'</div>'
     +'<div class="hg-ln"><div style="min-width:0;flex:1"><div style="font-size:13px">Modell</div><div class="lp-mu" style="font-size:11px">Stärkere Modelle antworten besser, kosten aber mehr pro Anfrage.</div></div><select class="lp-in" id="kc-hg-modell" style="max-width:230px">'+KC_MODELLE.map(function(x){ return '<option value="'+x[0]+'"'+(x[0]===m?' selected':'')+'>'+x[1]+'</option>'; }).join('')+'</select></div>'
     +'<div class="lp-cap" style="margin:12px 0 4px">WAS CLAUDE SEHEN DARF</div>'
@@ -22938,7 +22938,7 @@ function kcWbUebernehmen(){
 }
 function kcWbVorschlagHTML(){
   var K=WBF.ki||{}, h='<div class="lp-cd" style="margin-top:12px;padding:10px"><div class="lp-cap" style="margin-bottom:6px"><i class="ti ti-sparkles"></i> VORSCHLAG VON CLAUDE</div>';
-  if(!lbKiKey())return h+'<div class="lp-mu" style="font-size:12px">Dafür braucht es einen API-Schlüssel auf diesem Gerät (Hangar › Wochenbefehl › Claude).</div></div>';
+  if(!lbKiKey())return h+'<div class="lp-mu" style="font-size:12px">Dafür braucht es einen API-Schlüssel auf diesem Gerät (Hangar › Planung und Claude › Claude).</div></div>';
   if(K.busy)return h+'<div class="lp-mu" style="font-size:12px">Claude schaut sich Plan, Ampel und Pendenzen an … das kann bis zu einer Minute dauern.</div></div>';
   if(K.items){
     h+=(K.hinweis?'<div style="font-size:12px;margin-bottom:8px">'+lpEsc(K.hinweis)+'</div>':'');
@@ -23697,7 +23697,7 @@ poFieldHTML=function(k,b){
   if(k!=='mit')return _poFieldHTML_ps(k,b);
   var sel=psSplit(b&&b.mit), alle=psNamen().slice(); sel.forEach(function(n){ if(!alle.some(function(x){ return x.toLowerCase()===n.toLowerCase(); }))alle.push(n); });
   return '<input type="hidden" id="wpm-mit" value="'+lpEsc(sel.join(', '))+'"/><div class="lp-row" id="ps-chips" style="flex-wrap:wrap;gap:5px">'+alle.map(function(n){ var on=sel.some(function(x){ return x.toLowerCase()===n.toLowerCase(); }); return '<button type="button" class="wp-pill'+(on?' on':'')+'" data-ps="t" data-n="'+lpEsc(n)+'">'+lpEsc(n)+'</button>'; }).join('')+'</div>'
-    +'<div class="lp-row" style="gap:6px;margin-top:6px"><input class="lp-in" id="ps-neu" placeholder="Neue Person …" style="flex:1;min-width:0"/><button type="button" class="lp-btn gray" data-ps="add">+</button></div>'+(alle.length?'':'<div class="lp-mu" style="font-size:11px;margin-top:4px">Noch keine Personen. Neue Namen landen in deiner Liste (Hangar › Wochenbefehl › Personen).</div>');
+    +'<div class="lp-row" style="gap:6px;margin-top:6px"><input class="lp-in" id="ps-neu" placeholder="Neue Person …" style="flex:1;min-width:0"/><button type="button" class="lp-btn gray" data-ps="add">+</button></div>'+(alle.length?'':'<div class="lp-mu" style="font-size:11px;margin-top:4px">Noch keine Personen. Neue Namen landen in deiner Liste (Hangar › Planung und Claude › Personen).</div>');
 };
 function psSync(){ var h=document.getElementById('wpm-mit'), c=document.getElementById('ps-chips'); if(!h||!c)return; h.value=[].slice.call(c.querySelectorAll('.wp-pill.on')).map(function(x){ return x.getAttribute('data-n'); }).join(', '); }
 document.addEventListener('click',function(ev){
@@ -24379,7 +24379,7 @@ var _wpRender_wbd=wpRender;
 wpRender=function(){
   var r=_wpRender_wbd.apply(this,arguments);
   try{ var root=document.getElementById('wp-root'), nb=root&&root.querySelector('[data-wp="new"]'); if(!nb||root.querySelector('[data-wbdk]'))return r; var L=null; try{ L=JSON.parse(localStorage.getItem('sos_wbd_last')||'null'); }catch(e){}
-    nb.insertAdjacentHTML('beforebegin','<button type="button" class="wp-pill" data-wbdk="einf" title="Wochenbefehl einfügen"><i class="ti ti-clipboard-text"></i> Wochenbefehl einfügen</button>'+(L&&!L.rueck&&L.items.length?'<button type="button" class="wp-pill" data-wbdk="ber" title="Bericht und Rückgängig"><i class="ti ti-arrow-back-up"></i> Letzter Wochenbefehl</button>':''));
+    nb.insertAdjacentHTML('beforebegin','<button type="button" class="wp-pill" data-wbdk="einf" title="Plan von Claude einfügen"><i class="ti ti-clipboard-text"></i> Plan einfügen</button>'+(L&&!L.rueck&&L.items.length?'<button type="button" class="wp-pill" data-wbdk="ber" title="Bericht und Rückgängig"><i class="ti ti-arrow-back-up"></i> Letzter Import</button>':''));
   }catch(e){}
   return r;
 };
@@ -24476,7 +24476,7 @@ function wbdLoeschFinden(txt){
 }
 function wbdAusText(text,opt){ var p=wbdParse(text); if(!p.range.von&&!p.ops.length){ showToast('Kein Wochenbefehl erkannt (erste Zeile: # Wochenbefehl KW xx · TT.MM.–TT.MM.JJJJ).'); return null; } var B=wbdBuild(p); B.text=text; wbdOpen(B,opt); return B; }
 function wbdEinfuegen(){
-  syModal('wbd-in','<div class="lp-row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><span class="lp-cap">WOCHENBEFEHL EINFÜGEN</span><button type="button" class="lp-x" data-wbdin="zu">✕</button></div><div class="lp-mu" style="font-size:12px;margin-bottom:8px">Text im Format «Wochenbefehl v1» (beginnt mit «# Wochenbefehl») oder ein Paket «sos-checkpoint» Version 2 einfügen. Danach siehst du die ganze Woche als Vorschau.</div>'
+  syModal('wbd-in','<div class="lp-row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><span class="lp-cap">PLAN EINFÜGEN</span><button type="button" class="lp-x" data-wbdin="zu">✕</button></div><div class="lp-mu" style="font-size:12px;margin-bottom:8px">Text im Format «Wochenbefehl v1» (beginnt mit «# Wochenbefehl») oder ein Paket «sos-checkpoint» Version 2 einfügen. Danach siehst du die ganze Woche als Vorschau.</div>'
     +'<textarea class="lp-in lp-mono" id="wbd-txt" rows="12" style="width:100%;font-size:11px" placeholder="# Wochenbefehl KW 50 · 07.12.–13.12.2026"></textarea><div class="lp-row" style="justify-content:space-between;gap:6px;margin-top:8px;flex-wrap:wrap"><button type="button" class="lp-btn gray" data-wbdin="test">Parser-Test</button><span class="lp-row" style="gap:6px"><button type="button" class="lp-btn gray" data-wbdin="zu">Abbrechen</button><button type="button" class="lp-btn fill" data-wbdin="go">Vorschau</button></span></div>');
 }
 function wbdText(t){ t=String(t||'').trim(); if(/^\{/.test(t)){ var o=null; try{ o=JSON.parse(t); }catch(e){ showToast('Das ist kein gültiges JSON.'); return; } if(!o||o.format!=='sos-checkpoint'||+o.version!==2){ showToast('Erwartet: «sos-checkpoint» Version 2.'); return; } var B=wbdBuild(o); wbdOpen(B); return B; } return wbdAusText(t); }
@@ -24554,7 +24554,7 @@ var _kcAendPrompt_d=kcAendPrompt;
 kcAendPrompt=function(){ return _kcAendPrompt_d()+KC_WBD_PROMPT; };
 // Werkzeug-Schleife (Streaming): liest content-Blöcke (Text, Denken, Werkzeug-Aufrufe), führt Lese-Werkzeuge lokal aus, max. 10 Runden
 function kcToolLoop(opts,cb){
-  var key=lbKiKey(); if(!key)return cb('Kein API-Schlüssel auf diesem Gerät. Im Hangar › Wochenbefehl › Claude eintragen.');
+  var key=lbKiKey(); if(!key)return cb('Kein API-Schlüssel auf diesem Gerät. Im Hangar › Planung und Claude › Claude eintragen.');
   var model=kcModell(), msgs=opts.messages.slice(), runde=0, gesamt='', ctrl=(typeof AbortController!=='undefined')?new AbortController():null, done=false;
   var fin=function(e,t,i){ if(done)return; done=true; KC.abort=null; cb(e,t,i); };
   KC.abort=function(){ if(ctrl)ctrl.abort(); };
@@ -24597,12 +24597,12 @@ var _kcCall_chatflag=kcCall;
 (function(){ var orig=_kcSend_d; _kcSend_d=function(text){ KC._chat=true; try{ return orig(text); } finally { KC._chat=false; } }; })();
 var _kcCall_d2=kcCall;
 kcCall=function(opts,cb){ if(KC._chat&&opts&&!opts.schema){ opts.chat=true; var on=opts.onText; opts.onText=function(t){ KC.lastText=t; if(on)on(t); }; KC.lastText=''; } return _kcCall_d2(opts,cb); };
-// Hangar › Wochenbefehl: Wochenbefehl einfügen und Parser-Test
+// Hangar › Planung und Claude: Wochenbefehl einfügen und Parser-Test
 var _waHgMehr_d=waHgMehr;
-waHgMehr=function(){ return _waHgMehr_d()+'<div class="lp-cd" style="margin-top:12px"><div class="lp-cap" style="margin-bottom:6px">WOCHENBEFEHL EINFÜGEN</div><div class="lp-mu" style="font-size:12px;margin-bottom:8px">Text im Format «Wochenbefehl v1» oder ein Paket «sos-checkpoint» v2 einfügen, die ganze Woche als Vorschau prüfen und einmal bestätigen. Danach gibt es einen Bericht und «Rückgängig». Der Parser-Test übersetzt ein eingebautes Beispiel, ohne etwas anzuwenden.</div><div class="lp-row" style="gap:6px;flex-wrap:wrap"><button type="button" class="lp-btn fill" data-wbdk="einf">Wochenbefehl einfügen</button><button type="button" class="lp-btn gray" data-wbdin="test">Parser-Test</button><button type="button" class="lp-btn gray" data-wbd="bericht">Letzter Bericht</button></div></div>'; };
+waHgMehr=function(){ return _waHgMehr_d()+'<div class="lp-cd" style="margin-top:12px"><div class="lp-cap" style="margin-bottom:6px">PLAN EINFÜGEN</div><div class="lp-mu" style="font-size:12px;margin-bottom:8px">Text im Format «Wochenbefehl v1» oder ein Paket «sos-checkpoint» v2 einfügen, die ganze Woche als Vorschau prüfen und einmal bestätigen. Danach gibt es einen Bericht und «Rückgängig». Der Parser-Test übersetzt ein eingebautes Beispiel, ohne etwas anzuwenden.</div><div class="lp-row" style="gap:6px;flex-wrap:wrap"><button type="button" class="lp-btn fill" data-wbdk="einf">Plan einfügen</button><button type="button" class="lp-btn gray" data-wbdin="test">Parser-Test</button><button type="button" class="lp-btn gray" data-wbd="bericht">Letzter Bericht</button></div></div>'; };
 // Wochenbefehl-Dialog, Schritt «Freie Planung»: Feld zum Einfügen
 var _wbfFrei_d=wbfFrei;
-wbfFrei=function(mon){ return _wbfFrei_d(mon)+'<div class="lp-cd" style="margin-top:12px;padding:10px"><div class="lp-cap" style="margin-bottom:6px"><i class="ti ti-clipboard-text"></i> WOCHENBEFEHL EINFÜGEN</div><div class="lp-mu" style="font-size:12px;margin-bottom:6px">Den fertigen Wochenbefehl (# Wochenbefehl …) einfügen: Die App zeigt die ganze Woche als Vorschau.</div><button type="button" class="lp-btn gray" data-wbdk="einf">Einfügen …</button></div>'; };
+wbfFrei=function(mon){ return _wbfFrei_d(mon)+'<div class="lp-cd" style="margin-top:12px;padding:10px"><div class="lp-cap" style="margin-bottom:6px"><i class="ti ti-clipboard-text"></i> PLAN EINFÜGEN</div><div class="lp-mu" style="font-size:12px;margin-bottom:6px">Den fertigen Wochenbefehl (# Wochenbefehl …) einfügen: Die App zeigt die ganze Woche als Vorschau.</div><button type="button" class="lp-btn gray" data-wbdk="einf">Einfügen …</button></div>'; };
 // Checkpoint-Import: Version 2 öffnet die Wochenvorschau
 var _ckpParse_d=ckpParse;
 ckpParse=function(text){ var o=null; try{ o=JSON.parse(text); }catch(e){} if(o&&o.format==='sos-checkpoint'&&+o.version===2){ setTimeout(function(){ try{ ckpClose(); }catch(e){} wbdBuild&&wbdOpen(wbdBuild(o)); },0); return {err:'Version 2: wird in der Wochenvorschau geöffnet …'}; } return _ckpParse_d(text); };
@@ -26013,6 +26013,289 @@ renderArbeit=function(){
   +'#u1-dlg .st-leise{width:100%;min-height:44px;margin-top:8px;background:none;border:0;color:var(--lp-muted);font:14px var(--sans);cursor:pointer}'
   +'#cl-arb-tasks>.lp-cd{border-color:color-mix(in srgb,var(--c-work) 55%,transparent);padding:18px 16px}#cl-arb-tasks .lp-cap{font-size:14px;color:var(--c-work)}#cl-arb-tasks>.lp-cd>.cl-tk{min-height:48px}#cl-arb-tasks>.lp-cd>.cl-tk>div>div:first-child{font-size:16px!important}'
   +'.u1-std{margin-top:12px}.u1-std>summary{cursor:pointer;font-size:13px;padding:10px 2px}'; document.head.appendChild(st); })();
+
+// ═══════════════════════════════════════════════════════════
+// AUFGABEN (Präfix af): eigener Bereich mit Tag, Woche, Monat, Jahr, dazu Routinen und Archiv.
+// Quelle bleibt D.woechentlich. Neu ist nur t.art: «woche», «monat» oder «jahr». Ohne art gilt das Datum als bestimmter Tag.
+// Eine Wochenaufgabe ist am Sonntag fällig, eine Monatsaufgabe am Monatsende, eine Jahresaufgabe am 31.12.
+// Monats- und Jahresziele (D.monatsziele, D.jahresziele) stehen bei Monat und Jahr mit in der Liste.
+// ═══════════════════════════════════════════════════════════
+var U2_AB='2026-12-27';   // ab hier gibt es keine Freigabe, Änderungsanträge und Regeln mehr
+var AF={seite:'aufgaben',teil:'tag',ber:'alle',ueber:false,ohne:false,rt:null};
+var AF_TEILE=[['tag','Heute','sun','Neue Tagesaufgabe …'],['woche','Woche','calendar-week','Neue Wochenaufgabe …'],['monat','Monat','calendar-month','Neue Monatsaufgabe …'],['jahr','Jahr','flag','Neue Jahresaufgabe …']];
+function afSo(d){ return lpAdd(lpMonday(d||today()),6); }
+function afMe(d){ d=d||today(); return new Date(Date.UTC(+d.slice(0,4),+d.slice(5,7),0)).toISOString().slice(0,10); }
+function afArt(t){ return ['woche','monat','jahr'].indexOf(t&&t.art)>=0&&clDate(t)?t.art:clDate(t)?'tag':''; }
+function afGruppe(t){
+  var d=clDate(t), td=today(), a=afArt(t), we=[0,6].indexOf(lpWd(td))>=0; if(!d)return 'ohne'; if(d<td)return 'ueber';
+  if(a==='jahr'||a==='monat'&&d>lpAdd(afMe(td),31))return 'jahr'; if(a==='monat')return 'monat';
+  if(a==='tag'&&d===td)return 'tag'; if(d<=lpAdd(afSo(td),we?7:0))return 'woche'; return d<=lpAdd(td,31)?'monat':'jahr';
+}
+function afWann(t){
+  var d=clDate(t), a=afArt(t), td=today(); if(!d)return '';
+  if(a==='woche')return d===afSo(td)?'diese Woche':d===lpAdd(afSo(td),7)?'nächste Woche':'Woche bis '+lpFmtShort(d);
+  if(a==='monat')return d.slice(0,7)===td.slice(0,7)?'diesen Monat':'bis '+lpFmtShort(d);
+  if(a==='jahr')return d.slice(0,4); return d===td?'heute':d===lpAdd(td,1)?'morgen':lpDayLbl(d)+' '+lpFmtShort(d)+(d.slice(0,4)!==td.slice(0,4)?d.slice(0,4):'');
+}
+function afPlan(){ var o={}, W=wpEnsure().wochen; Object.keys(W).forEach(function(k){ (W[k].bloecke||[]).forEach(function(b){ var q=String(b.quelle||''); if(q.indexOf('wochenaufgabe:')===0&&b.status!=='verschoben'&&(!o[q.slice(14)]||b.tag>o[q.slice(14)]))o[q.slice(14)]=b.tag; }); }); return o; }
+function afOffen(){ return clTasks().filter(function(t){ return t&&t.name&&!ckTaskDone(t); }).sort(function(a,b){ var x=clDate(a)||'9999', y=clDate(b)||'9999'; return x<y?-1:x>y?1:0; }); }
+function afZiele(k){ return (D[k==='monat'?'monatsziele':'jahresziele']||[]).filter(function(z){ return z&&z.name; }); }
+function afSichern(){ saveD(); clBacklog(); try{ ckRender(); }catch(e){} try{ stRender(true); }catch(e){} }
+// ── Zeilen ──
+function afRow(t,plan){
+  var d=clDate(t), td=today(), done=ckTaskDone(t), id=lpEsc(t.id), g=afGruppe(t), i=[], p=plan&&plan[t.id];
+  if(done)i.push('erledigt '+(t.erledigtAm?lpFmtShort(t.erledigtAm):'ohne Datum')); else if(d)i.push(d<td?'<em>überfällig seit '+lpFmtShort(d)+'</em>':afWann(t));
+  if(done&&d)i.push('fällig war '+lpFmtShort(d)); if(t.zeit)i.push(lpEsc(t.zeit)); if(t.wdh)i.push('↻ '+lpEsc(pdWdhLabel(t.wdh))); i.push(lpEsc(clBerLbl(clBer(t))));
+  if(!done&&p&&p>=td)i.push('im Plan '+lpDayLbl(p)+' '+lpFmtShort(p)); if(!done&&tkGesperrt(t,td))i.push('gesperrt bis '+lpFmtShort(t.gesperrtBis)); if(t.notizen)i.push(lpEsc(t.notizen));
+  return '<div class="af-row'+(done?' done':'')+'"><button type="button" class="af-bx'+(done?' on':'')+'" data-cl="toggle" data-id="'+id+'" aria-label="'+lpEsc((done?'Wieder öffnen: ':'Erledigt: ')+t.name)+'"><i class="ti ti-check"></i></button>'
+    +'<button type="button" class="af-tx" data-cl="edit" data-id="'+id+'"><b>'+lpEsc(t.name)+'</b><span>'+i.join(' · ')+'</span></button>'
+    +(done?'':g==='ueber'?'<button type="button" class="af-k" data-af="auf" data-v="tag" data-id="'+id+'">Heute</button><button type="button" class="af-k" data-af="auf" data-v="woche" data-id="'+id+'">Woche</button>':p&&p>=td?'':'<button type="button" class="af-k ic" data-wp="backlog-plan" data-id="'+id+'" title="Im Wochenplan einplanen" aria-label="'+lpEsc('Einplanen: '+t.name)+'"><i class="ti ti-calendar-plus"></i></button>')+'</div>';
+}
+function afZielRow(z,k){
+  var id=lpEsc(z.id), td=today(), done=!!z.erledigt, m=z.monat||'', alt=k==='monat'&&m&&m<td.slice(0,7), i=[done?'erledigt '+(z.erledigtAm?lpFmtShort(z.erledigtAm):'ohne Datum'):k==='monat'?'Monatsziel':'Jahresziel'], mn=m?m.slice(5)+'.'+m.slice(0,4):'';
+  if(m&&(done||m!==td.slice(0,7)))i.push(alt&&!done?'<em>offen seit '+mn+'</em>':mn);
+  return '<div class="af-row'+(done?' done':'')+'"><button type="button" class="af-bx rund'+(done?' on':'')+'" data-af="ziel" data-k="'+k+'" data-id="'+id+'" aria-label="'+lpEsc((done?'Wieder öffnen: ':'Erledigt: ')+z.name)+'"><i class="ti ti-check"></i></button>'
+    +'<button type="button" class="af-tx" data-af="ziel-edit" data-k="'+k+'" data-id="'+id+'"><b>'+lpEsc(z.name)+'</b><span>'+i.join(' · ')+'</span></button>'
+    +(z.ziel>0&&!done?'<span class="af-z"><button type="button" data-af="ziel-n" data-v="-1" data-k="'+k+'" data-id="'+id+'" aria-label="eins weniger">−</button><span class="lp-mono">'+(z.stand||0)+'/'+z.ziel+'</span><button type="button" data-af="ziel-n" data-v="1" data-k="'+k+'" data-id="'+id+'" aria-label="eins mehr">+</button></span>':'')+'</div>';
+}
+function afGruppen(){
+  var G={ueber:[],tag:[],woche:[],monat:[],jahr:[],ohne:[]}; afOffen().forEach(function(t){ if(AF.ber==='alle'||clBer(t)===AF.ber)G[afGruppe(t)].push(t); }); return G;
+}
+// ── Seite «Aufgaben» ──
+function afWahlHTML(){
+  var td=today(), k=AF.teil, o=function(v,t,s){ return '<option value="'+v+'"'+(s?' selected':'')+'>'+t+'</option>'; }, y=+td.slice(0,4), nm=lpAdd(afMe(td),1);
+  if(k==='tag')return '<input class="lp-in lp-mono" type="date" id="af-wann" value="'+td+'" aria-label="Tag">';
+  var we=[0,6].indexOf(lpWd(td))>=0, L=k==='woche'?[[afSo(td),'diese Woche'],[lpAdd(afSo(td),7),'nächste Woche',we]]:k==='monat'?[[afMe(td),'diesen Monat'],[afMe(nm),'nächsten Monat',+td.slice(8)>=25]]:[[y+'-12-31',y],[(y+1)+'-12-31',y+1,td.slice(5,7)==='12']];
+  return '<select class="lp-in" id="af-wann" aria-label="Zeitraum">'+L.map(function(x){ return o(x[0],x[1],x[2]); }).join('')+'</select>';
+}
+function afNeuHTML(){
+  var T=AF_TEILE.find(function(x){ return x[0]===AF.teil; });
+  return '<div class="lp-cd af-neu"><input class="lp-in" id="af-name" placeholder="'+T[3]+'" aria-label="'+T[3]+'" data-af-enter="neu"><div class="af-neu2">'+afWahlHTML()
+    +'<select class="lp-in" id="af-ber" aria-label="Bereich">'+CL_BEREICHE.map(function(b){ return '<option value="'+b[0]+'"'+(b[0]===(AF.ber==='alle'?'privat':AF.ber)?' selected':'')+'>'+b[1]+'</option>'; }).join('')+'</select><button type="button" class="lp-btn fill" data-af="neu"><i class="ti ti-plus"></i> Hinzufügen</button></div></div>';
+}
+function afAufgabenHTML(){
+  var G=afGruppen(), plan=afPlan(), td=today(), zm=AF.ber==='alle'?afZiele('monat').filter(function(z){ return !z.erledigt; }).sort(function(a,b){ return (a.monat||'')<(b.monat||'')?-1:1; }):[], zj=AF.ber==='alle'?afZiele('jahr').filter(function(z){ return !z.erledigt; }):[];
+  var n={tag:G.tag.length,woche:G.woche.length,monat:G.monat.length+zm.length,jahr:G.jahr.length+zj.length}, leer={tag:'Für heute ist nichts offen.',woche:'Keine offene Wochenaufgabe.',monat:'Keine offene Monatsaufgabe.',jahr:'Keine offene Jahresaufgabe.'};
+  var fertig=clTasks().filter(function(t){ return ckTaskDone(t)&&t.erledigtAm===td&&(AF.ber==='alle'||clBer(t)===AF.ber); });
+  var h='<div class="af-teile">'+AF_TEILE.map(function(x){ return '<button type="button" class="af-teil'+(AF.teil===x[0]?' on':'')+'" data-af="teil" data-v="'+x[0]+'" aria-pressed="'+(AF.teil===x[0])+'"><i class="ti ti-'+x[2]+'"></i><b>'+n[x[0]]+'</b><span>'+x[1]+'</span></button>'; }).join('')+'</div>'+afNeuHTML();
+  if(G.ueber.length)h+='<div class="lp-cd af-ub"><button type="button" class="af-kopf" data-af="klapp" data-v="ueber" aria-expanded="'+AF.ueber+'"><span><b>'+G.ueber.length+' überfällig</b><small>neu einplanen oder abhaken</small></span><i class="ti ti-chevron-'+(AF.ueber?'up':'down')+'"></i></button>'
+    +(AF.ueber?(G.ueber.length>1?'<button type="button" class="af-k breit" data-af="alle-woche">Alle auf diese Woche setzen</button>':'')+G.ueber.map(function(t){ return afRow(t,plan); }).join(''):'')+'</div>';
+  h+='<div class="af-grid">'+AF_TEILE.map(function(x){ var k=x[0], z=G[k].map(function(t){ return afRow(t,plan); }).join('')+(k==='monat'?zm:k==='jahr'?zj:[]).map(function(y){ return afZielRow(y,k); }).join('')+(k==='tag'?fertig.map(function(t){ return afRow(t,plan); }).join(''):'');
+    return '<div class="lp-cd af-karte'+(AF.teil===k?' on':'')+'"><div class="af-h"><i class="ti ti-'+x[2]+'"></i> '+x[1]+'<span class="lp-mono">'+n[k]+'</span></div>'+(z||'<div class="af-leer">'+leer[k]+'</div>')+'</div>'; }).join('')+'</div>';
+  if(G.ohne.length)h+='<div class="lp-cd af-ub grau"><button type="button" class="af-kopf" data-af="klapp" data-v="ohne" aria-expanded="'+AF.ohne+'"><span><b>'+G.ohne.length+' ohne Termin</b><small>Ideen und Sammelliste</small></span><i class="ti ti-chevron-'+(AF.ohne?'up':'down')+'"></i></button>'+(AF.ohne?G.ohne.map(function(t){ return afRow(t,plan); }).join(''):'')+'</div>';
+  return h;
+}
+// ── Seite «Routinen»: Listen für Routine-Blöcke und wiederkehrende Aufgaben ──
+function afRtBloecke(name){
+  var n=String(name||'').trim().toLowerCase(), td=today(), W=wpEnsure().wochen, o=[]; if(!n)return o;
+  Object.keys(W).forEach(function(k){ if(k<lpAdd(td,-7))return; (W[k].bloecke||[]).forEach(function(b){ if(wpIsRoutine(b)&&b.tag>=td&&b.status==='offen'&&String(b.titel||'').trim().toLowerCase()===n&&!(b.checkliste||[]).some(function(c){ return c.done; }))o.push(b); }); }); return o;
+}
+function afRtFehlt(){
+  var hat={}, o={}, td=today(), W=wpEnsure().wochen; wpRoutinen().forEach(function(r){ hat[r.name.trim().toLowerCase()]=1; });
+  Object.keys(W).forEach(function(k){ (W[k].bloecke||[]).forEach(function(b){ var n=String(b.titel||'').trim(), l=n.toLowerCase(); if(b.tag>=td&&wpIsRoutine(b)&&n&&!hat[l]&&(b.checkliste||[]).length)(o[l]=o[l]||{name:n,b:b,n:0}).n++; }); });
+  return Object.keys(o).map(function(k){ return o[k]; });
+}
+function afSerien(){ var by={}; clTasks().forEach(function(t){ if(t.wdh&&!ckTaskDone(t)){ var k=t.serie||t.id; if(!by[k]||clDate(t)>clDate(by[k]))by[k]=t; } }); return Object.keys(by).map(function(k){ return by[k]; }).sort(function(a,b){ return a.name.localeCompare(b.name); }); }
+function afRoutinenHTML(){
+  var L=wpRoutinen().sort(function(a,b){ return a.name.localeCompare(b.name); }), F=afRtFehlt(), S=afSerien();
+  var form=function(r){ var id=r?lpEsc(r.id):'neu', nb=r?afRtBloecke(r.name).length:0;
+    return '<div class="af-form"><label>Name<input class="lp-in" id="af-rt-name" value="'+lpEsc(r?r.name:'')+'" placeholder="z. B. Morgenroutine"></label><label>Punkte, einer pro Zeile<textarea class="lp-in" id="af-rt-items" rows="'+Math.max(4,Math.min(14,(r?r.items.length:3)+1))+'">'+lpEsc(r?r.items.join('\n'):'')+'</textarea></label>'
+      +(nb?'<label class="af-ck"><input type="checkbox" id="af-rt-plan" checked> Auch '+(nb===1?'im geplanten Block':'in den '+nb+' geplanten Blöcken')+' ab heute ändern</label>':'')
+      +'<div class="lp-row" style="justify-content:space-between;gap:8px">'+(r?'<button type="button" class="lp-btn danger" data-af="rt-del" data-id="'+id+'">Löschen</button>':'<span></span>')+'<span class="lp-row" style="gap:8px"><button type="button" class="lp-btn gray" data-af="rt-auf" data-id="">Abbrechen</button><button type="button" class="lp-btn fill" data-af="rt-save" data-id="'+id+'">Speichern</button></span></div></div>'; };
+  var h='<div class="lp-cd af-karte an"><div class="af-h"><i class="ti ti-repeat"></i> Routinen<span class="lp-mono">'+L.length+'</span></div><div class="af-leer">Abläufe mit mehreren Punkten, zum Beispiel der Morgen. Im Wochenplan wählst du sie bei einem Routine-Block aus.</div>'
+    +L.map(function(r){ var auf=AF.rt===r.id; return '<div class="af-rt"><button type="button" class="af-kopf" data-af="rt-auf" data-id="'+(auf?'':lpEsc(r.id))+'" aria-expanded="'+auf+'"><span><b>'+lpEsc(r.name)+'</b><small>'+r.items.length+(r.items.length===1?' Punkt':' Punkte')+(auf?'':' · '+lpEsc(r.items.slice(0,4).join(', ')))+'</small></span><i class="ti ti-'+(auf?'chevron-up':'pencil')+'"></i></button>'+(auf?form(r):'')+'</div>'; }).join('')
+    +(AF.rt==='neu'?form(null):'<button type="button" class="af-k breit" data-af="rt-auf" data-id="neu"><i class="ti ti-plus"></i> Neue Routine</button>')+'</div>';
+  if(F.length)h+='<div class="lp-cd af-karte an"><div class="af-h"><i class="ti ti-calendar-week"></i> Im Plan, aber noch nicht gespeichert</div>'+F.map(function(x){ return '<div class="af-row"><div class="af-tx"><b>'+lpEsc(x.name)+'</b><span>'+x.n+(x.n===1?' Block':' Blöcke')+' ab heute · '+x.b.checkliste.length+(x.b.checkliste.length===1?' Punkt':' Punkte')+'</span></div><button type="button" class="af-k" data-af="rt-nimm" data-id="'+lpEsc(x.b.id)+'">Übernehmen</button></div>'; }).join('')+'</div>';
+  h+='<div class="lp-cd af-karte an"><div class="af-h"><i class="ti ti-refresh"></i> Wiederkehrende Aufgaben<span class="lp-mono">'+S.length+'</span></div>'+(S.length?S.map(function(t){ return '<div class="af-row"><button type="button" class="af-tx" data-cl="edit" data-id="'+lpEsc(t.id)+'"><b>'+lpEsc(t.name)+'</b><span>'+lpEsc(pdWdhLabel(t.wdh))+' · nächstes Mal '+(clDate(t)<=today()?'offen':lpFmtShort(clDate(t)))+' · '+lpEsc(clBerLbl(clBer(t)))+'</span></button><i class="ti ti-pencil lp-mu"></i></div>'; }).join(''):'<div class="af-leer">Noch keine.</div>')
+    +'<div class="af-neu2" style="margin-top:12px"><input class="lp-in" id="af-s-name" placeholder="z. B. Wäsche machen" aria-label="Neue wiederkehrende Aufgabe" data-af-enter="serie" style="flex:1 1 180px"><select class="lp-in" id="af-s-wdh" aria-label="Rhythmus"><option value="tag">täglich</option><option value="woche" selected>wöchentlich</option><option value="nwochen">alle 2 Wochen</option><option value="monat">monatlich</option><option value="jahr">jährlich</option></select><input class="lp-in lp-mono" type="date" id="af-s-ab" value="'+today()+'" aria-label="Erstes Mal"><button type="button" class="lp-btn fill" data-af="serie"><i class="ti ti-plus"></i> Hinzufügen</button></div></div>';
+  return h;
+}
+// ── Seite «Archiv» ──
+function afFertig(){
+  var o=clTasks().filter(ckTaskDone).filter(function(t){ return t.name; }).map(function(t){ return {am:t.erledigtAm||'',t:t}; });
+  ['monat','jahr'].forEach(function(k){ afZiele(k).forEach(function(z){ if(z.erledigt)o.push({am:z.erledigtAm||'',z:z,k:k}); }); });
+  return o.sort(function(a,b){ return a.am<b.am?1:a.am>b.am?-1:0; });
+}
+function afArchivHTML(){
+  var L=afFertig(), g=null, h='<div class="lp-cd af-karte an"><div class="af-h"><i class="ti ti-archive"></i> Archiv<span class="lp-mono">'+L.length+'</span></div>'; if(!L.length)return h+'<div class="af-leer">Noch nichts erledigt.</div></div>';
+  L.slice(0,150).forEach(function(x){ var k=x.am?lpMonday(x.am):'', t=!k?'Ohne Datum':k===lpMonday(today())?'Diese Woche':'KW '+wbKW(k)+' · '+lpFmtShort(k)+'–'+lpFmtShort(lpAdd(k,6)); if(t!==g){ g=t; h+='<div class="af-kw">'+t+'</div>'; } h+=x.t?afRow(x.t):afZielRow(x.z,x.k); });
+  return h+(L.length>150?'<div class="af-leer">'+(L.length-150)+' ältere sind gespeichert, aber hier nicht aufgeführt.</div>':'')+'</div>';
+}
+clBacklog=wpRenderBacklog=function(){
+  var el=document.getElementById('wp-backlog'); if(!el)return; var a=document.activeElement, fid=a&&el.contains(a)&&a.id, S=[['aufgaben','Aufgaben'],['routinen','Routinen'],['archiv','Archiv']], halt={}; ['af-name','af-s-name','af-rt-name','af-rt-items'].forEach(function(i){ var e=document.getElementById(i); if(e)halt[i]=e.value; });
+  el.innerHTML='<div class="af-top"><div class="lp-row" style="gap:6px;flex-wrap:wrap">'+S.map(function(x){ return '<button type="button" class="sos-tab'+(AF.seite===x[0]?' on':'')+'" data-af="seite" data-v="'+x[0]+'">'+x[1]+'</button>'; }).join('')+'</div><button type="button" class="lp-btn gray" data-af="export"><i class="ti ti-share-2"></i> Export für Claude</button></div>'
+    +(AF.seite==='aufgaben'?'<div class="af-fil">'+[['alle','Alle']].concat(CL_BEREICHE).map(function(b){ return '<button type="button" class="wp-pill'+(AF.ber===b[0]?' on':'')+'" data-af="ber" data-v="'+b[0]+'">'+b[1]+'</button>'; }).join('')+'</div>'+afAufgabenHTML():AF.seite==='routinen'?afRoutinenHTML():afArchivHTML());
+  if(AF.halt){ Object.keys(halt).forEach(function(i){ var e=document.getElementById(i); if(e)e.value=halt[i]; }); } AF.halt=true;
+  if(fid){ var f=document.getElementById(fid); if(f)f.focus(); }
+};
+// ── Anlegen und ändern ──
+function afAnlegen(name,art,datum,ber,wdh){
+  var t={id:uid(),name:name,status:'Nicht begonnen',erledigt:false,faellig:datum||'',notizen:'',bereich:ber||'privat'}; if(art&&art!=='tag')t.art=art; if(wdh){ t.wdh=wdh; t.wdhModus='fest'; t.serie=t.id; }
+  var n=clTasks().length; clTasks().push(t); return clTasks().length>n?t:null;   // gleiche Aufgabe am gleichen Tag: der Duplikat-Schutz meldet sich
+}
+function afSetzen(t,art){ var td=today(); if(art==='tag'){ delete t.art; t.faellig=td; } else { t.art='woche'; t.faellig=afSo(td); } t.ts=Date.now(); }
+function afVerschieben(L,art,label){
+  var alt=L.map(pdSnap); L.forEach(function(t){ afSetzen(t,art); }); afSichern();
+  pdUndoPush(label,function(){ alt.forEach(function(s){ var c=clTasks().find(function(x){ return x.id===s.id; }); if(c)pdRestore(c,s); }); afSichern(); });
+}
+function afRtSpeichern(id){
+  var g=function(i){ return document.getElementById(i); }, name=g('af-rt-name').value.trim(), items=wpItemsFromText(g('af-rt-items').value), W=wpEnsure(), r=W.routinen.find(function(x){ return x.id===id; });
+  if(!name)return showToast('Bitte einen Namen eingeben.'); if(!items.length)return showToast('Bitte mindestens einen Punkt eingeben.');
+  if(W.routinen.some(function(x){ return x.id!==id&&x.name.trim().toLowerCase()===name.toLowerCase(); }))return showToast('Eine Routine «'+name+'» gibt es schon.');
+  var B=r&&g('af-rt-plan')&&g('af-rt-plan').checked?afRtBloecke(r.name):[], alt=r&&JSON.parse(JSON.stringify(r)), bs=B.map(pdSnap);
+  if(r){ r.name=name; r.items=items; r.ts=Date.now(); } else W.routinen.push({id:uid(),name:name,items:items,ts:Date.now()});
+  // nur die Änderung übertragen: geplante Blöcke können eigene, längere Listen haben
+  B.forEach(function(b){ var l=(b.checkliste||[]).map(function(c){ return c.text; }), x=l.join('\n')===alt.items.join('\n')?items:l.filter(function(i){ return alt.items.indexOf(i)<0||items.indexOf(i)>=0; }).concat(items.filter(function(i){ return alt.items.indexOf(i)<0&&l.indexOf(i)<0; })); b.titel=name; if(x.length)wpRoutineSetItems(b,x); lpTouch(b); }); AF.rt=null; AF.halt=false; afSichern(); try{ wpRender(); }catch(e){}
+  if(!r)return showToast('Routine gespeichert ✓','ok');
+  pdUndoPush('Routine geändert'+(B.length?', dazu '+B.length+(B.length===1?' Block':' Blöcke'):''),function(){ var c=wpEnsure().routinen.find(function(x){ return x.id===id; }); if(c){ c.name=alt.name; c.items=alt.items; c.ts=Date.now(); } bs.forEach(function(s){ var b=wpFind(s.id); if(b){ pdRestore(b,s); lpTouch(b); } }); afSichern(); try{ wpRender(); }catch(e){} });
+}
+function afWeg(arr,id,label){   // löschen mit «Rückgängig»
+  var L=arr==='routinen'?wpEnsure().routinen:D[arr], x=(L||[]).find(function(y){ return y.id===id; }); if(!x)return; var snap=JSON.parse(JSON.stringify(x)), set=function(l){ if(arr==='routinen')wpEnsure().routinen=l; else D[arr]=l; };
+  markDeleted(id); set(L.filter(function(y){ return y.id!==id; })); afSichern();
+  pdUndoPush(label+' gelöscht: '+snap.name,function(){ var l=arr==='routinen'?wpEnsure().routinen:D[arr]; if(D.tombstones)delete D.tombstones[id]; snap.ts=Date.now(); snap.updatedAt=Date.now(); if(!l.some(function(y){ return y.id===id; }))l.push(snap); afSichern(); });
+}
+function afZu(){ ['af-dlg','af-exp','af-nm'].forEach(function(i){ var e=document.getElementById(i); if(e)e.remove(); }); }
+function afZielDlg(k,id){
+  var z=afZiele(k).find(function(x){ return x.id===id; }); if(!z)return;
+  syModal('af-dlg','<div class="lp-cap" style="margin-bottom:8px">'+(k==='monat'?'MONATSZIEL':'JAHRESZIEL')+'</div><div class="af-form"><label>Name<input class="lp-in" id="af-z-name" value="'+lpEsc(z.name)+'"></label>'+(k==='monat'?'<label>Monat<input class="lp-in" type="month" id="af-z-mon" value="'+lpEsc(z.monat||'')+'"></label>':'')+'</div>'
+    +'<div class="lp-row" style="justify-content:space-between;margin-top:14px"><button type="button" class="lp-btn danger" data-af="ziel-del" data-k="'+k+'" data-id="'+lpEsc(id)+'">Löschen</button><span class="lp-row" style="gap:8px"><button type="button" class="lp-btn gray" data-af="zu">Abbrechen</button><button type="button" class="lp-btn fill" data-af="ziel-save" data-k="'+k+'" data-id="'+lpEsc(id)+'">Speichern</button></span></div>');
+}
+// Bearbeiten: Zeitraum wählen und löschen
+var _clTaskEdit_af=clTaskEdit;
+clTaskEdit=function(id){
+  _clTaskEdit_af.apply(this,arguments);
+  try{ var t=clTasks().find(function(x){ return x.id===id; }), d=document.getElementById('cle-date'), m=document.getElementById('cl-edit'); if(!t||!d||document.getElementById('cle-art'))return; var a=afArt(t);
+    d.insertAdjacentHTML('beforebegin','<select class="lp-in" id="cle-art" aria-label="Zeitraum">'+[['tag','Bestimmter Tag'],['woche','Woche'],['monat','Monat'],['jahr','Jahr'],['','Ohne Termin']].map(function(o){ return '<option value="'+o[0]+'"'+(o[0]===a?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select>'); afArtZeigen();
+    var s=m.querySelector('[data-cl="edit-save"]'); s.parentNode.insertAdjacentHTML('afterbegin','<button type="button" class="lp-btn danger" data-af="t-del" data-id="'+lpEsc(id)+'" style="margin-right:auto">Löschen</button>'); }catch(e){}
+};
+function afArtZeigen(){ var a=document.getElementById('cle-art'), d=document.getElementById('cle-date'); if(!a||!d)return; d.style.display=a.value?'':'none'; d.title=a.value==='tag'?'':'Ein Tag in diesem Zeitraum genügt'; if(a.value&&!d.value)d.value=today(); }
+document.addEventListener('change',function(ev){ if(!ev.target)return; if(ev.target.id==='cle-art')afArtZeigen(); if(ev.target.id==='cle-date'&&!ev.target.value){ var a=document.getElementById('cle-art'); if(a){ a.value=''; afArtZeigen(); } } });
+var _clTaskSave_af=clTaskSave;
+clTaskSave=function(id){
+  var a=document.getElementById('cle-art'), d=document.getElementById('cle-date'), t=clTasks().find(function(x){ return x.id===id; }), v=a&&a.value;
+  if(a&&d){ var x=d.value||today(); d.value=v===''?'':v==='woche'?afSo(x):v==='monat'?afMe(x):v==='jahr'?x.slice(0,4)+'-12-31':x; }
+  var r=_clTaskSave_af.apply(this,arguments); if(a&&t&&!document.getElementById('cl-edit')){ if(['woche','monat','jahr'].indexOf(v)>=0)t.art=v; else delete t.art; t.ts=Date.now(); afSichern(); } return r;
+};
+// Folgetermin einer Serie behält den Zeitraum
+var _pdSpawnNext_af=pdSpawnNext;
+pdSpawnNext=function(t){ var r=_pdSpawnNext_af.apply(this,arguments); if(t&&t.art&&r.length){ r.forEach(function(i){ var n=clTasks().find(function(x){ return x.id===i; }); if(n){ n.art=t.art; n.faellig=t.art==='woche'?afSo(clDate(n)):t.art==='monat'?afMe(clDate(n)):clDate(n).slice(0,4)+'-12-31'; } }); saveD(); } return r; };
+
+// ═══════════════ EXPORT FÜR CLAUDE ═══════════════
+function afExportText(){
+  var td=today(), von=lpAdd(td,-6), L=afFertig().filter(function(x){ return x.am>=von&&x.am<=td; }), G={ueber:[],tag:[],woche:[],monat:[],jahr:[],ohne:[]}, plan=afPlan(), T=[]; afOffen().forEach(function(t){ G[afGruppe(t)].push(t); });
+  T.push('# Aufgaben aus StudyOS · Stand '+lpDayLbl(td)+' '+lpFmt(td),'','Bitte plane die offenen Aufgaben neu ein. Frag nach, wenn etwas unklar ist.','','## Erledigt in den letzten 7 Tagen ('+L.length+')'); if(!L.length)T.push('- nichts');
+  L.forEach(function(x){ var y=x.t||x.z, d=x.t?clDate(x.t):'', tg=d?lpDayDiff(d,x.am):0; T.push('- '+y.name+' · fällig '+(x.t?(d?lpFmt(d):'ohne Termin'):x.k==='monat'?'Monatsziel'+(y.monat?' '+y.monat.slice(5)+'.'+y.monat.slice(0,4):''):'Jahresziel')+' · erledigt '+lpFmt(x.am)+(tg>0?' ('+tg+(tg===1?' Tag':' Tage')+' später)':'')); });
+  [['ueber','Offen: überfällig'],['tag','Offen: heute'],['woche','Offen: Woche'],['monat','Offen: Monat'],['jahr','Offen: Jahr'],['ohne','Offen: ohne Termin']].forEach(function(g){
+    var z=G[g[0]].map(function(t){ var d=clDate(t), p=plan[t.id], a=afArt(t); return '- '+t.name+(d?' · '+(a==='tag'?'fällig ':a==='woche'?'Wochenaufgabe bis ':a==='monat'?'Monatsaufgabe bis ':'Jahresaufgabe bis ')+lpFmt(d):'')+(t.zeit?' '+t.zeit:'')+(t.wdh?' · '+pdWdhLabel(t.wdh):'')+' · '+clBerLbl(clBer(t))+(p&&p>=td?' · eingeplant '+lpDayLbl(p)+' '+lpFmt(p):'')+(tkGesperrt(t,td)?' · gesperrt bis '+lpFmt(t.gesperrtBis):'')+(t.notizen?' · Notiz: '+t.notizen:''); });
+    if(g[0]==='monat')afZiele('monat').forEach(function(y){ if(!y.erledigt)z.push('- '+y.name+' · Monatsziel'+(y.monat?' '+y.monat.slice(5)+'.'+y.monat.slice(0,4):'')+(y.ziel>0?' · '+(y.stand||0)+'/'+y.ziel:'')); });
+    if(g[0]==='jahr')afZiele('jahr').forEach(function(y){ if(!y.erledigt)z.push('- '+y.name+' · Jahresziel'); });
+    if(z.length)T.push('','## '+g[1]+' ('+z.length+')'); z.forEach(function(x){ T.push(x); });
+  });
+  return T.join('\n');
+}
+function afExport(){
+  syModal('af-exp','<div class="lp-row" style="justify-content:space-between;margin-bottom:8px"><span class="lp-cap">EXPORT FÜR CLAUDE</span><button type="button" class="lp-x" data-af="zu" aria-label="Schliessen">✕</button></div><div class="lp-mu" style="font-size:13px;margin-bottom:8px">Erledigtes der letzten 7 Tage und alles, was noch offen ist.</div>'
+    +'<textarea class="lp-in lp-mono" id="af-exp-t" readonly rows="14" style="width:100%;font-size:12px">'+lpEsc(afExportText())+'</textarea><div class="lp-row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px">'+(lbKiKey()?'<button type="button" class="lp-btn gray" data-af="exp-kc"><i class="ti ti-sparkles"></i> Mit Claude hier planen</button>':'')+'<button type="button" class="lp-btn fill" data-af="exp-copy"><i class="ti ti-copy"></i> Kopieren</button></div>');
+}
+function afKopie(){ var ta=document.getElementById('af-exp-t'), ok=function(){ showToast('Kopiert ✓ — jetzt in Claude einfügen','ok'); }, fb=function(){ var g=false; ta.select(); try{ g=document.execCommand('copy'); }catch(e){} if(g)ok(); else showToast('Kopieren nicht möglich.'); }; if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(ta.value).then(ok,fb); else fb(); }
+
+// ═══════════════ NEBENMISSIONEN: 1–2 zusätzliche Dinge pro Tag ═══════════════
+function afNmTag(d){ return clTasks().filter(function(t){ return t&&t.name&&clDate(t)===d&&afArt(t)==='tag'; }); }
+function afNmDlg(tage){
+  AF.nm=tage; var td=today(), viel=tage.length>1;
+  syModal('af-nm','<div class="lp-row" style="justify-content:space-between;margin-bottom:4px"><span class="lp-cap">NEBENMISSIONEN</span><button type="button" class="lp-x" data-af="zu" aria-label="Schliessen">✕</button></div><div class="lp-mu" style="font-size:13px;margin-bottom:10px">Ein bis zwei Dinge pro Tag, die sonst noch gemacht werden sollen.</div>'
+    +tage.map(function(d){ var L=afNmTag(d); return '<div class="af-nt">'+(viel||d!==td?'<b>'+lpDayLbl(d)+' '+lpFmtShort(d)+(d===td?' · heute':'')+'</b>':'')+L.map(function(t){ return '<div class="af-nl'+(ckTaskDone(t)?' done':'')+'"><span>'+lpEsc(t.name)+(t.zeit?' · '+lpEsc(t.zeit):'')+'</span><button type="button" class="lp-x" data-af="nm-del" data-id="'+lpEsc(t.id)+'" aria-label="'+lpEsc('Löschen: '+t.name)+'">✕</button></div>'; }).join('')
+      +'<div class="lp-row" style="gap:8px"><input class="lp-in" id="af-nm-'+d+'" data-af-enter="nm" data-d="'+d+'" placeholder="Was noch?" aria-label="Nebenmission '+lpFmtShort(d)+'" style="flex:1;min-width:0"><button type="button" class="lp-btn fill" data-af="nm" data-d="'+d+'" aria-label="Hinzufügen"><i class="ti ti-plus"></i></button></div></div>'; }).join(''));
+}
+stNebenHTML=function(M){
+  var d=M.d, T=stNebenTasks(), H=T.filter(function(t){ return afGruppe(t)==='tag'; }), W=T.filter(function(t){ return afGruppe(t)==='woche'; }), U=T.filter(function(t){ return afGruppe(t)==='ueber'; }), P=punkteAt(d).wochenaufgabe, F=afNmTag(d).filter(ckTaskDone), n=W.length+U.length;
+  var z=function(t){ var f=clDate(t), on=ckTaskDone(t); return '<div class="st-row'+(on?' af-ok':'')+'"><button type="button" class="st-bx'+(on?' on':'')+'" data-str="task" data-id="'+lpEsc(t.id)+'" aria-pressed="'+on+'" aria-label="'+lpEsc('Erledigt: '+t.name)+'"><i class="ti ti-check"></i></button><div class="st-tx"><b>'+lpEsc(t.name)+'</b>'+(f===d&&afArt(t)==='tag'?(t.notizen?'<span>'+lpEsc(t.notizen)+'</span>':''):'<span>'+(f<d?'<em class="st-warn">überfällig seit '+lpFmtShort(f)+'</em>':afWann(t))+'</span>')+'</div>'+(on?'':'<span class="lp-mono st-xp">+'+P+'</span>')+'</div>'; };
+  return '<div class="lp-cd st-nm"><div class="st-wegk" style="margin:0"><span class="lp-cap">NEBENMISSIONEN</span>'+(H.length+F.length?'<span class="lp-mono">'+F.length+' / '+(H.length+F.length)+'</span>':'')+'</div>'+H.concat(F).map(z).join('')
+    +'<button type="button" class="af-plus" data-af="nm-heute"><i class="ti ti-plus"></i> Nebenmission für heute</button>'
+    +(n?'<button type="button" class="st-altk af-w" data-str="mehr" aria-expanded="'+!!ST.mehr+'"><span>Weiteres · '+(W.length?W.length+(W.length===1?' Wochenaufgabe':' Wochenaufgaben'):'')+(W.length&&U.length?', ':'')+(U.length?U.length+' überfällig':'')+'</span><i class="ti ti-chevron-'+(ST.mehr?'up':'down')+'"></i></button>'+(ST.mehr?W.concat(U).slice(0,40).map(z).join(''):''):'')+'</div>';
+};
+var _wpRender_af=wpRender;
+wpRender=function(){
+  var r=_wpRender_af.apply(this,arguments);
+  try{ var root=document.getElementById('wp-root'), nb=root&&root.querySelector('[data-wp="new"]'); if(!root)return r;
+    [].slice.call(root.querySelectorAll('#wb-status,.wp-pill[data-wb4="flow"]')).forEach(function(e){ e.remove(); });
+    if(nb&&!root.querySelector('[data-af="nm-woche"]')&&lpAdd(WP_UI.week,6)>=today())nb.insertAdjacentHTML('beforebegin','<button type="button" class="wp-pill" data-af="nm-woche"><i class="ti ti-list-check"></i> Nebenmissionen</button>'); }catch(e){}
+  return r;
+};
+// ── Bedienung ──
+document.addEventListener('click',function(ev){
+  if(['af-dlg','af-exp','af-nm'].indexOf(ev.target.id)>=0)return afZu();
+  var el=ev.target.closest&&ev.target.closest('[data-af]'); if(!el)return; ev.preventDefault(); afAktion(el.getAttribute('data-af'),el);
+});
+document.addEventListener('keydown',function(ev){ var t=ev.target, a=t&&t.getAttribute&&t.getAttribute('data-af-enter'); if(ev.key==='Enter'&&a&&!ev.isComposing){ ev.preventDefault(); afAktion(a,t); } else if(ev.key==='Escape')afZu(); });
+function afAktion(a,el){
+  var id=el.getAttribute('data-id'), v=el.getAttribute('data-v'), k=el.getAttribute('data-k'), g=function(i){ return ((document.getElementById(i)||{}).value||'').trim(); }, t=id&&clTasks().find(function(x){ return x.id===id; }), z=k&&id?afZiele(k).find(function(x){ return x.id===id; }):null, d;
+  var leer=function(i){ var e=document.getElementById(i); if(e){ e.value=''; e.focus(); } };
+  switch(a){
+    case 'zu': return afZu();
+    case 'seite': AF.seite=v; AF.rt=null; AF.halt=false; return clBacklog();
+    case 'teil': AF.teil=v; return clBacklog();
+    case 'ber': AF.ber=v; return clBacklog();
+    case 'klapp': AF[v]=!AF[v]; return clBacklog();
+    case 'neu': if(!g('af-name'))return showToast('Bitte eine Aufgabe eingeben.'); if(!g('af-wann'))return showToast('Bitte einen Tag wählen.'); afAnlegen(g('af-name'),AF.teil,g('af-wann'),g('af-ber')); leer('af-name'); return afSichern();
+    case 'serie': if(!g('af-s-name'))return showToast('Bitte eine Aufgabe eingeben.'); d=g('af-s-ab')||today(); afAnlegen(g('af-s-name'),'tag',d,'privat',pdWdhFromPreset(g('af-s-wdh'),d)); leer('af-s-name'); return afSichern();
+    case 'auf': if(t)afVerschieben([t],v,'Neuer Termin '+(v==='tag'?'heute':'diese Woche')+': '+t.name); return;
+    case 'alle-woche': d=afGruppen().ueber; return afVerschieben(d,'woche',d.length+' Aufgaben auf diese Woche gesetzt');
+    case 't-del': d=document.getElementById('cl-edit'); if(d)d.remove(); clTaskDel(id); return afSichern();
+    case 'ziel': if(!z)return; z.erledigt=!z.erledigt; z.erledigtAm=z.erledigt?today():null; lpTouch(z); return afSichern();
+    case 'ziel-n': if(!z)return; z.stand=Math.max(0,(z.stand||0)+(+v)); z.erledigt=z.stand>=z.ziel; z.erledigtAm=z.erledigt?today():null; lpTouch(z); return afSichern();
+    case 'ziel-edit': return afZielDlg(k,id);
+    case 'ziel-save': if(!z||!g('af-z-name'))return showToast('Bitte einen Namen eingeben.'); z.name=g('af-z-name'); if(k==='monat')z.monat=g('af-z-mon'); lpTouch(z); afZu(); return afSichern();
+    case 'ziel-del': afZu(); return afWeg(k==='monat'?'monatsziele':'jahresziele',id,k==='monat'?'Monatsziel':'Jahresziel');
+    case 'rt-auf': AF.rt=id||null; AF.halt=false; clBacklog(); d=document.getElementById('af-rt-name'); if(d&&id==='neu')d.focus(); return;
+    case 'rt-save': return afRtSpeichern(id);
+    case 'rt-del': AF.rt=null; AF.halt=false; return afWeg('routinen',id,'Routine');
+    case 'rt-nimm': d=wpFind(id); if(d){ wpRoutineSave(d.titel.trim(),d.checkliste.map(function(c){ return c.text; })); afSichern(); showToast('Routine «'+d.titel+'» gespeichert ✓','ok'); } return;
+    case 'export': return afExport();
+    case 'exp-copy': return afKopie();
+    case 'exp-kc': if(KC.busy)return showToast('Claude antwortet gerade noch.'); d=afExportText(); afZu(); kcOpen(); return kcSend(d);
+    case 'nm-heute': afNmDlg([today()]); d=document.getElementById('af-nm-'+today()); if(d)d.focus(); return;
+    case 'nm-woche': d=[]; for(var i=0;i<7;i++)if(lpAdd(WP_UI.week,i)>=today())d.push(lpAdd(WP_UI.week,i)); return afNmDlg(d);
+    case 'nm': d=el.getAttribute('data-d'); if(!g('af-nm-'+d))return; afAnlegen(g('af-nm-'+d),'tag',d,'privat'); afSichern(); afNmDlg(AF.nm); d=document.getElementById('af-nm-'+d); if(d)d.focus(); return;
+    case 'nm-del': if(t){ clTaskDel(id); afSichern(); afNmDlg(AF.nm); } return;
+  }
+}
+
+// ═══════════════ WOCHENBEFEHL: Freigabe, Änderungsanträge und Regeln entfernt (gespeicherte Daten bleiben) ═══════════════
+wbEngine=function(){ return false; };
+wbGuard=function(){ return false; };
+kcGeschuetzt=function(){ return false; };
+wbRegelnHTML=function(){ return ''; };
+var _wbRegelTreffer_u2=wbRegelTreffer;
+wbRegelTreffer=function(){ return _wbRegelTreffer_u2.apply(this,arguments).filter(function(x){ return x.tag<U2_AB; }); };
+wbHeuteWocheHTML=function(){
+  var mon=lpMonday(today()), cnt={}, G={ueber:0,tag:0,woche:0}; wbAmpel(mon).rows.forEach(function(r){ cnt[r.status]=(cnt[r.status]||0)+1; }); afOffen().forEach(function(t){ var g=afGruppe(t); if(G[g]!=null)G[g]++; });
+  var chip=function(k){ return cnt[k]?'<span style="white-space:nowrap"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+WB_ST[k][1]+';margin-right:4px"></i>'+cnt[k]+' '+WB_ST[k][0]+'</span>':''; };
+  return '<div class="lp-cap" style="margin-bottom:6px">DIESE WOCHE</div><button type="button" class="af-kopf" data-sos="tab" data-tab="aufgaben"><span><b>'+(G.tag+G.woche)+(G.tag+G.woche===1?' Aufgabe':' Aufgaben')+' offen</b><small>'+G.tag+' heute · '+G.woche+' diese Woche'+(G.ueber?' · '+G.ueber+' überfällig':'')+'</small></span><i class="ti ti-chevron-right"></i></button>'
+    +'<div class="lp-row" style="gap:10px;flex-wrap:wrap;font-size:12px;margin:8px 0">'+(['unter','ueber','knapp','ok'].map(chip).filter(Boolean).join(' · ')||'<span class="lp-mu">noch keine Daten</span>')+'</div>'
+    +'<div class="lp-row" style="gap:6px;flex-wrap:wrap"><button type="button" class="lp-btn gray" data-wb7="kurs">Kurs-Prüfung</button><button type="button" class="lp-btn gray" data-wb7="exp-open">Wochenrapport</button></div>';
+};
+var _wbExportText_u2=wbExportText;
+wbExportText=function(){
+  return _wbExportText_u2.apply(this,arguments).split(/\n\n(?=## )/).filter(function(a){ return !/^## (Regeln\n- alle eingehalten|Änderungsanträge \(0\)|Lernplan\n- keine Baseline)/.test(a); }).join('\n\n').replace(' · nicht freigegeben','');
+};
+// Einstellungen: Karten ohne Wirkung ausblenden
+var _waHgHTML_u2=waHgHTML;
+waHgHTML=function(){
+  var d=document.createElement('div'); d.innerHTML=_waHgHTML_u2.apply(this,arguments).replace(WB_HILFE,'');
+  [].slice.call(d.querySelectorAll('.lp-cd')).forEach(function(c){ var k=c.querySelector('.lp-cap'); if(k&&/^(REGELN|XP · WOCHENBEFEHL)$/.test(k.textContent.trim()))c.remove(); }); var ab=d.querySelector('#wa-ab'); if(ab)ab.closest('.hg-ln').remove(); return d.innerHTML;
+};
+(function(){ var st=document.createElement('style'); st.textContent='.af-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}.af-fil{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}'
+  +'.af-teile{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}.af-teil{min-height:84px;border:1px solid var(--lp-border);border-radius:14px;background:var(--lp-card);color:var(--lp-text);font-family:var(--sans);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.af-teil i{font-size:18px;color:var(--lp-muted)}.af-teil b{font-size:24px;font-weight:500;line-height:1.1}.af-teil span{font-size:13px}.af-teil.on{border-color:var(--c-accent);background:color-mix(in srgb,var(--c-accent) 14%,var(--lp-card))}.af-teil.on i{color:var(--c-accent)}'
+  +'.af-neu{margin-bottom:12px}.af-neu>.lp-in{width:100%;min-height:46px;font-size:16px;box-sizing:border-box}.af-neu2{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.af-neu2 .lp-in{min-height:42px}.af-neu2 .lp-btn{min-height:42px;margin-left:auto}'
+  +'.af-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}.af-karte{padding:14px 16px 8px;margin-bottom:12px}.af-grid .af-karte{display:none;margin:0}.af-grid .af-karte.on{display:block}@media(min-width:1000px){.af-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.af-grid .af-karte{display:block}.af-grid .af-karte.on{border-color:color-mix(in srgb,var(--c-accent) 55%,transparent)}}'
+  +'.af-h{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:500;margin-bottom:4px}.af-h i{color:var(--c-accent)}.af-h span{margin-left:auto;color:var(--lp-muted);font-size:14px}.af-leer{font-size:13px;color:var(--lp-muted);padding:8px 0 12px;line-height:1.45}.af-kw{font-size:13px;color:var(--lp-muted);margin-top:14px}'
+  +'.af-row{display:flex;align-items:center;gap:10px;min-height:54px;border-top:1px solid var(--lp-border)}.af-h+.af-row,.af-kw+.af-row{border-top:0}.af-bx{position:relative;flex-shrink:0;width:26px;height:26px;padding:0;border-radius:8px;border:2px solid var(--lp-muted);background:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}.af-bx::after{content:"";position:absolute;inset:-10px}.af-bx.rund{border-radius:50%}.af-bx i{font-size:17px;opacity:0}.af-bx.on{background:var(--c-ok);border-color:var(--c-ok)}.af-bx.on i{opacity:1;color:var(--lp-bg)}'
+  +'.af-tx{flex:1;min-width:0;text-align:left;background:none;border:0;padding:8px 0;color:var(--lp-text);font-family:var(--sans)}button.af-tx{cursor:pointer}.af-tx b{display:block;font-weight:500;font-size:15px;line-height:1.3;overflow-wrap:anywhere}.af-tx span{display:block;font-size:12px;color:var(--lp-muted);margin-top:2px;overflow-wrap:anywhere}.af-tx em,.af-ub:not(.grau) .af-kopf b{color:var(--c-work);font-style:normal}.af-row.done .af-tx b,.af-ok .st-tx b,.af-nl.done span{text-decoration:line-through;opacity:.6}'
+  +'.af-k{flex-shrink:0;min-height:42px;padding:0 11px;border:1px solid var(--lp-border);border-radius:10px;background:none;color:var(--lp-text);font:13px var(--sans);cursor:pointer}.af-k.ic{width:44px;padding:0;font-size:18px;color:var(--c-accent)}.af-k.breit{width:100%;min-height:44px;margin:8px 0}.af-ub{padding:4px 16px;margin:0 0 12px}.af-ub.grau{margin-top:12px}.af-kopf{width:100%;min-height:54px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:none;border:0;padding:6px 0;color:var(--lp-text);font-family:var(--sans);text-align:left;cursor:pointer}.af-kopf span{min-width:0}.af-kopf b{display:block;font-size:15px;font-weight:500}.af-kopf small{display:block;font-size:12px;color:var(--lp-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.af-kopf i{color:var(--lp-muted);font-size:18px}'
+  +'.af-z{display:flex;align-items:center;gap:4px;font-size:13px}.af-z button{width:34px;height:34px;border:1px solid var(--lp-border);border-radius:9px;background:none;color:var(--lp-text);font-size:17px;cursor:pointer}.af-rt{border-top:1px solid var(--lp-border)}.af-form{display:flex;flex-direction:column;gap:10px;padding:4px 0 14px}.af-form label{font-size:13px;color:var(--lp-muted);display:flex;flex-direction:column;gap:4px}.af-form .lp-in{font-size:15px;line-height:1.5}.af-form label.af-ck{flex-direction:row;align-items:center;gap:8px;color:var(--lp-text)}'
+  +'.af-nt{padding:10px 0;border-top:1px solid var(--lp-border)}.af-nt b{display:block;font-size:14px;font-weight:500;margin-bottom:6px}.af-nl{display:flex;align-items:center;gap:8px;min-height:36px;font-size:15px}.af-nl span{flex:1;min-width:0;overflow-wrap:anywhere}.af-nt .lp-in{min-height:42px;font-size:15px}#st-root .af-plus{width:100%;min-height:48px;display:flex;align-items:center;gap:8px;background:none;border:0;border-top:1px solid var(--lp-border);padding:0;font-size:15px;color:var(--c-accent)}.st-nm .st-wegk+.af-plus{border-top:0}#st-root .af-w{margin-top:0;padding:0;border-top:1px solid var(--lp-border)}'
+  +'@media(max-width:480px){.af-neu2 .lp-btn{flex:1 1 100%}.af-neu2 .lp-in{flex:1 1 0;min-width:0}}'; document.head.appendChild(st); })();
 
 // ═══════════════════════════════════════════════════════════
 // INIT
