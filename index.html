@@ -24910,12 +24910,12 @@ function stHTML(M){
     if(M.haupt)h+=row(M.haupt,'Danach weiter · bis '+lpEsc(M.haupt.bis),'st-neben');
   } else {
     var nx=M.next[0];
-    h+='<div class="lp-cd st-jetzt"><div class="lp-cap">GERADE FREI</div>'+(nx?'<h2>Nächster Block in <span id="st-in"></span></h2><div class="st-sub">'+dot(nx)+lg(nx)+lpEsc(nx.titel)+' · <span class="lp-mono">'+lpEsc(stZeit(nx))+'</span></div>'+(stCk(nx).length?'<button type="button" class="st-fertig" data-str="liste"'+id(nx)+'><i class="ti ti-list-check"></i> Schon abhaken · '+stCk(nx).filter(function(i){ return i.done; }).length+' von '+stCk(nx).length+'</button>':'')
+    h+='<div class="lp-cd st-jetzt"><div class="lp-cap">GERADE FREI</div>'+(nx?'<h2>Nächster Block in <span id="st-in"></span></h2><div class="st-sub">'+dot(nx)+lg(nx)+lpEsc(nx.titel)+' · <span class="lp-mono">'+lpEsc(stZeit(nx))+'</span></div>'+(stCk(nx).length?'<button type="button" class="st-fertig" data-str="liste"'+id(nx)+'><i class="ti ti-list-check"></i> Schon abhaken · '+stCk(nx).filter(function(i){ return i.done; }).length+' von '+stCk(nx).length+'</button>':!nx.md&&!nx.rew?'<button type="button" class="st-fertig" data-str="ok"'+id(nx)+'><i class="ti ti-check"></i> Schon erledigt</button>':'')
       :'<h2>'+(M.n?'Für heute ist kein Block mehr geplant':'Heute ist nichts geplant')+'</h2>');
   }
   M.neben.forEach(function(x){ h+=row(x,(x.lage==='parallel'?'Parallel':'Läuft auch')+' · bis '+lpEsc(x.bis),'st-neben'); });
   h+='</div>'+fokZugangHTML(M)+stKnoepfe()+'</div>'+nm+'</div>';
-  var nz=function(x){ return '<div class="st-row"><span class="lp-mono st-zt">'+lpEsc(x.von)+'</span><'+(stCk(x).length?'button type="button" data-str="liste"'+id(x):'div')+' class="st-tx"><b>'+dot(x)+lg(x)+lpEsc(x.titel)+'</b><span>'+(x.tk?'Aufgabe':'bis '+lpEsc(x.bis))+(x.rew?' · ★ '+lpEsc(rwText(x)):'')+ckInfo(x)+'</span></'+(stCk(x).length?'button':'div')+'></div>'; };
+  var nz=function(x){ return '<div class="st-row">'+(!x.md&&!x.rew?box(false,'data-str="ok"'+id(x),'Schon erledigt: '+x.titel):'')+'<span class="lp-mono st-zt">'+lpEsc(x.von)+'</span><'+(stCk(x).length?'button type="button" data-str="liste"'+id(x):'div')+' class="st-tx"><b>'+dot(x)+lg(x)+lpEsc(x.titel)+'</b><span>'+(x.tk?'Aufgabe':'bis '+lpEsc(x.bis))+(x.rew?' · ★ '+lpEsc(rwText(x)):'')+ckInfo(x)+'</span></'+(stCk(x).length?'button':'div')+'></div>'; };
   var rz=function(x){ return '<div class="st-row st-rw"><div class="st-tx"><b>★ '+lpEsc(x.titel)+'</b><span class="lp-mono">'+lpEsc(stZeit(x))+'</span></div>'+rwKnopf(x)+'</div>'; }, liste=function(t,x){ return '<div class="st-t lp-cap">'+t+'</div><div class="lp-cd st-list">'+x+'</div>'; };
   // ohne laufenden Block steht der nächste schon gross oben
   if(c&&M.next[0])h+=liste('NÄCHSTE STATION',nz(M.next[0]));
@@ -25999,8 +25999,7 @@ function u1Zu(){ var h=document.getElementById('u1-dlg'); if(h)h.remove(); }
 function u1Station(id){
   var b=wpFind(id); if(!b)return; rtaFuellen(b);
   if(pkItems(b).length&&(b.typ==='aufgabe'||b.typ==='fix'))return ckaOpen(b);
-  if(wpIsRoutine(b))return u1Dlg(b,false);
-  var beginnt=b.tag>today()||(b.tag===today()&&lpT2M(b.start)>stNow()); if(beginnt||(b.typ!=='aufgabe'&&b.typ!=='fix'))return wpEditor(id);
+  if(b.typ!=='aufgabe'&&b.typ!=='fix')return wpEditor(id);
   u1Dlg(b,false);
 }
 function u1Dlg(b,haken){
