@@ -28212,6 +28212,32 @@ kcAendPrompt=function(){ return _kcAendPrompt_cpx()+'\n\nZIELE: Monats- und Jahr
   +'CHECKPOINT: Hängt eine Datei «checkpoint-KW…» an, geht es um Rückblick und Planung. Zuerst in wenigen Sätzen: was gut lief, was offen ist, was auffällt. Dann höchstens drei Fragen. Schlag Änderungen erst vor, wenn er geantwortet hat, ausser er sagt, du sollst direkt planen. Fasse alles in einem Paket zusammen (applyBatch, Ziele darin mit createGoal und updateGoal). Plane nur, was er bestätigt oder was offen in der Datei steht, und lass Luft im Plan. Für Kennungen und den aktuellen Stand gelten die Daten der App und die Lese-Werkzeuge, nicht die Datei. Werte aus dem Logbuch beschreibst du sachlich, ohne zu werten.'; };
 
 // ═══════════════════════════════════════════════════════════
+// WOCHENZIELE IM WOCHENPLAN (Präfix wz): stehen über den Tageszielen.
+// Ein Wochenziel ist eine Wochenaufgabe (D.woechentlich, art «woche», fällig am Sonntag). So erscheint es auch bei Aufgaben, im Fokusmodus und im Checkpoint-Export.
+// ═══════════════════════════════════════════════════════════
+function wzListe(mon){ var e=lpAdd(mon,6); return clTasks().filter(function(t){ var d=clDate(t); return t&&t.name&&afArt(t)==='woche'&&d>=mon&&d<=e&&!afIstPruefung(t); }).sort(function(a,b){ return (ckTaskDone(a)?1:0)-(ckTaskDone(b)?1:0); }); }
+function wzHTML(mon){
+  var L=wzListe(mon), n=L.filter(ckTaskDone).length, plan=afPlan(), off=lpAdd(mon,6)>=today(); if(!L.length&&!off)return '';
+  return '<div class="lp-cd wz"><div class="lp-row" style="justify-content:space-between"><span class="lp-cap">WOCHENZIELE · KW '+wbKW(mon)+'</span>'+(L.length?'<span class="lp-mono" style="color:'+(n===L.length?'var(--c-ok)':'var(--lp-muted)')+'">'+n+' / '+L.length+'</span>':'')+'</div>'
+    +L.map(function(t){ return afRow(t,plan); }).join('')
+    +(off?'<div class="lp-row" style="gap:8px;margin-top:10px"><input class="lp-in" id="wz-inp" data-af-enter="wz-neu" data-v="'+mon+'" maxlength="160" placeholder="Was willst du in KW '+wbKW(mon)+' schaffen?" aria-label="Neues Wochenziel" style="flex:1;min-width:0;min-height:44px"><button type="button" class="lp-btn fill" data-af="wz-neu" data-v="'+mon+'" aria-label="Wochenziel hinzufügen" style="min-height:44px"><i class="ti ti-plus"></i></button></div>':'')+'</div>';
+}
+var _wpTageszieleHTML_wz=wpTageszieleHTML;
+wpTageszieleHTML=function(mon){ var h=''; try{ h=wzHTML(mon); }catch(e){} return h+_wpTageszieleHTML_wz.apply(this,arguments).replace('ZUSÄTZLICHE TAGESZIELE','TAGESZIELE').replace('Zusätzliches Ziel für diesen Tag (Enter)','Ziel für diesen Tag (Enter)'); };
+var _afAktion_wz=afAktion;
+afAktion=function(a,el){
+  if(a!=='wz-neu')return _afAktion_wz.apply(this,arguments);
+  var i=document.getElementById('wz-inp'), n=i?i.value.trim():''; if(!n){ if(i)i.focus(); return showToast('Bitte ein Ziel eingeben.'); }
+  if(afAnlegen(n,'woche',lpAdd(el.getAttribute('data-v'),6),'privat'))i.value=''; afSichern(); i=document.getElementById('wz-inp'); if(i)i.focus({preventScroll:true});
+};
+// Jede Änderung an Aufgaben zeigt sich sofort auch im Wochenplan, ein angefangener Text bleibt stehen
+var _clBacklog_wz=clBacklog;
+clBacklog=wpRenderBacklog=function(){
+  var r=_clBacklog_wz.apply(this,arguments); try{ var c=document.querySelector('#wp-root .wz'), i=document.getElementById('wz-inp'), v=i?i.value:'', f=i&&document.activeElement===i; if(c){ c.outerHTML=wzHTML(WP_UI.week); i=document.getElementById('wz-inp'); if(i){ i.value=v; if(f)i.focus({preventScroll:true}); } } }catch(e){} return r;
+};
+(function(){ var st=document.createElement('style'); st.textContent='.wz{margin-top:12px}'; document.head.appendChild(st); })();
+
+// ═══════════════════════════════════════════════════════════
 // INIT
 // ═══════════════════════════════════════════════════════════
 var INITIAL_DATA = {"woechentlich":[{"id":"bsp-1","name":"Beispiel-Aufgabe (löschen oder umbenennen)","erledigt":false,"faellig":"","notizen":""}]};
