@@ -27205,6 +27205,151 @@ document.addEventListener('change',function(ev){ if(ev.target&&ev.target.id==='a
 
 
 // ═══════════════════════════════════════════════════════════
+// LOGBUCH KURZ (Präfix lgb) — ein Tag, gut sichtbar gewählt; Gewohnheiten, Schritte, Kalorien und Befinden mit je einem Tipp, Journal speichert selbst.
+// Alle Werte liegen wie bisher in dailyTracker, vorsaetze, track und journal. Alles Seltene (Schlaf, Konsum, Pushups …) steht unter «Mehr».
+// ═══════════════════════════════════════════════════════════
+var LGB={mehr:false,genau:'',neu:false,jt:null,jd:'',alle:false};
+var LGB_SCHR=[3000,6000,8000,10000,12000,15000], LGB_KCAL=[['Snack',200],['Klein',400],['Normal',700],['Gross',1000]];
+var LGB_WT=['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'], LGB_MO=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+function lgbWort(d){ var n=lpDayDiff(d,today()); return n===0?'Heute':n===1?'Gestern':n===2?'Vorgestern':'Vor '+n+' Tagen'; }
+function lgbDatum(d){ return LGB_WT[lpWd(d)]+', '+(+d.slice(8))+'. '+LGB_MO[+d.slice(5,7)-1]; }
+function lgbDt(d){ return (D.dailyTracker&&D.dailyTracker[d])||{}; }
+function lgbJ(d){ var j=(D.journal&&D.journal[d])||{}; return !!(j.a||j.b||j.high||j.neg||j.take||(j.antworten||[]).some(function(x){return x;})); }
+function lgbHat(d){ var dt=lgbDt(d); return ['energie','wohl','fokus','stress','steps','pages','drinks','pushups'].some(function(k){return dt[k]!=null;})||lgbJ(d)||vsEnsure().some(function(v){ return v.typ!=='wochenplan'&&v.eintraege.some(function(e){return e.datum===d;}); }); }
+function lgbLesen(v){ return /les|news|buch|artikel|podcast/i.test(v.name); }
+function lgbEintrag(v,d){ return v.eintraege.find(function(e){return e.datum===d;}); }
+
+// ── Teile ──
+function lgbKopf(d){
+  var td=today(), h='<div class="lgb-kopf"><div class="lgb-tag"><b>'+lgbWort(d)+'</b><span>'+lgbDatum(d)+'</span></div>'+(d===td?'':'<button type="button" class="lp-btn fill" data-lgb="tag" data-d="'+td+'">Zu heute</button>')+'</div>', ende=lpDayDiff(d,td)>6?lpAdd(d,3):td;
+  h+='<div class="lgb-str"><button type="button" class="lgb-pf" data-lgb="tag" data-d="'+lpAdd(d,-1)+'" aria-label="Tag zurück"><i class="ti ti-chevron-left"></i></button>';
+  for(var i=6;i>=0;i--){ var x=lpAdd(ende,-i), an=lgbHat(x); h+='<button type="button" class="lgb-d'+(x===d?' on':'')+(an?' hat':'')+'" data-lgb="tag" data-d="'+x+'" aria-label="'+lgbDatum(x)+(an?', eingetragen':', leer')+'"'+(x===d?' aria-current="date"':'')+'><small>'+lpDayLbl(x)+'</small><b>'+(+x.slice(8))+'</b><i></i></button>'; }
+  return h+'<button type="button" class="lgb-pf" data-lgb="tag" data-d="'+lpAdd(d,1)+'" aria-label="Tag vor"'+(d>=td?' disabled':'')+'><i class="ti ti-chevron-right"></i></button></div>';
+}
+function lgbKarte(t,body,rechts){ return '<div class="lp-cd lgb-k'+(t==='Journal'?' lgb-jo':'')+'"><div class="lgb-t"><span>'+t+'</span>'+(rechts||'')+'</div>'+body+'</div>'; }
+function lgbHabits(d){
+  var l=vsEnsure().filter(function(v){return v.typ!=='wochenplan';}), mon=lpMonday(d), h=l.map(function(v){
+    var id=lpEsc(v.id), e=lgbEintrag(v,d), jn=v.typ==='janein', n=0, pk='';
+    for(var i=0;i<7;i++){ var x=lpAdd(mon,i), an=!!lgbEintrag(v,x); if(an)n++; pk+='<i class="'+(an?'an':'')+(x===d?' jetzt':'')+'"></i>'; }
+    var wert=jn?'':v.typ==='dauer'?nrF(vsSum(v,d,d),0)+' Min':nrF(vsSum(v,d,d),0)+'×';
+    return '<div class="lgb-h">'+(jn?'<button type="button" class="lgb-hb" data-lgb="hab" data-id="'+id+'" aria-pressed="'+!!e+'"><span class="lgb-kr'+(e?' an':'')+'"></span><span class="lgb-hn">'+lpEsc(v.name)+'</span></button>'
+      :'<span class="lgb-hn fest">'+lpEsc(v.name)+'<small>'+wert+'</small></span><span class="lp-row" style="gap:6px"><button type="button" class="af-k" data-lgb="hab-" data-id="'+id+'" aria-label="letzten Eintrag entfernen">−</button><button type="button" class="af-k" data-lgb="hab+" data-id="'+id+'">'+(v.typ==='dauer'?'+10 Min':'+1')+'</button></span>')
+      +'<span class="lgb-pk" title="'+n+' von 7 Tagen dieser Woche" aria-label="'+n+' von 7 Tagen dieser Woche">'+pk+'</span></div>'
+      +(e&&lgbLesen(v)?'<input class="lp-in lgb-no" data-lgb-no="'+id+'" data-d="'+d+'" id="lgb-no-'+id+'" value="'+lpEsc(e.notiz||'')+'" placeholder="Was hast du gelesen? (freiwillig)" maxlength="300">':''); }).join('');
+  if(!l.length)h='<div class="lp-mu" style="font-size:13px;padding:4px 0 8px">Noch keine. Leg unten deine erste an.</div>';
+  h+=LGB.neu?'<div class="lp-row" style="gap:8px;margin-top:10px"><input class="lp-in" id="lgb-neu" placeholder="z. B. 10 Minuten dehnen" style="flex:1;min-width:0;min-height:44px" maxlength="80"><button type="button" class="lp-btn fill" data-lgb="neu-ok">Hinzufügen</button></div>':'';
+  return lgbKarte('Gewohnheiten',h,'<span class="lp-row" style="gap:4px"><button type="button" class="lgb-l" data-lgb="neu">'+(LGB.neu?'Abbrechen':'+ Neu')+'</button><button type="button" class="lgb-l" data-sos="tab" data-tab="leben">Bearbeiten</button></span>');
+}
+function lgbSchritte(d){
+  var s=lgbDt(d).steps, f=LGB_SCHR.indexOf(s)<0&&s!=null, h='<div class="lgb-ch">'+LGB_SCHR.map(function(n,i){ return '<button type="button" class="lgb-c'+(s===n?' on':'')+'" data-lgb="schr" data-v="'+n+'">'+fmtCH(n)+'</button>'; }).join('')+'<button type="button" class="lgb-c'+(f?' on':'')+'" data-lgb="genau" data-v="schr">Genau</button></div>'
+    +(LGB.genau==='schr'?'<div class="lp-row" style="gap:8px;margin-top:10px"><input class="lp-in lp-mono" type="number" inputmode="numeric" min="0" max="200000" id="lgb-schr" value="'+(s!=null?lpEsc(s):'')+'" placeholder="z. B. 7400" style="flex:1;min-width:0;min-height:44px"><button type="button" class="lp-btn fill" data-lgb="schr-ok">Speichern</button></div>':'');
+  return lgbKarte('Schritte',h,'<b class="lp-mono">'+(s!=null?fmtCH(s):'–')+'</b>');
+}
+function lgbMeals(d){ return ((D.track&&D.track[d]&&D.track[d].meals)||[]); }
+function lgbKcal(d){
+  var L=lgbMeals(d), k=trkKcal(d), h='<div class="lgb-ch">'+LGB_KCAL.map(function(x){ return '<button type="button" class="lgb-c" data-lgb="kcal" data-v="'+x[1]+'" data-n="'+x[0]+'">'+x[0]+'<small>+'+x[1]+'</small></button>'; }).join('')+'<button type="button" class="lgb-c" data-lgb="genau" data-v="kcal">Genau</button></div>'
+    +(LGB.genau==='kcal'?'<div class="lp-row" style="gap:8px;margin-top:10px"><input class="lp-in lp-mono" type="number" inputmode="numeric" min="1" max="5000" id="lgb-kcal" placeholder="kcal" style="flex:1;min-width:0;min-height:44px"><button type="button" class="lp-btn fill" data-lgb="kcal-ok">Dazu</button></div>':'')
+    +(L.length?'<div class="lgb-ml">'+L.map(function(m){ return '<span>'+lpEsc(String(m.name||m.typ||'Mahlzeit').replace(/:\s*$/,'').slice(0,40))+' <b class="lp-mono">'+Math.round(+m.kcal||0)+'</b>'+(m.lgb?'<button type="button" data-lgb="kcal-weg" data-id="'+lpEsc(m.id)+'" aria-label="'+lpEsc(m.name)+' entfernen">✕</button>':'')+'</span>'; }).join('')+'</div>':'')
+    +'<div class="lp-mu" style="font-size:12px;margin-top:8px">Grob geschätzt reicht. Mahlzeiten, die du im Plan mit kcal abhakst, zählen schon mit.</div>';
+  return lgbKarte('Kalorien',h,'<b class="lp-mono">'+(k?fmtCH(k):'–')+'</b>');
+}
+function lgbGefuehl(d){
+  var dt=lgbDt(d); return lgbKarte('Wie war der Tag?',TRK_CHECK.map(function(c){ return '<div class="lgb-g"><span>'+c[1]+'<small>1 '+c[2]+' · 5 '+c[3]+'</small></span><span class="lgb-z">'+[1,2,3,4,5].map(function(n){ return '<button type="button" class="'+(dt[c[0]]===n?'on':'')+'" data-trk="set" data-k="'+c[0]+'" data-v="'+n+'" aria-label="'+c[1]+' '+n+'">'+n+'</button>'; }).join('')+'</span></div>'; }).join(''));
+}
+function lgbTyp(d){ var j=(D.journal&&D.journal[d])||{}; return (TRK_UI.typ&&TRK_UI.typDate===d)?TRK_UI.typ:(j.typ||trkDayTyp(d)); }
+function lgbJournal(d){
+  var j=(D.journal&&D.journal[d])||{}, typ=lgbTyp(d), fr=trkFragen(typ), ans=trkJAntworten(j,fr), auf=LGB.alle||ans.slice(1).some(function(x){return x;});
+  var feld=function(i){ return '<label class="lgb-f">'+lpEsc(fr[i])+'<textarea class="lp-in" id="trk-jq'+i+'" data-lgb-j="'+i+'" rows="2">'+lpEsc(ans[i]||'')+'</textarea></label>'; };
+  var h=feld(0)+'<details class="lgb-m2"'+(auf?' open':'')+'><summary>'+(fr.length>1?'Weitere Fragen':'Tagesart')+'</summary>'+fr.slice(1).map(function(q,i){return feld(i+1);}).join('')+'<div class="trk-typ lgb-ch" style="margin-top:10px">'+TRK_TYPEN.map(function(t){ return '<button type="button" class="lgb-c'+(typ===t[0]?' on':'')+'" data-trk="typ" data-v="'+t[0]+'">'+t[1]+'</button>'; }).join('')+'</div><button type="button" class="lgb-l" data-trkf="open" data-v="'+typ+'" style="margin-top:6px">Fragen anpassen</button></details>';
+  return lgbKarte('Journal',h,'<span class="lp-mu" id="lgb-js" style="font-size:12px">'+(lgbJ(d)?'gespeichert':'')+'</span>');
+}
+// ── Journal speichert beim Tippen; vor jedem Neuzeichnen wird Offenes gesichert ──
+function lgbJSichern(){
+  clearTimeout(LGB.jt); LGB.jt=null; var d=LGB.jd; LGB.jd=''; if(!d||!document.querySelector('[data-lgb-j]'))return;
+  var typ=LGB.jtyp||lgbTyp(d), fr=trkFragen(typ), ans=fr.map(function(q,i){ var t=document.getElementById('trk-jq'+i); return t?t.value.trim():''; });
+  if(trkJSpeichern(d,typ,fr,ans)){ var s=document.getElementById('lgb-js'); if(s)s.textContent='gespeichert'; }
+}
+document.addEventListener('input',function(ev){ var t=ev.target; if(!t||!t.hasAttribute||!t.hasAttribute('data-lgb-j'))return; if(!LGB.jd){ LGB.jd=trkDate(); LGB.jtyp=lgbTyp(LGB.jd); } var s=document.getElementById('lgb-js'); if(s)s.textContent='…'; clearTimeout(LGB.jt); LGB.jt=setTimeout(lgbJSichern,700); });
+window.addEventListener('pagehide',function(){ try{ lgbJSichern(); }catch(e){} });
+
+// ── Seite: bisherige Karten fürs Seltene behalten ihre Funktion und wandern unter «Mehr» ──
+var _trkRender_lgb=trkRender;
+trkRender=function(){
+  var el=document.getElementById('trk-root'); if(!el)return _trkRender_lgb.apply(this,arguments);
+  lgbJSichern(); var a=document.activeElement, fid=a&&el.contains(a)&&a.id, pos=fid&&a.selectionStart, wert=fid&&a.value;
+  _trkRender_lgb.apply(this,arguments); if((TRK_UI.view||'heute')==='verlauf'){ lgbVerlauf(el); return; }
+  try{
+    var d=trkDate(), nimm=function(re){ return [].slice.call(el.querySelectorAll('.trk-grid > .trk-card')).filter(function(c){ var k=c.querySelector('.lp-cap'); return k&&re.test(k.textContent.trim()); }); };
+    var auto=el.querySelector('.trk-auto'), alt=nimm(/^SCHLAF$/).concat(nimm(/^KONSUM$/),nimm(/^PUSHUPS$/),nimm(/^WEITERE WERTE$/)), st=el.querySelector('.wb13-steps'); if(st)st.remove();
+    var f=document.createElement('div'); f.className='lgb'; f.innerHTML=lgbKopf(d)+'<div class="lgb-sp"><div>'+lgbHabits(d)+lgbJournal(d)+'</div><div>'+lgbSchritte(d)+lgbKcal(d)+lgbGefuehl(d)+'</div></div><details class="lgb-mehr"'+(LGB.mehr?' open':'')+'><summary><i class="ti ti-chevron-down"></i> Mehr: Schlaf, Konsum, Pushups</summary><div class="lgb-alt"></div></details>';
+    var z=f.querySelector('.lgb-alt'); if(auto)z.appendChild(auto); var g=document.createElement('div'); g.className='trk-grid'; g.style.marginTop='12px'; alt.forEach(function(c){ c.style.display=''; g.appendChild(c); }); z.appendChild(g);
+    f.querySelector('.lgb-mehr').addEventListener('toggle',function(){ LGB.mehr=this.open; }); f.querySelector('.lgb-m2').addEventListener('toggle',function(){ LGB.alle=this.open; });
+    el.innerHTML=''; el.appendChild(f);
+    var n=fid&&document.getElementById(fid); if(n){ if(n.value!==wert&&!/^trk-jq/.test(fid))n.value=wert; n.focus({preventScroll:true}); try{ if(pos!=null)n.setSelectionRange(pos,pos); }catch(e){} }
+  }catch(e){ console.error(e); }
+};
+// Verlauf: was gelesen wurde
+function lgbVerlauf(el){
+  try{ var L=[]; vsEnsure().forEach(function(v){ v.eintraege.forEach(function(e){ if(e.notiz)L.push({d:e.datum,t:e.notiz,n:v.name}); }); }); if(!L.length)return; L.sort(function(a,b){return b.d.localeCompare(a.d);});
+    var c=document.createElement('div'); c.className='lp-cd lgb-k'; c.style.marginTop='12px'; c.innerHTML='<div class="lgb-t"><span>Gelesen</span></div>'+L.slice(0,30).map(function(x){ return '<div class="lgb-ge"><small>'+lpFmtShort(x.d)+' · '+lpEsc(x.n)+'</small>'+lpEsc(x.t)+'</div>'; }).join(''); el.appendChild(c); }catch(e){}
+}
+
+// ── Aktionen ──
+function lgbSetSchritte(d,n){
+  var dt=trkDt(d); if(n==null)delete dt.steps; else dt.steps=n; dt.ts=Date.now();
+  // Gewohnheit wie «> 6'000 Schritte» hakt sich selbst ab; von Hand gesetzte Einträge bleiben
+  vsEnsure().forEach(function(v){ if(v.typ!=='janein'||!/schritt/i.test(v.name))return; var m=/(\d{1,3}(?:['’ .]\d{3})+|\d{4,6})/.exec(v.name); if(!m)return; var z=+m[1].replace(/\D/g,''), e=lgbEintrag(v,d), ok=n!=null&&n>=z;
+    if(ok&&!e)v.eintraege.push({id:uid(),datum:d,wert:1,auto:true,ts:Date.now()}); else if(!ok&&e&&e.auto){ markDeleted(e.id); v.eintraege=v.eintraege.filter(function(x){return x!==e;}); } else return; v.ts=Date.now(); });
+  saveD(); spielRebuche(d); trkRender();
+}
+function lgbKcalDazu(d,n,name){ var day=getDayFor(d); if(!Array.isArray(day.meals))day.meals=[]; day.meals.push({id:'lgb-'+uid()+Date.now().toString(36),name:name,kcal:n,typ:name==='Snack'?'Snack':'Mahlzeit',lgb:true}); LGB.genau=''; saveD(); trkRender(); }
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest&&ev.target.closest('[data-lgb]'); if(!el||el.disabled)return; ev.preventDefault(); var a=el.getAttribute('data-lgb'), v=el.getAttribute('data-v'), id=el.getAttribute('data-id'), d=trkDate(), x, n;
+  switch(a){
+    case 'tag': lgbJSichern(); x=el.getAttribute('data-d'); TRK_UI.date=x>today()?today():x; TRK_UI.sleepEdit=false; LGB.genau=''; return trkRender();
+    case 'hab': return vsAdd(id,d,1);
+    case 'hab+': x=vsFind(id); return x&&vsAdd(id,d,x.typ==='dauer'?10:1);
+    case 'hab-': return vsAdd(id,d,-1);
+    case 'schr': n=+v; return lgbSetSchritte(d,lgbDt(d).steps===n?null:n);
+    case 'genau': LGB.genau=LGB.genau===v?'':v; trkRender(); x=document.getElementById('lgb-'+v); if(x)x.focus(); return;
+    case 'schr-ok': x=document.getElementById('lgb-schr').value.trim(); n=parseInt(x,10); if(x!==''&&!(n>=0&&n<=200000))return showToast('Bitte eine Zahl bis 200\'000 eingeben.'); LGB.genau=''; return lgbSetSchritte(d,x===''?null:n);
+    case 'kcal': return lgbKcalDazu(d,+v,el.getAttribute('data-n')==='Snack'?'Snack':el.getAttribute('data-n')+'e Mahlzeit');
+    case 'kcal-ok': n=Math.round(+document.getElementById('lgb-kcal').value); if(!(n>=1&&n<=5000))return showToast('Bitte eine Zahl von 1 bis 5\'000 eingeben.'); return lgbKcalDazu(d,n,'Mahlzeit');
+    case 'kcal-weg': x=getDayFor(d); markDeleted(id); x.meals=x.meals.filter(function(m){return m.id!==id;}); saveD(); return trkRender();
+    case 'neu': LGB.neu=!LGB.neu; trkRender(); x=document.getElementById('lgb-neu'); if(x)x.focus(); return;
+    case 'neu-ok': return lgbNeu();
+    case 'auf': TRK_UI.date=today(); return goSec('tracking');
+  }
+});
+function lgbNeu(){
+  var i=document.getElementById('lgb-neu'), n=i&&i.value.trim(); if(!n)return showToast('Bitte einen Namen eingeben.'); if(vsEnsure().some(function(v){return v.name.trim().toLowerCase()===n.toLowerCase();}))return showToast('«'+n+'» gibt es schon.');
+  vsEnsure().push({id:uid(),name:n,typ:'janein',zeitraum:'taeglich',ziel:0,meilenProMal:0,zielBonus:0,imTagesabschluss:true,gepinnt:false,eintraege:[],erstellt:today(),ts:Date.now()}); LGB.neu=false; saveD(); vsRefresh();
+}
+document.addEventListener('keydown',function(ev){ var i=ev.target&&ev.target.id; if(ev.key!=='Enter'||ev.isComposing||['lgb-neu','lgb-schr','lgb-kcal'].indexOf(i)<0)return; ev.preventDefault(); var b=ev.target.parentNode.querySelector('[data-lgb]'); if(b)b.click(); });
+document.addEventListener('change',function(ev){ var t=ev.target, id=t&&t.getAttribute&&t.getAttribute('data-lgb-no'); if(!id)return; var v=vsFind(id), e=v&&lgbEintrag(v,t.getAttribute('data-d')); if(!e)return; e.notiz=t.value.trim(); e.ts=Date.now(); v.ts=Date.now(); saveD(); });
+// Beim Öffnen immer heute: sonst blieb nach Mitternacht der alte Tag stehen
+var _goSec_lgb=goSec;
+goSec=function(s){ if(s==='tracking'){ try{ lgbJSichern(); }catch(e){} TRK_UI.date=today(); LGB.genau=''; } var r=_goSec_lgb.apply(this,arguments); if(s==='tracking'){ try{ trkRender(); }catch(e){} } return r; };
+// Cockpit: ab 19 Uhr eine Zeile, solange der Tag leer ist
+var _ckRender_lgb=ckRender;
+ckRender=function(){
+  var r=_ckRender_lgb.apply(this,arguments);
+  try{ var root=document.getElementById('ck-root'), alt=document.getElementById('lgb-ck'); if(alt)alt.remove(); if(root&&root.firstChild&&stNow()>=1140&&!lgbHat(today())){ var e=document.createElement('button'); e.type='button'; e.id='lgb-ck'; e.setAttribute('data-lgb','auf'); e.innerHTML='<i class="ti ti-notebook"></i><span>Logbuch für heute ist noch leer</span><i class="ti ti-chevron-right"></i>'; root.insertBefore(e,root.firstChild); } }catch(e){}
+  return r;
+};
+(function(){ var st=document.createElement('style'); st.textContent=[
+  '.lgb-kopf{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}.lgb-tag b{display:block;font-size:26px;font-weight:500;line-height:1.15}.lgb-tag span{font-size:14px;color:var(--lp-muted)}',
+  '.lgb-str{display:flex;gap:4px;margin-bottom:14px;max-width:560px}.lgb-pf,.lgb-d{border:1px solid transparent;background:none;color:var(--lp-text);font-family:var(--sans);cursor:pointer;border-radius:12px;min-height:58px;padding:0}.lgb-pf{flex:0 0 28px;font-size:18px;color:var(--lp-muted)}.lgb-pf:disabled{opacity:.25;cursor:default}.lgb-d{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}.lgb-d small{font-size:11px;color:var(--lp-muted)}.lgb-d b{font-size:16px;font-weight:500}.lgb-d i{width:5px;height:5px;border-radius:50%;background:transparent;margin-top:2px}.lgb-d.hat i{background:var(--c-ok)}.lgb-d.on{background:var(--c-accent);color:#fff}.lgb-d.on small{color:#fff}.lgb-d.on.hat i{background:#fff}',
+  '.lgb-sp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}.lgb-sp>div{display:flex;flex-direction:column;gap:12px;min-width:0}@media(max-width:860px){.lgb-sp{grid-template-columns:minmax(0,1fr)}.lgb-sp>div{display:contents}.lgb-jo{order:9}}.lgb-k{padding:14px 16px}.lgb-t{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:32px;margin-bottom:6px;font-size:16px;font-weight:500}.lgb-t b{font-size:18px;font-weight:400}.lgb-l{min-height:40px;padding:0 8px;border:0;background:none;color:var(--c-accent);font:13px var(--sans);cursor:pointer}',
+  '.lgb-h{display:flex;align-items:center;gap:10px;min-height:50px;border-top:1px solid var(--lp-border)}.lgb-h:first-of-type{border-top:0}.lgb-hb{flex:1;min-width:0;min-height:50px;display:flex;align-items:center;gap:12px;padding:0;border:0;background:none;color:var(--lp-text);font-family:var(--sans);text-align:left;cursor:pointer}.lgb-kr{flex:0 0 28px;height:28px;box-sizing:border-box;border-radius:50%;border:2px solid var(--lp-muted)}.lgb-kr.an{background:var(--c-ok);border-color:var(--c-ok)}.lgb-hn{font-size:15px;min-width:0;overflow-wrap:anywhere}.lgb-hn.fest{flex:1}.lgb-hn small{display:block;font-size:12px;color:var(--lp-muted)}.lgb-pk{display:flex;gap:3px;flex-shrink:0}.lgb-pk i{width:7px;height:7px;border-radius:50%;background:var(--lp-border)}.lgb-pk i.an{background:var(--c-ok)}.lgb-pk i.jetzt{outline:1.5px solid var(--lp-muted);outline-offset:1px}.lgb .lgb-no{width:100%;box-sizing:border-box;min-height:42px;margin:0 0 10px;font-size:15px}',
+  '.lgb-ch{display:flex;flex-wrap:wrap;gap:8px}.lgb-c{min-height:44px;padding:4px 13px;border:1px solid var(--lp-border);border-radius:12px;background:none;color:var(--lp-text);font:14px var(--sans);cursor:pointer}.lgb-c small{display:block;font-size:11px;color:var(--lp-muted)}.lgb-c.on{background:var(--c-accent);border-color:var(--c-accent);color:#fff}.lgb-ml{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px;font-size:13px;color:var(--lp-muted)}.lgb-ml b{font-weight:400;color:var(--lp-text)}.lgb-ml button{min-width:32px;min-height:32px;border:0;background:none;color:var(--lp-muted);cursor:pointer}',
+  '.lgb-g{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:52px;font-size:14px}.lgb-g small{display:block;font-size:11px;color:var(--lp-muted)}.lgb-z{display:flex;gap:5px;flex-shrink:0}.lgb-z button{width:38px;height:40px;border:1px solid var(--lp-border);border-radius:11px;background:none;color:var(--lp-text);font:14px var(--mono);cursor:pointer}.lgb-z button.on{background:var(--c-accent);border-color:var(--c-accent);color:#fff}',
+  '.lgb-f{display:block;font-size:14px;margin-bottom:8px}.lgb-f textarea{display:block;width:100%;box-sizing:border-box;margin-top:6px;font-size:16px;line-height:1.5}.lgb-m2 summary,.lgb-mehr summary{min-height:44px;display:flex;align-items:center;gap:6px;color:var(--lp-muted);font-size:14px;cursor:pointer;list-style:none}.lgb-m2 summary::-webkit-details-marker,.lgb-mehr summary::-webkit-details-marker{display:none}.lgb-mehr{margin-top:10px}.lgb-mehr[open]>summary i{transform:rotate(180deg)}.lgb-ge{padding:8px 0;border-top:1px solid var(--lp-border);font-size:14px;overflow-wrap:anywhere}.lgb-ge small{display:block;font-size:12px;color:var(--lp-muted)}',
+  '#lgb-ck{width:100%;min-height:50px;display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:0 14px;border:1px solid var(--lp-border);border-radius:14px;background:var(--lp-card);color:var(--lp-text);font:14px var(--sans);text-align:left;cursor:pointer}#lgb-ck span{flex:1}#lgb-ck i{color:var(--c-accent);font-size:18px}'
+  ].join('\n'); document.head.appendChild(st); })();
+
+
+// ═══════════════════════════════════════════════════════════
 // INIT
 // ═══════════════════════════════════════════════════════════
 var INITIAL_DATA = {"woechentlich":[{"id":"bsp-1","name":"Beispiel-Aufgabe (löschen oder umbenennen)","erledigt":false,"faellig":"","notizen":""}]};
