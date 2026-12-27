@@ -6065,7 +6065,7 @@ var NR_MODULE_DEFAULT=[
   {fach:'Analysis 2',sem:2,credits:4,typ:'fix'},
   {fach:'CAD for AV',sem:2,credits:2,typ:'fix'}
 ];
-var NR_REGELN_DEFAULT={bestehen:4,tol:0.05,schritt:0.5,sepMax:80,labMax:20,labPro:2,zpGewicht:0.2,kompensation:true,minSep:0};
+var NR_REGELN_DEFAULT={bestehen:4,tol:0.05,schritt:0.5,sepMax:80,labMax:20,labPro:2,zpGewicht:0.2,zpBesser:true,kompensation:true,minSep:0};
 CFG_DEFAULTS['noten.module']=NR_MODULE_DEFAULT;
 CFG_DEFAULTS['noten.regeln']=NR_REGELN_DEFAULT;
 CFG_META['noten.module']={gruppe:'Lernen',label:'Noten: Module und Credits'};
@@ -6089,8 +6089,12 @@ CFG_VALIDATE['noten.module']=function(v){
 
 var NR_UI={sem:1,regeln:false};
 var NR_SIM_KEY='sos_nr_sim';
-function nrRegeln(){ return Object.assign({},NR_REGELN_DEFAULT,cfg('noten.regeln')||{}); }
-function nrModules(){ var l=cfg('noten.module'); return Array.isArray(l)&&l.length?l:NR_MODULE_DEFAULT; }
+// Mit Fach: eigene Prüfungsregeln (D.prRegeln) gehen vor
+var NR_FACHREGEL=['zpGewicht','zpBesser','sepMax','labMax','labPro','minSep','labName'];
+function nrRegeln(fach){ var R=Object.assign({},NR_REGELN_DEFAULT,cfg('noten.regeln')||{}), r=fach&&D.prRegeln&&D.prRegeln[fach]; if(r&&r.art)NR_FACHREGEL.forEach(function(k){ if(r[k]!=null)R[k]=r[k]; }); return R; }
+function nrModulesRoh(){ var l=cfg('noten.module'); return Array.isArray(l)&&l.length?l:NR_MODULE_DEFAULT; }
+// Die Art der Bewertung kommt aus den Prüfungsregeln; steht schon eine Modulnote drin, bleibt es bei dieser
+function nrModules(){ var P=D.prRegeln||{}, F=(D.noten&&D.noten.f)||{}; return nrModulesRoh().map(function(m){ var r=P[m.fach], t=r&&{ende:'fix',zp:'analysis',punkte:'prog'}[r.art], e=F[m.fach]; return !t||t===m.typ||(m.typ==='fix'&&e&&typeof e.ergebnis==='number')?m:Object.assign({},m,{typ:t}); }); }
 function nrF(x,d){ return (x==null||isNaN(x))?'–':(+x).toFixed(d==null?1:d).replace('.',','); }
 function nrNum(v){ if(v==null)return null; var s=String(v).trim().replace(',','.'); if(s==='')return null; var n=parseFloat(s); return isNaN(n)?null:n; }
 function nrRound(x){ var R=nrRegeln(); return Math.max(1,Math.min(6,Math.floor((x+R.tol)/R.schritt+1e-9)*R.schritt)); }
@@ -6130,24 +6134,25 @@ function nrLabsListe(en){
   (en.labs||[]).forEach(function(l){ var m=/^\s*lab\s*0*(\d+)\b/i.exec(l.name||''); if(m&&typeof l.punkte==='number')hand[m[1]]=1; });
   return lpLabsOf('lpf:'+fach).filter(function(l){ return !labEinzel(l)&&l.punkte!=null&&l.punkte!==''&&isFinite(+l.punkte)&&!hand[String(+l.nummer)]; }).sort(function(a,b){return (+a.nummer||0)-(+b.nummer||0);});
 }
+function nrFachVon(en){ var F=(D.noten&&D.noten.f)||{}; return Object.keys(F).find(function(k){return F[k]===en;})||''; }
 function nrLabs(en){
-  var R=nrRegeln(), sum=0, erf=0, off=0;
+  var R=nrRegeln(nrFachVon(en)), sum=0, erf=0, off=0;
   (en.labs||[]).forEach(function(l){ if(typeof l.punkte==='number'){ sum+=l.punkte; erf++; } else off++; });
   nrLabsListe(en).forEach(function(l){ sum+=+l.punkte; erf++; });
   return {roh:sum,summe:Math.min(sum,R.labMax),erf:erf,offen:off,gekappt:sum>R.labMax};
 }
 function nrPick(a,b){ if(typeof a==='number')return {v:a,real:true}; if(typeof b==='number')return {v:b,real:false}; return null; }
 function nrModul(m,useSim,forced){
-  var en=nrEntry(m.fach)||{}, R=nrRegeln(), sim=useSim?(nrSim()[m.fach]||{}):{}, res={note:null,roh:null,real:false,annahme:false,teile:{}};
+  var en=nrEntry(m.fach)||{}, R=nrRegeln(m.fach), sim=useSim?(nrSim()[m.fach]||{}):{}, res={note:null,roh:null,real:false,annahme:false,teile:{}};
   if(typeof forced==='number'){ res.note=forced; res.annahme=true; return res; }
   if(m.typ==='analysis'){
     var zp=nrPick(en.zp,sim.zp), se=nrPick(en.sep,sim.sep); res.teile={zp:zp,sep:se};
-    if(zp&&se){ res.roh=R.zpGewicht*zp.v+(1-R.zpGewicht)*se.v; res.note=nrRound(res.roh); res.real=zp.real&&se.real; res.annahme=!res.real; }
+    if(se&&(zp||R.zpBesser)){ res.roh=zp?R.zpGewicht*zp.v+(1-R.zpGewicht)*se.v:se.v; if(R.zpBesser)res.roh=Math.max(res.roh,se.v); res.note=nrRound(res.roh); res.real=(!zp||zp.real)&&se.real; res.annahme=!res.real; }
   } else if(m.typ==='prog'){
     var sp=nrPick(en.sep,sim.sep), L=nrLabs(en), lab=L.summe, labA=false;
     if(useSim&&typeof sim.labs==='number'&&sim.labs>lab){ lab=Math.min(sim.labs,R.labMax); labA=true; }
     res.teile={sep:sp,labs:lab,labsAnnahme:labA};
-    if(sp){ res.roh=1+5*(sp.v+lab)/(R.sepMax+R.labMax); res.note=nrRound(res.roh); res.real=sp.real&&!labA; res.annahme=!res.real; }
+    if(sp){ res.roh=1+5*(sp.v+lab)/(R.sepMax+R.labMax); res.note=nrRound(res.roh); if(R.minSep&&sp.v<R.minSep)res.note=Math.min(res.note,R.bestehen-R.schritt); res.real=sp.real&&!labA; res.annahme=!res.real; }
   } else {
     var er=nrPick(en.ergebnis,sim.ergebnis); if(er){ res.note=er.v; res.real=er.real; res.annahme=!er.real; }
   }
@@ -6169,10 +6174,10 @@ function nrSem(sem,useSim,forced){
 function nrMinNote(req){ var R=nrRegeln(); return Math.max(1,Math.ceil(req/R.schritt-1e-9)*R.schritt); }
 // Was braucht das Modul in der Prüfung selbst für eine Zielnote?
 function nrBrauchtText(m,minNote,useSim){
-  var R=nrRegeln(), en=nrEntry(m.fach)||{}, sim=useSim?(nrSim()[m.fach]||{}):{};
+  var R=nrRegeln(m.fach), en=nrEntry(m.fach)||{}, sim=useSim?(nrSim()[m.fach]||{}):{};
   if(m.typ==='analysis'){
-    var zp=nrPick(en.zp,sim.zp); if(!zp)return 'Zwischenprüfung noch offen';
-    var need=(minNote-R.tol-R.zpGewicht*zp.v)/(1-R.zpGewicht);
+    var zp=nrPick(en.zp,sim.zp); if(!zp&&!R.zpBesser)return 'Zwischenprüfung noch offen';
+    var need=zp?(minNote-R.tol-R.zpGewicht*zp.v)/(1-R.zpGewicht):minNote-R.tol; if(R.zpBesser)need=Math.min(need,minNote-R.tol);
     if(need>6+1e-9)return 'nicht mehr erreichbar';
     return need<=1?'jede Note in der Semesterendprüfung reicht':'Semesterendprüfung mind. '+nrF(Math.ceil(need*10-1e-9)/10,1);
   }
@@ -6180,7 +6185,7 @@ function nrBrauchtText(m,minNote,useSim){
     var L=nrLabs(en), lab=L.summe; if(useSim&&typeof sim.labs==='number'&&sim.labs>lab)lab=Math.min(sim.labs,R.labMax);
     var tot=(minNote-R.tol-1)/5*(R.sepMax+R.labMax), need2=Math.max(R.minSep||0,Math.ceil(tot-lab-1e-9),0);
     if(need2>R.sepMax)return 'nicht mehr erreichbar';
-    return 'SEP mind. '+nrF(need2,0)+' von '+R.sepMax+' Punkten (bei '+nrF(lab,1)+' Lab-Punkten)';
+    return 'SEP mind. '+nrF(need2,0)+' von '+R.sepMax+' Punkten ('+(R.labMax?'bei '+nrF(lab,1)+' '+(R.labName?'Punkten aus '+R.labName:'Lab-Punkten'):'ohne Abgaben')+')';
   }
   return 'mind. Note '+nrF(minNote,1);
 }
@@ -6195,8 +6200,8 @@ function nrStatusText(S){
 
 // ── Bossfight: Prüfung bestanden → XP (einmalig, feste ID) ──
 function nrBoss(fach){
-  var m=nrModulOf(fach), en=nrEntry(fach); if(!m||!en)return;
-  var r=nrModul(m,false), ok=r.note!=null&&r.real&&nrPass(r.note)&&(en.ts||0)>0&&(en.wdh||m.typ!=='fix'), P=punkteAt(today());
+  var m=nrModulOf(fach), en=nrEntry(fach); if(!m||!en)return; var typ0=(nrModulesRoh().find(function(x){return x.fach===fach;})||m).typ;   // XP wie bisher nach der Grundart
+  var r=nrModul(m,false), ok=r.note!=null&&r.real&&nrPass(r.note)&&(en.ts||0)>0&&(en.wdh||typ0!=='fix'), P=punkteAt(today());
   if(ok){
     var neu=!en.boss; if(neu)en.boss=today();
     buche({id:'boss:'+fach,betrag:P.bossfight,einheit:'XP',text:'Bossfight: '+fach+' bestanden',datum:en.boss,quelle:'auto',gruppe:'Lernen'});
@@ -6294,18 +6299,19 @@ function nrPartRow(fach,label,key,real,simVal,ph,dec){
     +'</span></div>';
 }
 function nrModulCardHTML(m){
-  var en=nrEntry(m.fach)||{}, R=nrRegeln(), sim=nrSim()[m.fach]||{}, r0=nrModul(m,false), r1=nrModul(m,true), f=lpEsc(m.fach);
+  var en=nrEntry(m.fach)||{}, R=nrRegeln(m.fach), sim=nrSim()[m.fach]||{}, r0=nrModul(m,false), r1=nrModul(m,true), f=lpEsc(m.fach);
   var h='<div class="lp-cd nr-card"><div class="lp-row" style="justify-content:space-between"><div><div class="lp-cap">'+(en.wdh?'WIEDERHOLUNG · ':'')+m.credits+' CREDITS</div><div style="font-size:15px;font-weight:500">'+lpEsc(m.fach)+'</div></div>'
     +'<div style="text-align:right"><div class="lp-mono" style="font-size:22px;color:'+(nrPass(r1.note)?'var(--c-ok)':'var(--lp-text)')+'">'+(r1.note!=null?(r1.annahme?'≈ ':'')+nrF(r1.note,1):'–')+'</div>'
     +(r1.roh!=null?'<div class="lp-mu lp-mono" style="font-size:10px">Rohwert '+nrF(r1.roh,2)+'</div>':'')+'</div></div>';
   if(m.typ==='analysis'){
-    h+=nrDateRow(m.fach,'Zwischenprüfung am','zpDatum',en.zpDatum)+nrPartRow(m.fach,'Zwischenprüfung ('+Math.round(R.zpGewicht*100)+' %) · Note','zp',en.zp,sim.zp,'Note',1)
-      +nrDateRow(m.fach,'Semesterendprüfung am','sepDatum',en.sepDatum)+nrPartRow(m.fach,'Semesterendprüfung ('+Math.round((1-R.zpGewicht)*100)+' %) · Note','sep',en.sep,sim.sep,'Note',1);
+    h+=nrDateRow(m.fach,'Zwischenprüfung am','zpDatum',en.zpDatum)+nrPartRow(m.fach,'Zwischenprüfung ('+prgPz(R.zpGewicht)+(R.zpBesser?', nur bei Verbesserung':'')+') · Note','zp',en.zp,sim.zp,'Note',1)
+      +nrDateRow(m.fach,'Semesterendprüfung am','sepDatum',en.sepDatum)+nrPartRow(m.fach,'Semesterendprüfung ('+prgPz(1-R.zpGewicht)+(R.zpBesser?' oder 100 %':'')+') · Note','sep',en.sep,sim.sep,'Note',1);
   } else if(m.typ==='prog'){
     var L=nrLabs(en);
-    h+=nrDateRow(m.fach,'Semesterendprüfung am','sepDatum',en.sepDatum)+nrPartRow(m.fach,'Final exam (SEP) · Punkte (max. '+R.sepMax+')','sep',en.sep,sim.sep,'Punkte');
-    h+='<div class="lp-cap" style="margin-top:14px">LABS · '+nrF(L.summe,1)+' / '+R.labMax+' PUNKTE'+(L.gekappt?' (gekappt)':'')+'</div>'
-      +'<div class="lp-mu" style="font-size:11px;margin:2px 0 6px">Pro Lab 0 bis '+R.labPro+' Punkte, die Summe zählt höchstens '+R.labMax+' — ein Ausrutscher ist verkraftbar. Die Punkte kommen aus deiner Lab-Liste, ein Wert von Hand geht vor.</div>';
+    h+=nrDateRow(m.fach,'Semesterendprüfung am','sepDatum',en.sepDatum)+nrPartRow(m.fach,'Semesterendprüfung · Punkte (max. '+R.sepMax+')','sep',en.sep,sim.sep,'Punkte');
+    if(R.labMax){
+    h+='<div class="lp-cap" style="margin-top:14px">'+lpEsc((R.labName||'Labs').toUpperCase())+' · '+nrF(L.summe,1)+' / '+R.labMax+' PUNKTE'+(L.gekappt?' (gekappt)':'')+'</div>'
+      +'<div class="lp-mu" style="font-size:11px;margin:2px 0 6px">Pro Abgabe 0 bis '+R.labPro+' Punkte, die Summe zählt höchstens '+R.labMax+' — ein Ausrutscher ist verkraftbar. Die Punkte kommen aus deiner Lab-Liste, ein Wert von Hand geht vor.</div>';
     (en.labs||[]).forEach(function(l,i){
       var faellig=(typeof l.punkte!=='number'&&l.datum&&l.datum<=today());
       h+='<div class="lp-row nr-lab" style="gap:6px;flex-wrap:wrap;margin-bottom:5px"><input class="lp-in" data-nrf="labname" data-fach="'+f+'" data-lab="'+lpEsc(l.id)+'" value="'+lpEsc(l.name||('Lab '+(i+1)))+'" style="flex:1;min-width:90px"/>'
@@ -6318,6 +6324,7 @@ function nrModulCardHTML(m){
     if(ll.length)h+='<div class="lp-mu" style="font-size:11px;margin:10px 0 2px">Aus der Lab-Liste</div>'+ll.map(function(l){ return '<div class="lp-row" style="gap:10px;padding:5px 0;border-top:1px solid var(--lp-border)"><span style="flex:1;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Lab '+lpEsc(l.nummer)+' <span class="lp-mu">'+lpEsc(l.titel)+'</span></span><span class="lp-mono" style="font-size:13px">'+nrF(+l.punkte,+l.punkte%1?1:0)+'</span></div>'; }).join('');
     h+='<div class="lp-row" style="justify-content:space-between;margin-top:6px;flex-wrap:wrap;gap:8px"><button type="button" class="lp-btn gray" data-nra="lab-add" data-fach="'+f+'"><i class="ti ti-plus"></i> Lab</button>'
       +(L.roh>=R.labMax?'':'<span class="lp-row" style="gap:6px"><span class="lp-mu" style="font-size:11px">erwartet total</span>'+nrInp('data-nrf="simlabs" data-fach="'+f+'"',nrFmtIn(sim.labs),'?',56)+'</span>')+'</div>';
+    }
   }
   // Was fehlt noch?
   if(r0.note==null){
@@ -6325,6 +6332,7 @@ function nrModulCardHTML(m){
     var line=nrBrauchtText(m,minPass,true);
     h+='<div class="nr-need">Für Note '+nrF(R.bestehen,1)+' im Modul: <b>'+lpEsc(line)+'</b></div>';
   }
+  h+='<div style="margin-top:10px"><button type="button" class="lp-btn gray" data-prg="dlg" data-fach="'+f+'"><i class="ti ti-adjustments"></i> Prüfungsregeln</button></div>';
   return h+'</div>';
 }
 function nrMatrixHTML(sem,open){
@@ -6387,7 +6395,7 @@ function nrAfter(fach){
 }
 function nrTouch(fach){ var en=nrEntry(fach); if(en)en.ts=Date.now(); }
 function nrChange(el){
-  var k=el.getAttribute('data-nrf'), fach=el.getAttribute('data-fach'), val=el.value, m=fach?nrModulOf(fach):null, en=fach?nrEntry(fach):null, R=nrRegeln();
+  var k=el.getAttribute('data-nrf'), fach=el.getAttribute('data-fach'), val=el.value, m=fach?nrModulOf(fach):null, en=fach?nrEntry(fach):null, R=nrRegeln(fach);
   var num=nrNum(val);
   var bad=function(msg){ showToast(msg); nrRender(); };
   if(k==='rg'){
@@ -6396,7 +6404,7 @@ function nrChange(el){
     setCfg('noten.regeln',o,'noten'); return nrAfter(null);
   }
   if(k==='mod'){
-    var l=nrModules().map(function(x){ return Object.assign({},x); }), mm=l.find(function(x){return x.fach===fach;}); if(!mm||!(num>0))return bad('Credits müssen grösser als 0 sein.');
+    var l=nrModulesRoh().map(function(x){ return Object.assign({},x); }), mm=l.find(function(x){return x.fach===fach;}); if(!mm||!(num>0))return bad('Credits müssen grösser als 0 sein.');
     mm.credits=num; setCfg('noten.module',l,'noten'); return nrAfter(null);
   }
   if(!m||!en)return;
@@ -9416,7 +9424,7 @@ ckAgenda=function(){
   var td=today(), items=[], later=[], lim=lpAdd(td,(+cfg('agenda.tage')||7)-1), seen={};
   var add=function(o){ if(o.date<td)return; var k=o.date+'|'+o.titel; if(seen[k])return; seen[k]=1; (o.date<=lim?items:later).push(o); };
   lpEnsure().faecher.forEach(function(f){ if(f.pruefung)add({date:String(f.pruefung).slice(0,10),time:'',titel:'Prüfung '+(f.fach||''),sub:'Prüfung',dl:true}); });
-  clTasks().forEach(function(t){ var d=clDate(t); if(d&&!ckTaskDone(t)&&(clBer(t)==='uni'||/prüfung|abgabe|deadline|quiz|test/i.test(t.name||'')))add({date:d,time:'',titel:t.name,sub:'Aufgabe · '+clBerLbl(clBer(t)),dl:true,taskId:t.id}); });
+  clTasks().forEach(function(t){ var d=clDate(t); if(d&&!ckTaskDone(t)&&!afIstPruefung(t)&&(clBer(t)==='uni'||/prüfung|abgabe|deadline|quiz|test/i.test(t.name||'')))add({date:d,time:'',titel:t.name,sub:'Aufgabe · '+clBerLbl(clBer(t)),dl:true,taskId:t.id}); });
   (D.deadlines||[]).forEach(function(d){ if(!d.migriert)add({date:d.date,time:'',titel:d.name,sub:'Deadline'+(d.fach?' · '+d.fach:''),dl:true}); });
   (D.lernplan||[]).forEach(function(t){ if(!t.migriert&&t.status!=='Erledigt'&&t.bis)add({date:t.bis.split('T')[0],time:'',titel:t.thema,sub:'Deadline'+(t.fach?' · '+t.fach:''),dl:true}); });
   (D.calEvs||[]).forEach(function(e){ if(!e.migriert)add({date:e.date||td,time:e.time||'',titel:e.name,sub:'',col:CAL_COL[e.type]||'var(--lp-muted)'}); });
@@ -18357,7 +18365,7 @@ function labVerlaufHTML(l){
   return '<details style="margin-top:8px"'+(l.status==='inArbeit'||LAB_UI_ALLE[l.id]||LAB_UI_OPEN[l.id]?' open':'')+'><summary class="lp-mu" style="cursor:pointer;font-size:11px">'+dg.length+' Durchg'+(dg.length===1?'ang':'änge')+(dg.length>5&&!LAB_UI_ALLE[l.id]?' · letzte 5':'')+'</summary>'+rows+(dg.length>5?'<div style="text-align:right"><button type="button" class="lp-x" style="font-size:11px" data-lab="dg-alle" data-id="'+lpEsc(l.id)+'">'+(LAB_UI_ALLE[l.id]?'weniger':'alle '+dg.length+' anzeigen')+'</button></div>':'')+'</details>';
 }
 function lpLabsHTML(f){
-  var labs=lpLabsOf(f.id), R=nrRegeln?nrRegeln():null, sum=0; labs.forEach(function(l){sum+=+l.punkte||0;});
+  var labs=lpLabsOf(f.id), R=nrRegeln?nrRegeln(f.fach):null, sum=0; labs.forEach(function(l){sum+=+l.punkte||0;});
   var h='<div class="lp-cd" style="margin-bottom:12px"><div class="lp-row" style="justify-content:space-between;margin-bottom:6px"><span style="font-size:14px;font-weight:500">Labs</span><button type="button" class="lp-btn gray" data-lab="new" data-fach="'+lpEsc(f.id)+'">＋ Lab</button></div>'
     +(R?'<div class="lp-mu lp-mono" style="margin-bottom:8px">'+sum+' / '+R.labMax+' Punkte erfasst</div>':'')
     +(labs.length?'':'<div class="lp-mu">Noch keine Labs.</div>')+'</div>';
@@ -18419,7 +18427,7 @@ labCardHTML=function(l){
     +'<i class="ti ti-chevron-down" style="font-size:12px;opacity:.5"></i></div>';
 };
 lpLabsHTML=function(f){
-  var labs=lpLabsOf(f.id), R=nrRegeln?nrRegeln():null, sum=0, mig=false;
+  var labs=lpLabsOf(f.id), R=nrRegeln?nrRegeln(f.fach):null, sum=0, mig=false;
   labs.forEach(function(l){ if(typeof labMigrate2==='function'&&labMigrate2(l)){ labSync(l); mig=true; } }); if(mig)saveD(); labs.forEach(function(l){sum+=+l.punkte||0;});
   var offen=labs.filter(function(l){return l.status!=='voll';}).length;
   return '<div class="lp-cd" style="margin-bottom:12px"><div class="lp-row" style="justify-content:space-between;align-items:center;margin-bottom:4px"><span style="font-size:14px;font-weight:500">Labs <span class="lp-mu lp-mono" style="font-size:11px;font-weight:400">'+(labs.length?offen+' offen'+(R?' · '+sum+'/'+R.labMax+' Pkt.':''):'')+'</span></span><button type="button" class="lp-btn gray" data-lab="new" data-fach="'+lpEsc(f.id)+'">＋ Lab</button></div>'
@@ -24716,7 +24724,7 @@ document.addEventListener('click',function(ev){
   var b=ev.target.closest&&ev.target.closest('[data-wpg]'); if(!b)return; ev.preventDefault(); ev.stopPropagation(); var a=b.getAttribute('data-wpg'), id=b.getAttribute('data-id'), g=b.getAttribute('data-g'), zu=function(){ var m=document.getElementById('wpg-dlg'); if(m)m.remove(); };
   if(a==='zu')return zu();
   if(a==='tk'){ ckToggleTask(id); try{ wpRender(); }catch(e){} return wpgDialog(g); }
-  if(a==='bl'){ var x=wpFind(id); if(!x)return; if(x.status==='ok')wpSetStatus(x,'offen'); else if(wpNeedsData(x)){ zu(); return wpComplete(x,'ok'); } else wpSetStatus(x,'ok'); return wpgDialog(g); }
+  if(a==='bl'){ var x=wpFind(id); if(!x)return; if(x.status==='ok')wpSetStatus(x,'offen'); else if(wpNeedsData(x)||ckaOffen(x).length){ zu(); return wpComplete(x,'ok'); } else wpSetStatus(x,'ok'); return wpgDialog(g); }
   if(a==='ck'){ var y=wpFind(id), c=y&&pkItems(y)[+b.getAttribute('data-i')]; if(!c)return; c.done=!c.done; pkAfter(y); if(y.checkliste.every(function(z){ return z.done; }))showToast('Checkliste komplett ✓'+(y.status==='offen'?' — Block noch abhaken':''),'ok'); return wpgDialog(g); }
   if(a==='tk-edit'){ zu(); return clTaskEdit(id); }
   if(a==='bl-edit'){ zu(); return wpEditor(id); }
@@ -24856,7 +24864,7 @@ function stItems(d){
     var s=mt?lpDayDiff(d,R.tag)*1440+lpT2M(R.start):lpT2M(b.start), e=mt?lpDayDiff(d,R.endTag)*1440+lpT2M(R.ende):lpT2M(b.ende); if(!mt&&e<=s)e+=1440;
     var lage=wpLage(R), rt=wpIsRoutine(R), bew=b.typ==='aufgabe'||b.typ==='fix', rew=b.typ==='belohnung'?rwStatus(R):null;
     // angefangene Routinen («teil») laufen weiter, alles andere mit Bewertung ist abgeschlossen
-    var zu=tk?ckTaskDone(tk):(rt?(R.status==='ok'||R.status==='nein'):(bew||b.typ==='fenster')&&!!R.status&&R.status!=='offen');
+    var zu=tk?ckTaskDone(tk):(rt?(R.status==='ok'||R.status==='nein'||(R.status==='teil'&&!!R.ckZu)):(bew||b.typ==='fenster')&&!!R.status&&R.status!=='offen');
     return {id:b.id,R:R,tk:tk,md:md,titel:tk?tk.name:(R.titel||wpKat(R.kategorie).name),kat:b.typ==='belohnung'?'Belohnung':R.pruefDatum?'Prüfung':wpKat(R.kategorie).name,hex:b.typ==='belohnung'?WP_BELOHNUNG_FARBE:wpKatHex(wpKat(R.kategorie)),
       s:s,e:e,von:R.start,bis:R.ende,mt:mt,lage:lage,rt:rt,fen:b.typ==='fenster'&&lage==='haupt',rew:rew,xp:tk||md||!bew?0:rwXp(R,d),zu:zu,st:tk?(zu?'ok':'offen'):(R.status||'offen')}; });
 }
@@ -24897,7 +24905,7 @@ function stHTML(M){
       +(c.tk?'':'<div class="st-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54"/><circle id="st-bogen" cx="60" cy="60" r="54"/></svg><div class="st-rin"><span class="lp-mono" id="st-rest"></span><span id="st-restl"></span></div></div>');
     if(l.length){ h+='<div class="st-ckh lp-cap">CHECKLISTE · '+d+'/'+l.length+'</div>';
       l.forEach(function(i,n){ h+='<button type="button" class="st-ck'+(i.done?' on':'')+'" data-str="ck" data-i="'+n+'"'+id(c)+' aria-pressed="'+(i.done?'true':'false')+'"><span class="st-bx'+(i.done?' on':'')+'"><i class="ti ti-check"></i></span><span>'+lpEsc(i.text)+'</span></button>'; }); }
-    if(!c.rew)h+='<button type="button" class="st-fertig" data-str="ok"'+id(c)+'><i class="ti ti-check"></i> '+(c.tk?'Aufgabe geschafft':'Mission geschafft')+'</button>'+(c.rt&&d<l.length?'<div class="st-klein">Hakt auch die übrigen '+(l.length-d===1?'1 Punkt':(l.length-d)+' Punkte')+' ab.</div>':'');
+    if(!c.rew)h+='<button type="button" class="st-fertig" data-str="ok"'+id(c)+(d<l.length?' data-karte="1"':'')+'><i class="ti ti-check"></i> '+(c.tk?'Aufgabe geschafft':d<l.length?(d?'Fertig · '+d+' von '+l.length:'Abhaken'):'Mission geschafft')+'</button>'+(d<l.length?'<div class="st-klein">Bleibt ein Punkt offen, zählt der Block als teilweise.</div>':'');
     else h+=rwKnopf(c);
     if(M.haupt)h+=row(M.haupt,'Danach weiter · bis '+lpEsc(M.haupt.bis),'st-neben');
   } else {
@@ -24978,7 +24986,8 @@ function stRoutine(b){ b.status=b.status==='verschoben'?'offen':wpRoutineStatus(
 function stOk(id){
   if(id.indexOf('tk:')===0)return ckToggleTask(id.slice(3));
   var b=wpFind(id); if(!b)return;
-  if(wpIsRoutine(b)&&pkItems(b).length){ b.checkliste.forEach(function(c){ c.done=true; }); return stRoutine(b); }
+  if(ckaOffen(b).length)return ckaOpen(b);
+  if(wpIsRoutine(b)&&pkItems(b).length)return stRoutine(b);
   if(b.typ==='fenster')return wpSetStatus(b,'ok');
   wpComplete(b,'ok');
 }
@@ -24994,11 +25003,11 @@ function stKlick(ev){
   else if(a==='goenn-nein')RW.nein[id]=1;
   else if(a==='fr')stFrageAntwort(id,el.getAttribute('data-v'));
   else if(a==='pz-ende')rwPauseSet(null);
-  else if(a==='ok')stOk(id);
+  else if(a==='ok'){ b=el.getAttribute('data-karte')?wpFind(id):null; if(b&&pkItems(b).some(function(c){ return c.done; }))ckaFertig(b); else stOk(id); }
   else if(a==='liste'){ b=wpFind(id); if(b){ if(wpIsRoutine(b))wpRoutineOpen(id); else pkOpen(id); } }
   else if(a==='auf'){
     if(id.indexOf('tk:')===0)ckToggleTask(id.slice(3));
-    else { b=wpFind(id); if(b){ if(wpIsRoutine(b)&&pkItems(b).length)wpRoutineOpen(id); else wpComplete(b,'offen'); } }
+    else { b=wpFind(id); if(b){ if(b.status==='teil'&&ckaOffen(b).length)ckaOpen(b); else if(wpIsRoutine(b)&&pkItems(b).length)wpRoutineOpen(id); else wpComplete(b,'offen'); } }
   }
   else if(a==='ck'){
     b=wpFind(id); var c=b&&pkItems(b)[+el.getAttribute('data-i')]; if(!c)return; c.done=!c.done;
@@ -26004,7 +26013,7 @@ document.addEventListener('click',function(ev){
   if(ev.target.id==='u1-dlg')return u1Zu();
   var el=ev.target.closest&&ev.target.closest('[data-u1]'); if(!el)return; ev.preventDefault(); var a=el.getAttribute('data-u1'), id=el.getAttribute('data-id'), b=id&&wpFind(id);
   if(a==='zu'||!b)return u1Zu();
-  if(a==='haken')return u1Dlg(b,true);
+  if(a==='haken'){ if(!ckaOffen(b).length)return u1Dlg(b,true); u1Zu(); return ckaOpen(b); }
   u1Zu(); if(a==='edit')return wpEditor(id);
   if(a==='ok')stOk(id); else wpComplete(b,a); stRender(true);
 });
@@ -26403,7 +26412,7 @@ function leTage(d){ var n=lpDayDiff(today(),d); return n===0?['Heute','']:n===1?
 function lePruefHTML(l){
   return '<div class="le-ex">'+l.map(function(x){ var p=x.end||x.zw, t=leTage(p.datum), g=x.fach?leStoff(x.fach):null;
     return '<button type="button" class="le-x" style="--f:'+(x.end?'var(--c-danger)':'#ffa040')+'"'+(x.fach?' data-le="fach" data-fach="'+lpEsc(x.fach)+'"':'')+'><span class="n"'+(t[1]?'':' style="font-size:24px"')+'>'+t[0]+(t[1]?'<small>'+t[1]+(p.prov?', ca.':'')+'</small>':'')+'</span><span class="t"><b>'+lpEsc(x.fach||p.typ)+'</b><span>'+(x.fach?lpEsc(p.typ)+' · ':'')+leDat(p)+'</span>'
-      +(x.end&&x.zw?leZwHTML(x.zw):'')+(g?'<div class="le-bar" style="--f:var(--c-accent)"><i style="width:'+g.pct+'%"></i></div><span>'+g.fertig+' von '+g.total+' Themen fertig</span>':'')+'</span></button>'; }).join('')+'</div>';
+      +(x.end&&x.zw?leZwHTML(x.zw):'')+(g?'<div class="le-bar" style="--f:var(--c-accent)"><i style="width:'+g.pct+'%"></i></div><span>'+g.fertig+' von '+g.total+' Themen fertig</span>':'')+prgKarteHTML(x)+'</span></button>'; }).join('')+'</div>';
 }
 // Ohne Termin steht hier bewusst nichts: Die Daten kommen erst etwa 1½ Monate vorher.
 nrPruefungenHTML=function(){ var l=lePruefungen(); return l.length?lePruefHTML(l.slice(0,6)):''; };
@@ -26470,7 +26479,7 @@ function leZahl(x){ return String(Math.round(x*10)/10).replace('.',','); }
 // ── Fächer-Seite: beide Semester untereinander, laufende Fächer gross ──
 function leVornoten(o){
   var c=[], en=o.en; if(typeof en.vor==='number')c.push(['Letztes Mal',nrF(en.vor,1)]); if(typeof en.zp==='number')c.push(['Zwischenprüfung',nrF(en.zp,1)]);
-  if(o.m&&o.m.typ==='prog'){ var L=nrLabs(en); if(L.erf)c.push(['Lab-Punkte',nrF(L.summe,L.summe%1?1:0)+' / '+nrRegeln().labMax]); }
+  if(o.m&&o.m.typ==='prog'){ var L=nrLabs(en), LR=nrRegeln(o.fach); if(L.erf&&LR.labMax)c.push([LR.labName?'Punkte '+LR.labName:'Lab-Punkte',nrF(L.summe,L.summe%1?1:0)+' / '+LR.labMax]); }
   if(typeof en.sep==='number')c.push(['Semesterendprüfung',nrF(en.sep,o.m&&o.m.typ==='prog'?0:1)]);
   return c.length?'<div class="le-chips">'+c.map(function(x){return '<span class="le-chip">'+x[0]+' <b>'+x[1]+'</b></span>';}).join('')+'</div>':'';
 }
@@ -27122,7 +27131,7 @@ kcKarteHTML=function(m){ var alt=STO.kand; STO.kand=m.karte&&m.karte.status==='o
 var _kcKarteRun_sto=kcKarteRun;
 kcKarteRun=function(mi){
   STO.kand=[]; var r=_kcKarteRun_sto.apply(this,arguments), K=(kcLoad()[mi]||{}).karte;
-  if(K&&K.items&&K.items.some(function(x){return x.a&&/^(thema|event|spiel)_neu$/.test(x.a.typ)&&x.status==='ok';})&&STO.dat.some(function(x){return x.weg;})){ STO.dat=STO.dat.filter(function(x){return !x.weg;}); if(KC.open)kcRender(true); }
+  if(K&&K.items&&K.items.some(function(x){return x.a&&/^(thema|event|spiel)_neu$|^pruefung_(bewertung|hilfsmittel)$/.test(x.a.typ)&&x.status==='ok';})&&STO.dat.some(function(x){return x.weg;})){ STO.dat=STO.dat.filter(function(x){return !x.weg;}); if(KC.open)kcRender(true); }
   return r;
 };
 
@@ -27745,7 +27754,7 @@ function nrhUebernehmen(inc){
   var f=inc&&inc.noten&&inc.noten.f, n=0; if(!f||typeof f!=='object')return -1;
   nrhFehlt().forEach(function(m){
     var a=nrEntry(m.fach), b=f[m.fach]; if(!b||nrhLeer(b))return;
-    var ok=NRH_K.every(function(k){ var x=b[k]; return x==null||(typeof x==='number'&&isFinite(x)&&x>=0&&x<=(k==='sep'&&m.typ==='prog'?nrRegeln().sepMax:6)); }); if(!ok)return;
+    var ok=NRH_K.every(function(k){ var x=b[k]; return x==null||(typeof x==='number'&&isFinite(x)&&x>=0&&x<=(k==='sep'&&m.typ==='prog'?nrRegeln(m.fach).sepMax:6)); }); if(!ok)return;
     if(a.wdh&&!b.wdh)return;
     NRH_K.forEach(function(k){ if(typeof b[k]==='number')a[k]=b[k]; });
     a.wdh=!!b.wdh; a.spaeter=!!b.spaeter; if(a.ts)a.ts=Date.now(); n++;
@@ -27774,6 +27783,245 @@ document.addEventListener('click',function(ev){
   i.addEventListener('change',function(){ var f=i.files&&i.files[0]; if(!f)return; var r=new FileReader(); r.onload=function(){ nrhLesen(r.result); }; r.onerror=function(){ showToast('Die Datei liess sich nicht lesen.'); }; r.readAsText(f); });
   i.click();
 });
+
+// ═══════════════════════════════════════════════════════════
+// PRÜFUNGSREGELN PRO FACH — Bewertung und erlaubte Hilfsmittel, aus den Folien gelesen (Claude, Karte) oder von Hand
+// D.prRegeln[Fach] = {art:'ende'|'zp'|'punkte', zpGewicht, zpBesser, sepMax, labMax, labPro, minSep, labName, belegB, hilf:[{t,ok,d,p}]|null, belegH, ts}
+// Noten, Labpunkte und XP bleiben davon unberührt; gelesen wird über nrModules() und nrRegeln(fach).
+// ═══════════════════════════════════════════════════════════
+var PRG={d:null};
+var PRG_ART={ende:'Nur die Endprüfung zählt',zp:'Zwischenprüfung und Endprüfung',punkte:'Punkte aus Abgaben und Endprüfung'};
+var PRG_VOR=['Eigene Zusammenfassung','Formelsammlung','Taschenrechner','Notizpapier','Stift, nicht radierbar','Wörterbuch'];
+var PRG_ZP=[['','für alle Prüfungen'],['zp','nur Zwischenprüfung'],['sep','nur Endprüfung']];
+(function(){ var st=document.createElement('style'); st.textContent=[
+  '#fach-pruef{margin:12px 0}.prg{border:1px solid var(--lp-border);border-radius:16px;padding:16px 18px}.prg-k{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap}.prg-k>span:last-child{display:flex;gap:8px;flex-wrap:wrap}',
+  '.prg-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:14px}.prg-g>div{min-width:0}.prg-l{font-size:14px;line-height:1.5;overflow-wrap:anywhere}.prg-l+.prg-l{margin-top:4px}.prg-m{display:flex;gap:10px;padding:5px 0;font-size:14px;overflow-wrap:anywhere}.prg-m i{width:4px;border-radius:3px;background:var(--c-ok);flex-shrink:0}.prg-m small{display:block;font-size:12px;color:var(--lp-muted)}.prg-m.no{color:var(--lp-muted)}.prg-m.no i{background:var(--lp-border)}',
+  '.le-x .t .prg-mit{display:block;margin-top:8px;padding:8px 10px;border-radius:9px;background:color-mix(in srgb,var(--lp-text) 8%,transparent);color:var(--lp-text);font-size:13px;line-height:1.45;white-space:normal;overflow-wrap:anywhere}',
+  '.prg-f{display:block;margin-top:10px;font-size:12px;color:var(--lp-muted)}.prg-f .lp-in{display:block;width:100%;box-sizing:border-box;min-height:42px;margin-top:4px;font-size:15px}.prg-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}.prg-h{border-top:1px solid var(--lp-border);padding:10px 0}.prg-h .lp-in{min-height:40px;box-sizing:border-box;font-size:14px;min-width:0}.prg-h>div{display:flex;gap:6px}.prg-h>div+div{margin-top:6px}.prg-v{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}',
+  '@media(max-width:560px){.prg-g{grid-template-columns:1fr;gap:14px}.prg{padding:14px 16px}}'
+  ].join('\n'); document.head.appendChild(st); })();
+
+function prgRec(fach){ return (D.prRegeln||{})[fach]||null; }
+function prgSet(fach,o){ if(!D.prRegeln||typeof D.prRegeln!=='object')D.prRegeln={}; o=Object.assign({},o); o.ts=Math.max(Date.now(),((D.prRegeln[fach]||{}).ts||0)+1); D.prRegeln[fach]=o; }
+function prgArtVon(typ){ return typ==='analysis'?'zp':typ==='prog'?'punkte':'ende'; }
+var _nrMergeIncoming_prg=nrMergeIncoming;
+nrMergeIncoming=function(inc){
+  if(inc&&inc.prRegeln){ if(typeof inc.prRegeln==='object'){ if(!D.prRegeln)D.prRegeln={}; Object.keys(inc.prRegeln).forEach(function(k){ var a=D.prRegeln[k], b=inc.prRegeln[k]; if(b&&(!a||(b.ts||0)>(a.ts||0)))D.prRegeln[k]=b; }); } delete inc.prRegeln; }
+  return _nrMergeIncoming_prg.apply(this,arguments);
+};
+function prgZ(x){ return nrF(x,x%1?(Math.round(x*10)%10===x*10%10?1:2):0); }
+function prgPz(x){ return prgZ(Math.round(x*1000)/10)+' %'; }
+// Bewertung als kurze Zeilen
+function prgZeilen(r){
+  if(r.art==='zp')return ['Zwischenprüfung '+prgPz(r.zpGewicht)+(r.zpBesser?', zählt nur, wenn sie die Note verbessert':', zählt immer'),'Semesterendprüfung '+prgPz(1-r.zpGewicht)+(r.zpBesser?' oder 100 %':'')];
+  if(r.art==='punkte'){ var l=[]; if(r.labMax)l.push((r.labName||'Labs')+' höchstens '+prgZ(r.labMax)+' Punkte'+(r.labPro?' ('+prgZ(r.labPro)+' pro Abgabe)':'')); l.push('Semesterendprüfung höchstens '+prgZ(r.sepMax)+' Punkte'+(r.minSep?', mindestens '+prgZ(r.minSep)+' nötig':'')); return l; }
+  return ['Nur die Semesterendprüfung zählt'];
+}
+// Was heute für das Fach gilt (eigene Regel oder Grundregel)
+function prgGilt(fach){ var m=nrModulOf(fach), R=nrRegeln(fach), r=prgRec(fach); if(!m)return null; return {art:r&&r.art||prgArtVon(m.typ),zpGewicht:R.zpGewicht,zpBesser:!!R.zpBesser,sepMax:R.sepMax,labMax:R.labMax,labPro:R.labPro,minSep:R.minSep||0,labName:R.labName||''}; }
+function prgBewPruef(fach,n){
+  var m=nrModulOf(fach), en=nrEntry(fach)||{}, z=function(x,a,b){ return typeof x==='number'&&isFinite(x)&&x>=a&&x<=b; }, num=function(k){return typeof en[k]==='number';}; if(!m)return 'Bewertungsregeln gibt es nur für die ZHAW-Module';
+  if(n.art==='zp'&&!z(n.zpGewicht,.01,.99))return 'Gewicht der Zwischenprüfung fehlt oder ist ungültig';
+  if(n.art==='zp'&&typeof n.zpBesser!=='boolean')return 'offen, ob die Zwischenprüfung nur bei Verbesserung zählt';
+  if(n.art==='punkte'&&!z(n.sepMax,1,1000))return 'Punktzahl der Endprüfung fehlt oder ist ungültig';
+  if(n.art==='punkte'&&!z(n.labMax,0,1000))return 'Punktzahl der Abgaben fehlt oder ist ungültig';
+  if(n.art==='punkte'&&n.labMax&&!z(n.labPro,.1,100))return 'Punkte pro Abgabe fehlen oder sind ungültig';
+  if(n.art==='punkte'&&!z(n.minSep||0,0,n.sepMax))return 'Mindestpunktzahl ungültig';
+  if(n.art!==prgArtVon(m.typ)&&((m.typ==='analysis'&&(num('zp')||num('sep')))||(m.typ==='prog'&&(num('sep')||(en.labs||[]).some(function(l){return typeof l.punkte==='number';})))))return 'im Notenrechner stehen schon Noten oder Punkte nach der bisherigen Art';
+  if(n.art==='punkte'&&m.typ==='prog'&&num('sep')&&en.sep>n.sepMax)return 'die eingetragene Punktzahl liegt über der neuen Höchstzahl';
+  return '';
+}
+function prgBewSetzen(fach,n,beleg){
+  var alt=prgRec(fach)||{}, o={hilf:alt.hilf==null?null:alt.hilf,belegH:alt.belegH||'',art:n.art,belegB:beleg||''}, m=nrModulOf(fach);
+  if(n.art==='zp'){ o.zpGewicht=n.zpGewicht; o.zpBesser=n.zpBesser; } if(n.art==='punkte'){ o.sepMax=n.sepMax; o.labMax=n.labMax; o.labPro=n.labPro||2; o.minSep=n.minSep||0; o.labName=n.labName||''; }
+  if(m&&n.art!==prgArtVon(m.typ)){ var s=nrSim(); if(s[fach]){ delete s[fach]; nrSimSet(s); } }
+  prgSet(fach,o);
+}
+function prgHilfSetzen(fach,l,beleg){ prgSet(fach,Object.assign({},prgRec(fach)||{},{hilf:l,belegH:beleg||''})); }
+
+// ── Hilfsmittel anzeigen ──
+function prgHilf(fach,art){ var r=prgRec(fach); if(!r||!Array.isArray(r.hilf))return null; return art?r.hilf.filter(function(x){return !x.p||x.p===art;}):r.hilf; }
+function prgPText(p){ var x=PRG_ZP.find(function(y){return y[0]===p;}); return p&&x?x[1]:''; }
+function prgHilfText(l){ return l.map(function(x){ var z=[x.d,prgPText(x.p)].filter(Boolean).join(', '); return x.t+(z?' ('+z+')':''); }).join(', '); }
+function prgHilfHTML(fach){
+  var l=prgHilf(fach); if(!l)return '<div class="le-sub">Noch offen.</div>'; var ja=l.filter(function(x){return x.ok;}), nein=l.filter(function(x){return !x.ok;});
+  var z=function(x,no){ var s=[x.d,prgPText(x.p)].filter(Boolean).join(' · '); return '<div class="prg-m'+(no?' no':'')+'"><i></i><span>'+lpEsc(x.t)+(s?'<small>'+lpEsc(s)+'</small>':'')+'</span></div>'; };
+  return (ja.length?ja.map(function(x){return z(x);}).join(''):'<div class="prg-l">'+(nein.length?'Bisher nichts Erlaubtes eingetragen.':'Keine Hilfsmittel erlaubt.')+'</div>')+(nein.length?'<div class="le-cap" style="margin:10px 0 2px">Nicht erlaubt</div>'+nein.map(function(x){return z(x,1);}).join(''):'');
+}
+// Auf der Prüfungskarte ab 7 Tagen vorher
+function prgKarteHTML(x){
+  if(!x||!x.fach)return ''; var p=[x.zw,x.end].filter(function(y){ return y&&lpDayDiff(today(),y.datum)<=7; })[0]; if(!p)return '';
+  var l=prgHilf(x.fach,p.art==='zp'?'zp':'sep'); if(!l)return ''; var ja=l.filter(function(y){return y.ok;}); if(!ja.length&&l.length)return '';
+  return '<span class="prg-mit">'+(x.zw&&x.end?p.typ+', ':'')+(ja.length?(x.zw&&x.end?'mitnehmen: ':'Mitnehmen: ')+lpEsc(ja.map(function(y){return y.t+(y.d?' ('+y.d+')':'');}).join(', ')):(x.zw&&x.end?'keine Hilfsmittel erlaubt':'Keine Hilfsmittel erlaubt'))+'</span>';
+}
+function prgFachHTML(fach){
+  var r=prgRec(fach)||{}, m=nrModulOf(fach), f=lpEsc(fach), hat=!!r.art||Array.isArray(r.hilf), o=leFach(fach), g=m?prgGilt(fach):null; if(!hat&&o.status==='ok')return '';
+  var bel=function(b){ return b?'<div class="le-sub" style="margin-top:6px">Quelle: '+lpEsc(b)+'</div>':''; };
+  return '<div class="prg"><div class="prg-k"><span class="le-nm">Prüfungsregeln</span><span><button type="button" class="le-btn" data-prg="lesen" data-fach="'+f+'"><i class="ti ti-upload"></i> Aus Folien lesen</button><button type="button" class="le-btn" data-prg="dlg" data-fach="'+f+'"><i class="ti ti-pencil"></i> Bearbeiten</button></span></div>'
+    +'<div class="prg-g">'+(m?'<div><div class="le-cap">So wird bewertet</div>'+(r.art||g.art!=='ende'?prgZeilen(g).map(function(x){return '<div class="prg-l">'+lpEsc(x)+'</div>';}).join('')+(r.art?bel(r.belegB):'<div class="le-sub" style="margin-top:6px">Noch nicht mit den Folien abgeglichen.</div>'):'<div class="le-sub">Noch offen.</div>')+'</div>':'')
+    +'<div><div class="le-cap">Das darfst du mitnehmen</div>'+prgHilfHTML(fach)+bel(r.belegH)+'</div></div></div>';
+}
+var _aomRender_prg=aomRender;
+aomRender=function(fach){
+  var r=_aomRender_prg.apply(this,arguments), a=document.getElementById('fach-aom'), e=document.getElementById('fach-pruef'); if(!a||!fach)return r;
+  if(!e){ e=document.createElement('div'); e.id='fach-pruef'; e.className='lp'; a.parentNode.insertBefore(e,a.nextSibling); }
+  e.innerHTML=prgFachHTML(fach); e.style.display=e.innerHTML?'':'none'; return r;
+};
+
+// ── Von Hand bearbeiten ──
+function prgDlgLesen(){
+  var d=PRG.d, v=function(id){ var e=document.getElementById(id); return e?e.value.trim():null; }, zahl=function(id,alt){ var x=v(id); return x==null?alt:nrNum(x); }; if(!d||!document.getElementById('prg-dlg'))return;
+  if(d.m){ d.b.art=v('prg-art')||d.b.art; var g=zahl('prg-gw',null); if(document.getElementById('prg-gw'))d.b.zpGewicht=g==null?null:g/100; if(document.getElementById('prg-be'))d.b.zpBesser=v('prg-be')==='1';
+    d.b.sepMax=zahl('prg-sm',d.b.sepMax); d.b.labMax=zahl('prg-lm',d.b.labMax); d.b.labPro=zahl('prg-lp',d.b.labPro); d.b.minSep=zahl('prg-mi',d.b.minSep)||0; if(v('prg-ln')!=null)d.b.labName=v('prg-ln').slice(0,24); }
+  d.h.forEach(function(x,i){ var t=v('prg-t'+i); if(t==null)return; x.t=t.slice(0,60); x.d=v('prg-d'+i).slice(0,120); x.ok=v('prg-o'+i)==='1'; x.p=v('prg-p'+i); });
+  d.st=v('prg-st')||d.st;
+}
+function prgDlg(){
+  var d=PRG.d, b=d.b, feld=function(l,id,val,ph){ return '<label class="prg-f">'+l+'<input class="lp-in" id="'+id+'" value="'+lpEsc(val==null?'':val)+'" placeholder="'+lpEsc(ph||'')+'"'+(id==='prg-ln'?'':' inputmode="decimal"')+'></label>'; }, opt=function(l,w){ return l.map(function(x){ return '<option value="'+x[0]+'"'+(String(w)===x[0]?' selected':'')+'>'+x[1]+'</option>'; }).join(''); }, zi=function(x){ return typeof x==='number'?String(Math.round(x*100)/100).replace('.',','):''; };
+  var h='<div class="le-nm">Prüfungsregeln · '+lpEsc(d.fach)+'</div>';
+  if(d.m){ h+='<label class="prg-f">Bewertung<select class="lp-in" id="prg-art" data-prg-neu>'+opt(Object.keys(PRG_ART).map(function(k){return [k,PRG_ART[k]];}),b.art)+'</select></label>';
+    if(b.art==='zp')h+=feld('Gewicht der Zwischenprüfung in %','prg-gw',typeof b.zpGewicht==='number'?zi(b.zpGewicht*100):'','20')+'<label class="prg-f">Die Zwischenprüfung zählt<select class="lp-in" id="prg-be">'+opt([['1','nur bei Verbesserung'],['0','immer']],b.zpBesser?'1':'0')+'</select></label>';
+    if(b.art==='punkte')h+='<div class="prg-2">'+feld('Endprüfung, höchstens Punkte','prg-sm',zi(b.sepMax),'80')+feld('Abgaben, höchstens Punkte','prg-lm',zi(b.labMax),'20')+feld('Punkte pro Abgabe','prg-lp',zi(b.labPro),'2')+feld('Mindestpunkte Endprüfung','prg-mi',b.minSep?zi(b.minSep):'','keine')+'</div>'+feld('Name der Abgaben','prg-ln',b.labName,'Labs'); }
+  h+='<label class="prg-f">Hilfsmittel<select class="lp-in" id="prg-st" data-prg-neu>'+opt([['offen','noch offen'],['keine','keine erlaubt'],['liste','Liste']],d.st)+'</select></label>';
+  if(d.st==='liste')h+='<div style="margin-top:8px">'+d.h.map(function(x,i){ return '<div class="prg-h"><div><input class="lp-in" id="prg-t'+i+'" value="'+lpEsc(x.t)+'" placeholder="Hilfsmittel" aria-label="Hilfsmittel" style="flex:1"><select class="lp-in" id="prg-o'+i+'" aria-label="Erlaubt?">'+opt([['1','erlaubt'],['0','nicht erlaubt']],x.ok?'1':'0')+'</select><button type="button" class="lp-x" data-prg="weg" data-i="'+i+'" aria-label="Entfernen" style="min-width:40px">✕</button></div><div><input class="lp-in" id="prg-d'+i+'" value="'+lpEsc(x.d||'')+'" placeholder="Bedingung, z. B. 2 Seiten A4" aria-label="Bedingung" style="flex:1"><select class="lp-in" id="prg-p'+i+'" aria-label="Welche Prüfung" style="max-width:46%">'+opt(PRG_ZP,x.p||'')+'</select></div></div>'; }).join('')
+    +'<div class="prg-v">'+PRG_VOR.filter(function(t){return !d.h.some(function(x){return leNorm(x.t)===leNorm(t);});}).map(function(t){ return '<button type="button" class="wp-pill" data-prg="dazu" data-t="'+lpEsc(t)+'">+ '+lpEsc(t)+'</button>'; }).join('')+'<button type="button" class="wp-pill" data-prg="dazu" data-t="">+ Anderes</button></div></div>';
+  h+='<div class="lp-row" style="justify-content:flex-end;gap:8px;margin-top:16px"><button type="button" class="le-btn" data-prg="zu">Abbrechen</button><button type="button" class="lp-btn fill" style="min-height:40px" data-prg="save">Speichern</button></div>';
+  var alt=document.querySelector('#prg-dlg .lp-cd'), y=alt?alt.scrollTop:0; syModal('prg-dlg',h); document.querySelector('#prg-dlg .lp-cd').scrollTop=y;
+}
+function prgDlgStart(fach){
+  var m=nrModulOf(fach), r=prgRec(fach), l=prgHilf(fach), g=m?prgGilt(fach):{}; PRG.d={fach:fach,m:!!m,b:g,vor:JSON.stringify(g),h:(l||[]).map(function(x){return Object.assign({},x);}),st:l?(l.length?'liste':'keine'):'offen'}; PRG.d.hatte=!!(r&&r.art); prgDlg();
+}
+function prgDlgSave(){
+  prgDlgLesen(); var d=PRG.d, r=prgRec(d.fach)||{}, l=d.st==='offen'?null:d.st==='keine'?[]:d.h.filter(function(x){return x.t;}), bew=d.m&&(JSON.stringify(d.b)!==d.vor), p=bew?prgBewPruef(d.fach,d.b):'';
+  if(p){ showToast('Bewertung: '+p+'.'); return; } if(d.st==='liste'&&!l.length){ showToast('Trag mindestens ein Hilfsmittel ein oder wähle «noch offen».'); return; }
+  if(bew)prgBewSetzen(d.fach,d.b,'von Hand'); if(JSON.stringify(l)!==JSON.stringify(r.hilf==null?null:r.hilf))prgHilfSetzen(d.fach,l,'von Hand');
+  document.getElementById('prg-dlg').remove(); PRG.d=null; nrAfter(null); leNeu(); showToast('Gespeichert','ok');
+}
+function prgLesen(fach){
+  KC.open=true; kcRender(); var i=document.getElementById('kc-in'); if(!i)return; if(!i.value.trim())i.value='Lies aus diesen Unterlagen die Bewertung und die erlaubten Hilfsmittel für «'+fach+'». Was nicht drinsteht, lässt du offen.'; stoWaehle();
+}
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest&&ev.target.closest('[data-prg]'); if(!el)return; ev.preventDefault(); ev.stopPropagation(); var a=el.getAttribute('data-prg'), f=el.getAttribute('data-fach');
+  if(a==='lesen')return prgLesen(f);
+  if(a==='dlg')return prgDlgStart(f);
+  if(a==='zu'){ document.getElementById('prg-dlg').remove(); PRG.d=null; return; }
+  if(a==='save')return prgDlgSave();
+  prgDlgLesen(); if(a==='weg')PRG.d.h.splice(+el.getAttribute('data-i'),1); if(a==='dazu')PRG.d.h.push({t:el.getAttribute('data-t'),ok:true,d:'',p:''}); prgDlg();
+},true);
+document.addEventListener('change',function(ev){ if(ev.target.hasAttribute&&ev.target.hasAttribute('data-prg-neu')){ prgDlgLesen(); prgDlg(); } });
+
+// ── Claude: zwei Aktionen, wie immer nur über die Karte ──
+var PRG_TYP={pruefung_bewertung:1,pruefung_hilfsmittel:1};
+// «Analysis» meint das laufende Fach, wenn der Name sonst auf zwei passt
+function prgFach(n){ var f=leFachSuche(n), k=String(n||'').trim().toLowerCase(), l; if(f||!k)return f; l=nrModules().map(function(m){return m.fach;}).filter(function(x){return x.toLowerCase().indexOf(k)>=0;}).filter(function(x){ var o=leFach(x); return o.status==='laeuft'||o.status==='wartet'; }); return l.length===1?l[0]:null; }
+function prgNum(x){ if(x==null||x==='')return null; return typeof x==='number'?x:nrNum(String(x).replace('%','')); }
+function prgBewVon(a,fach){
+  var g=prgGilt(fach), r=prgRec(fach), art={ende:'ende',zp:'zp',punkte:'punkte'}[a.art]||(a.art?'':g.art), alt=(r&&r.art===art)||(!a.art&&art===g.art)?g:{art:art}, n={art:art}, w=prgNum(a.gewicht_zp); if(!art)return null;
+  if(art==='zp'){ n.zpGewicht=w!=null?(w>1?w/100:w):alt.zpGewicht; n.zpBesser=typeof a.zp_nur_besser==='boolean'?a.zp_nur_besser:alt.zpBesser; }
+  if(art==='punkte'){ n.sepMax=a.punkte_pruefung!=null?prgNum(a.punkte_pruefung):alt.sepMax; n.labMax=a.punkte_abgaben!=null?prgNum(a.punkte_abgaben):alt.labMax; n.labPro=a.punkte_pro_abgabe!=null?prgNum(a.punkte_pro_abgabe):(alt.labPro||(g.art==='punkte'?g.labPro:n.labMax)); n.minSep=a.mindestpunkte!=null?prgNum(a.mindestpunkte):(alt.minSep||0); n.labName=a.abgaben_name!=null?stoS(a.abgaben_name,24):(alt.labName||''); }
+  return n;
+}
+function prgHilfVon(a,fach){
+  var alt=prgHilf(fach), l=a.ersetzen===true?[]:(alt||[]).map(function(x){return Object.assign({},x);}), o={l:l,problem:''}, M=Array.isArray(a.mittel)?a.mittel:[], W=Array.isArray(a.entfernen)?a.entfernen:[];
+  W.forEach(function(n){ l=l.filter(function(x){return leNorm(x.t)!==leNorm(n);}); });
+  M.forEach(function(x){ var t=stoS(x&&x.name,60), p=x&&(x.pruefung==='zp'||x.pruefung==='sep')?x.pruefung:''; if(!t)return; if(typeof x.erlaubt!=='boolean'){ o.problem='bei «'+t+'» ist offen, ob es erlaubt ist'; return; }
+    var y={t:t,ok:x.erlaubt,d:stoS(x.detail,120),p:p}, i=l.findIndex(function(z){return leNorm(z.t)===leNorm(t)&&(z.p||'')===p;}); if(i>=0)l[i]=y; else l.push(y); });
+  if(!M.length&&!W.length&&a.ersetzen!==true)o.problem='keine Hilfsmittel angegeben'; if(l.length>30)o.problem='zu viele Einträge';
+  o.l=l.length||a.ersetzen===true?l:null; if(!o.problem&&JSON.stringify(o.l)===JSON.stringify(alt))o.problem='ändert nichts'; return o;
+}
+var _kcAktInfo_prg=kcAktInfo;
+kcAktInfo=function(a){
+  if(!a||!PRG_TYP[a.typ])return _kcAktInfo_prg(a);
+  var bew=a.typ==='pruefung_bewertung', f=prgFach(a.fach), o={text:(bew?'Bewertung ':'Hilfsmittel ')+(f||stoS(a.fach)),sub:'',problem:'',loeschen:false}, T=[]; if(!f){ o.problem='Fach «'+stoS(a.fach)+'» nicht gefunden'; return o; }
+  if(bew){
+    if(!nrModulOf(f))o.problem='Bewertungsregeln gibt es nur für die ZHAW-Module'; else { var n=prgBewVon(a,f), g=prgGilt(f), r=prgRec(f); if(!n)o.problem='Art der Bewertung unbekannt'; else { o.problem=prgBewPruef(f,n); if(!o.problem){ var neu=prgZeilen(n).join(', '), alt=prgZeilen(g).join(', '); o.text+=': '+neu; if(alt!==neu&&(r&&r.art||g.art!=='ende'))T.push('bisher: '+alt); if(r&&r.art&&alt===neu&&(r.labName||'')===(n.labName||''))o.problem='ändert nichts'; } } }
+  } else {
+    var h=prgHilfVon(a,f), vor=prgHilf(f); o.problem=h.problem; if(!h.problem){ var ja=(h.l||[]).filter(function(x){return x.ok;}), nein=(h.l||[]).filter(function(x){return !x.ok;}); o.text+=': '+(h.l==null?'wieder offen':ja.length?'erlaubt '+prgHilfText(ja):nein.length?'nichts Erlaubtes genannt':'keine erlaubt'); if(nein.length)T.push('nicht erlaubt: '+prgHilfText(nein)); if(vor)T.push('bisher '+(vor.length?'erlaubt: '+(prgHilfText(vor.filter(function(x){return x.ok;}))||'nichts'):'keine erlaubt')); }
+  }
+  T.push(a.beleg?'Quelle: '+stoS(a.beleg,120):'ohne Quellenangabe'); if(a.grund)T.push(stoS(a.grund,200)); o.sub=T.join(' · '); return o;
+};
+var _kcAktRun_prg=kcAktRun;
+kcAktRun=function(a,days){
+  if(!a||!PRG_TYP[a.typ])return _kcAktRun_prg(a,days);
+  var f=prgFach(a.fach), alt=prgRec(f), u={typ:'prg_restore',fach:f,alt:alt?JSON.parse(JSON.stringify(alt)):null}, i=kcAktInfo(a); if(i.problem)throw new Error(i.problem);
+  if(a.typ==='pruefung_bewertung')prgBewSetzen(f,prgBewVon(a,f),stoS(a.beleg,120)); else prgHilfSetzen(f,prgHilfVon(a,f).l,stoS(a.beleg,120));
+  return {undo:u};
+};
+var _kcUndoRun_prg=kcUndoRun;
+kcUndoRun=function(u,days){ if(u&&u.typ==='prg_restore')return prgSet(u.fach,u.alt||{hilf:null}); return _kcUndoRun_prg(u,days); };
+var _kcAendPrompt_prg=kcAendPrompt;
+kcAendPrompt=function(){ return _kcAendPrompt_prg()+'\n\nPRÜFUNGSREGELN: Aus Folien (meist der ersten Vorlesung), Modulbeschrieben oder einer Aussage des Nutzers trägst du pro Fach ein, wie bewertet wird und was er an die Prüfung mitnehmen darf. Beide Aktionen gehen nur über den «aenderungen»-Block:\n'
+  +'- pruefung_bewertung: fach, art («ende» = nur die Endprüfung zählt; «zp» = Zwischenprüfung und Endprüfung; «punkte» = Abgaben wie Labs geben Punkte, die mit den Prüfungspunkten zusammengezählt werden), beleg (Datei und Seite oder Folie, sonst «Angabe von dir»). Bei «zp»: gewicht_zp (0.2 = 20 %), zp_nur_besser (true = zählt nur, wenn sie die Note verbessert, false = zählt immer). Bei «punkte»: punkte_pruefung, punkte_abgaben (Höchstzahl, die zählt), punkte_pro_abgabe, abgaben_name (z. B. «Labs»), mindestpunkte (nur wenn in der Endprüfung eine Mindestzahl vorgeschrieben ist).\n'
+  +'- pruefung_hilfsmittel: fach, mittel (Liste von {name, erlaubt (true oder false), detail (Bedingung, z. B. «2 Seiten A4, handgeschrieben» oder «ohne Grafikfunktion»), pruefung («zp» oder «sep», nur wenn es bloss für eine der beiden gilt)}), beleg; freiwillig entfernen (Liste von Namen) und ersetzen (true = ganze Liste neu; mit leerer Liste heisst das «keine Hilfsmittel erlaubt»). Ohne ersetzen wird ergänzt.\n'
+  +'Vorgehen: Übernimm nur, was ausdrücklich in den Unterlagen steht oder was er dir sagt. Rate keine Gewichte, Punkte oder Hilfsmittel. Was fehlt oder unklar ist, lässt du weg und nennst es im Text in einem Satz als offen. Dazu gehören auch Schreibzeug, Notizpapier und Taschenrechner mit ihren Bedingungen. Passt die Bewertung in keine der drei Arten, sag das und schlag keine Bewertung vor. Prüfungsdaten kommen über pruefung_datum. Fachname wie unten in den Daten.'; };
+var _kcLernplanText_prg=kcLernplanText;
+kcLernplanText=function(){
+  var l=[]; nrModules().map(function(m){return m.fach;}).concat(ppMods().map(ppName)).forEach(function(f){ var r=prgRec(f), h=prgHilf(f), g=nrModulOf(f)?prgGilt(f):null, t=[]; if(g&&(r&&r.art||g.art!=='ende'))t.push(prgZeilen(g).join(', ')+(r&&r.art?'':' (Grundregel, nicht mit Folien abgeglichen)')); if(h)t.push(h.length?'Hilfsmittel erlaubt: '+(prgHilfText(h.filter(function(x){return x.ok;}))||'nichts genannt')+'; nicht erlaubt: '+(prgHilfText(h.filter(function(x){return !x.ok;}))||'nichts genannt'):'keine Hilfsmittel erlaubt'); if(t.length)l.push(' '+f+': '+t.join(' · ')); });
+  return _kcLernplanText_prg()+(l.length?'\nPrüfungsregeln (Bewertung und Hilfsmittel):\n'+l.join('\n'):'');
+};
+
+// ═══════════════════════════════════════════════════════════
+// CHECKLISTEN ABHAKEN (Präfix cka): Hat ein Block Punkte, werden die einzelnen Punkte abgehakt, nie der ganze Block auf einmal.
+// Bleibt ein Punkt offen, zählt der Block automatisch als «teilweise». b.ckZu = Routine mit offenen Punkten bewusst beendet.
+// ═══════════════════════════════════════════════════════════
+function ckaOffen(b){ return b&&(b.typ==='aufgabe'||b.typ==='fix')?pkItems(b).filter(function(c){ return c&&!c.done; }):[]; }
+function ckaZu(){ var h=document.getElementById('cka-dlg'); if(h)h.remove(); }
+function ckaNeu(){ lxNeu(); var t=document.getElementById('wp-ta'); if(t&&t.style.display==='flex')wpTaRender(); }
+function ckaHTML(b){
+  var l=pkItems(b), n=l.length, d=n-ckaOffen(b).length, id=lpEsc(b.id), kn=function(a,c,t,x){ return '<button type="button" class="'+c+'" data-cka="'+a+'" data-id="'+id+'"'+(x||'')+'>'+t+'</button>'; };
+  return '<div class="lp-row" style="justify-content:space-between;align-items:flex-start;gap:10px"><div style="min-width:0"><div class="u1-t">'+lpEsc(b.titel)+'</div><div class="lp-mu" style="font-size:13px">Tippe an, was du gemacht hast.</div></div>'+kn('zu','lp-x','✕',' aria-label="Schliessen"')+'</div><div class="cka-l">'
+    +l.map(function(c,i){ return kn('pt','cka-p'+(c.done?' on':''),'<i class="ti ti-check"></i><span>'+lpEsc(c.text)+'</span>',' data-i="'+i+'" aria-pressed="'+!!c.done+'"'); }).join('')+'</div>'
+    +kn('fertig','cka-f'+(d<n?' teil':''),d<n?'Fertig · '+d+' von '+n+', zählt als teilweise':'Erledigt',!d&&wpIsRoutine(b)?' disabled':'')
+    +'<div class="cka-u">'+(d<n?kn('alle','','Alle abhaken'):'')+(b.status!=='nein'?kn('nein','','Nicht gemacht'):'')+(b.status!=='offen'?kn('offen','','Wieder auf offen'):'')+'</div>';
+}
+function ckaOpen(b){
+  var h=document.getElementById('cka-dlg'); if(h)h.firstChild.innerHTML=ckaHTML(b); else { h=syModal('cka-dlg',ckaHTML(b)); h.setAttribute('role','dialog'); h.setAttribute('aria-modal','true'); h.setAttribute('aria-label','Checkliste: '+b.titel); }
+}
+// Beendet den Block mit dem Stand der Punkte
+function ckaFertig(b){
+  ckaZu(); var off=ckaOffen(b).length; if(!wpIsRoutine(b)){ _wpComplete_lx(b,off?'teil':'ok'); return ckaNeu(); }
+  if(!off){ stRoutine(b); return ckaNeu(); }
+  var s=pdSnap(b); b.ckZu=Date.now(); stRoutine(b); ckaNeu();
+  pdUndoPush('Teilweise: '+b.titel,function(){ var c=wpFind(s.id); if(!c)return; pdRestore(c,s); if(!s.ckZu)delete c.ckZu; lpTouch(c); saveD(); wpAfterChange([c.tag]); ckaNeu(); });
+}
+document.addEventListener('click',function(ev){
+  if(ev.target.id==='cka-dlg')return ckaZu();
+  var el=ev.target.closest&&ev.target.closest('[data-cka]'); if(!el)return; ev.preventDefault(); var a=el.getAttribute('data-cka'), b=wpFind(el.getAttribute('data-id')); if(a==='zu'||!b)return ckaZu();
+  if(a==='pt'){
+    var i=+el.getAttribute('data-i'), c=pkItems(b)[i]; if(!c)return; c.done=!c.done; if(wpIsRoutine(b))stRoutine(b); else pkAfter(b); ckaNeu();
+    if(b.status==='ok')return ckaZu(); ckaOpen(b); var f=document.querySelector('#cka-dlg [data-i="'+i+'"]'); if(f)f.focus({preventScroll:true}); return;
+  }
+  if(a==='alle'){ pkItems(b).forEach(function(x){ x.done=true; }); return ckaFertig(b); }
+  if(a==='fertig')return ckaFertig(b);
+  ckaZu(); wpComplete(b,a); ckaNeu();
+});
+document.addEventListener('keydown',function(ev){ if(ev.key==='Escape')ckaZu(); });
+// Überall gleich: «Erledigt» oder «Teilweise» bei offenen Punkten fragt zuerst nach den Punkten.
+// Reine Lernplan-Themen behalten ihre eigene Frage, Routinen ausserhalb des Fokusmodus ihren Dialog.
+var _wpComplete_cka=wpComplete;
+wpComplete=function(b,st){
+  if(!b||PD.silent||(st!=='ok'&&st!=='teil')||(wpIsRoutine(b)&&!stOffen()))return _wpComplete_cka.apply(this,arguments);
+  var o=ckaOffen(b); if(!o.length||o.every(function(c){ return c.lp; }))return _wpComplete_cka.apply(this,arguments);
+  ckaOpen(b);
+};
+var _wpSetStatus_cka=wpSetStatus;
+wpSetStatus=function(b,st){ if(b&&b.ckZu)delete b.ckZu; return _wpSetStatus_cka.call(this,b,st==='ok'&&!PD.silent&&ckaOffen(b).length?'teil':st); };
+// Punkte nachträglich geändert: der Status des Blocks zieht mit
+var _pkAfter_cka=pkAfter;
+pkAfter=function(b){ _pkAfter_cka(b); if(wpIsRoutine(b)||!pkItems(b).length)return; var off=ckaOffen(b).length; if(b.status==='ok'&&off)wpSetStatus(b,'teil'); else if(b.status==='teil'&&!off)wpSetStatus(b,'ok'); };
+(function(){ var st=document.createElement('style'); st.textContent='.cka-l{display:grid;gap:8px;margin:14px 0;max-height:52vh;overflow:auto}.cka-p{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 12px;border:1px solid var(--lp-border);border-radius:12px;background:none;color:inherit;font:inherit;font-size:16px;text-align:left;cursor:pointer;word-break:break-word}.cka-p i{flex:none;width:26px;height:26px;border:2px solid var(--lp-muted);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:17px;color:transparent}.cka-p.on{border-color:var(--c-ok)}.cka-p.on i{background:var(--c-ok);border-color:var(--c-ok);color:#07121a}'
+  +'.cka-f{width:100%;min-height:50px;border:0;border-radius:12px;background:var(--c-ok);color:#07121a;font:inherit;font-size:16px;font-weight:500;cursor:pointer}.cka-f.teil{background:#f2c94c}.cka-f:disabled{opacity:.4;cursor:default}.cka-u{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;margin-top:6px}.cka-u button{min-height:44px;border:0;background:none;color:var(--lp-muted);font:inherit;font-size:14px;cursor:pointer;text-decoration:underline}'; document.head.appendChild(st); })();
+
+// ── Eine Prüfung selbst ist kein Ziel und keine Aufgabe: Steht ihr Termin schon in den Prüfungen, erscheint sie nur unter den Terminen. ──
+// Nichts wird gelöscht; «Prüfung X vorbereiten» und Ähnliches bleibt eine Aufgabe.
+function afIstPruefung(t){
+  var n=String(t&&t.name||'').trim(); if(!/^(semesterend|zwischen|schluss|modul)?(prüfung|pruefung)(?=[\s:]|$)/i.test(n)||/vorbereit|lern|anmeld|üb(en|ung)|zusammenfass|einsicht|material|packen|besprech|drucken|repet/i.test(n))return false;
+  return nrModules().some(function(m){ if(!lePasst(m.fach,n))return false; var a=/^zwischen/i.test(n)?'zp':'sep'; return !!(leTerminLesen(m.fach,a)||{}).datum||(D.calEvs||[]).some(function(e){ return e&&e.type==='pruefung'&&lePasst(m.fach,e.title||e.name||''); }); });
+}
+var _afOffen_cka=afOffen;
+afOffen=function(){ return _afOffen_cka().filter(function(t){ return !afIstPruefung(t); }); };
+var _stNebenTasks_cka=stNebenTasks;
+stNebenTasks=function(){ return _stNebenTasks_cka().filter(function(t){ return !afIstPruefung(t); }); };
 
 // ═══════════════════════════════════════════════════════════
 // INIT
