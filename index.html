@@ -3419,7 +3419,7 @@ var D = {
 // nichts, was nur lokal existiert, geht verloren. Einzige Ausnahme: bewusst lokal gelöschte
 // Einträge können durch einen älteren Snapshot wieder auftauchen — das ist der bewusste
 // Kompromiss (lieber ein Karteileichen-Eintrag zurück als echte Daten verloren).
-var MERGE_ARRAY_COLLECTIONS = ['personen','livTermine','kpLog','kpRegel','kpLeit','kpGeld','kpBuch','kpFlug','wbWochen','wbAntraege','wbRapporte','wbRegeln','wbBuecher','wbVerschiebungen','wbNotizen','wbImporte','hallOfFame','lbMeldungen','lbLaender','lbBeziehungen','lbKonflikte','lbBuendnisse','lpAufgaben','lpLabs','spannen','lernplan','woechentlich','monatsziele','jahresziele','habits','calEvs','deadlines','fussball','nfl','flugshows','miscEvents','bucket','films','orte','countdowns','birthdays','tomorrow'];
+var MERGE_ARRAY_COLLECTIONS = ['personen','livTermine','kpLog','kpRegel','kpLeit','kpGeld','kpBuch','kpFlug','wbWochen','wbAntraege','wbRapporte','wbRegeln','wbBuecher','wbVerschiebungen','wbNotizen','wbImporte','hallOfFame','lbMeldungen','lbLaender','lbBeziehungen','lbKonflikte','lbBuendnisse','lpAufgaben','lpLabs','spannen','lernplan','woechentlich','monatsziele','jahresziele','habits','calEvs','deadlines','fussball','nfl','flugshows','miscEvents','fzPakete','bucket','films','orte','countdowns','birthdays','tomorrow'];
 // wplan & track sind hier bewusst NICHT drin — die brauchen einen ECHTEN Tiefen-Merge (siehe
 // mergeWplan/mergeTrack unten), weil ihre Werte pro Woche/Tag komplexe, häufig aktiv bearbeitete
 // Strukturen sind. Ein einfacher Object.assign auf oberster Ebene hätte (und hat!) eine ganze
@@ -3871,7 +3871,7 @@ var SOS_RESET_AREAS={
   lernplan:{label:'Lernplan (Themen, Etappen, Sessions)',special:'lp'},
   aufgaben:{label:'Aufgaben, Deadlines & Kalender',arrays:['lernplan','woechentlich','deadlines','tomorrow','calEvs']},
   ziele:{label:'Ziele & Habits',arrays:['monatsziele','jahresziele','habits']},
-  entertainment:{label:'Entertainment',arrays:['fussball','nfl','flugshows','miscEvents']},
+  entertainment:{label:'Entertainment',arrays:['fussball','nfl','flugshows','miscEvents','fzPakete']},
   bucket:{label:'Bucket List, Filme & Orte',arrays:['bucket','films','orte']},
   arbeit:{label:'Arbeit',nested:'arbeit'},
   liv:{label:'Liv',nested:'livData'}
@@ -5686,6 +5686,7 @@ function ckTimelineSVG(){
     if(b.typ==='fenster'){ it.w=true; extra.push(it); } else blocks.push(it);
   });
   ckFavMatches(td).forEach(function(m){ if(!m.time)return; var s=lpT2M(m.time); if(s>=bis)return; extra.push({s:Math.max(s,von),e:Math.min(s+120,bis),hex:'var(--c-fun)',t:'Match',w:true,tip:m.time+' · '+m.name}); });
+  frzEvFenster(td).concat(frzPkFenster(td)).forEach(function(w){ var s=lpT2M(w.start), e=lpT2M(w.ende); if(s>=bis||e<=von)return; extra.push({s:Math.max(s,von),e:Math.min(e,bis),hex:'var(--c-fun)',t:w.titel,w:true,tip:w.start+' · '+w.titel}); });
   var lanes=function(list){
     list.sort(function(a,b){ return a.s-b.s||a.e-b.e; }); var ends=[];
     list.forEach(function(it){ var k=ends.findIndex(function(e){return e<=it.s;}); if(k<0){ k=ends.length; ends.push(0); } ends[k]=it.e; it.lane=k; });
@@ -8165,7 +8166,7 @@ function entRender(){
     +'<div class="lp-seg ent-tabs" style="margin:12px 0">'+tabs.map(function(t){ return '<button type="button" class="'+(ENT_UI.tab===t[0]?'on':'')+'" data-ent="'+t[0]+'"><i class="ti ti-'+t[2]+'"></i> '+t[1]+'</button>'; }).join('')+'</div>';
   Array.prototype.forEach.call(document.querySelectorAll('#sec-fussball .ent-pane'),function(p){ p.style.display=p.getAttribute('data-pane')===ENT_UI.tab?'':'none'; });
   var fav=document.getElementById('ent-fav'); if(fav){
-    var h='<div class="lp-mu" style="font-size:12px;margin-bottom:10px">Favoriten (🔥), Flugshows und Events der nächsten 3 Wochen. Favoriten erscheinen auch im Cockpit und als Fenster im Wochenplan; der Lernplan plant nie darauf.</div>', last='';
+    var h='<div class="lp-mu" style="font-size:12px;margin-bottom:10px">Die nächsten 3 Wochen. Favoriten (🔥) stehen auch im Wochenplan.</div>', last='';
     if(!items.length)h+='<div class="lp-cd lp-mu" style="font-size:13px">Nichts markiert. Markiere Spiele mit ☆ als Favorit, dann erscheinen sie hier.</div>';
     items.forEach(function(x){ if(x.d!==last){ last=x.d; var dl=daysLeft(x.d); h+='<div class="lp-cap" style="margin:14px 0 6px;color:var(--lp-muted)">'+(dl===0?'HEUTE':dl===1?'MORGEN':lpDayLbl(x.d).toUpperCase()+' '+lpFmtShort(x.d))+'</div>'; } h+=x.h; });
     fav.innerHTML=h;
@@ -8576,7 +8577,9 @@ function ckMatchesHTML(){
   var ok=function(d,t){ return d>=td&&d<=lim&&(d>td||!t||t>=nowHM); };
   (D.fussball||[]).forEach(function(s){ if(s.interesting&&ok(s.date,s.time))items.push({d:s.date,t:s.time||'',titel:mdMask(s.heim)+' – '+mdMask(s.gast),sub:mdMask(s.typ||'Fussball'),ico:'ball-football',col:'var(--c-fun)'}); });
   (D.nfl||[]).forEach(function(s){ if(s.interesting&&ok(s.date,s.time))items.push({d:s.date,t:s.time||'',titel:mdMask(s.heim)+' – '+mdMask(s.gast),sub:mdMask(s.typ||'NFL'),ico:'ball-american-football',col:'var(--c-fun)'}); });
-  (D.miscEvents||[]).forEach(function(e){ if(e.kategorie==='Sport'&&ok(e.date,e.time))items.push({d:e.date,t:e.time||'',titel:e.name,sub:(e.ort||'Sport-Event'),ico:'trophy',col:'var(--c-work)'}); });
+  (D.flugshows||[]).forEach(function(e){ var d=e.bis&&e.date<td?td:e.date; if(e.interesting&&(!e.bis||e.bis>=d)&&ok(d,e.time))items.push({d:d,t:e.time||'',titel:e.name,sub:e.ort||'Flugshow',ico:'plane',col:'var(--c-fun)'}); });
+  for(var fi=0;fi<14;fi++)frzPkFenster(lpAdd(td,fi)).forEach(function(w){ if(ok(w.tag,w.start))items.push({d:w.tag,t:w.start,titel:w.titel,sub:'Paket',ico:'device-tv',col:'var(--c-fun)'}); });
+  (D.miscEvents||[]).forEach(function(e){ if((e.kategorie==='Sport'||e.interesting)&&ok(e.date,e.time))items.push({d:e.date,t:e.time||'',titel:e.name,sub:(e.ort||e.kategorie||'Event'),ico:e.kategorie==='Sport'?'trophy':'ticket',col:'var(--c-work)'}); });
   ckF1List().forEach(function(f){ if(ok(f.d,f.t))items.push({d:f.d,t:f.t,titel:'F1 · '+f.n,sub:f.s,ico:f.race?'flag-checkered':'steering-wheel',col:'var(--c-danger)'}); });
   items.sort(function(a,b){ return (a.d+a.t)<(b.d+b.t)?-1:1; });
   var h='<div class="lp-row" style="justify-content:space-between;margin-bottom:10px"><span class="lp-cap"><i class="ti ti-flame"></i> SPORT &amp; MATCHES</span><span class="lp-mu" style="cursor:pointer" data-sos="nav" data-area="freizeit">14 Tage</span></div>';
@@ -27108,7 +27111,7 @@ kcKarteHTML=function(m){ var alt=STO.kand; STO.kand=m.karte&&m.karte.status==='o
 var _kcKarteRun_sto=kcKarteRun;
 kcKarteRun=function(mi){
   STO.kand=[]; var r=_kcKarteRun_sto.apply(this,arguments), K=(kcLoad()[mi]||{}).karte;
-  if(K&&K.items&&K.items.some(function(x){return x.a&&x.a.typ==='thema_neu'&&x.status==='ok';})&&STO.dat.some(function(x){return x.weg;})){ STO.dat=STO.dat.filter(function(x){return !x.weg;}); if(KC.open)kcRender(true); }
+  if(K&&K.items&&K.items.some(function(x){return x.a&&/^(thema|event|spiel)_neu$/.test(x.a.typ)&&x.status==='ok';})&&STO.dat.some(function(x){return x.weg;})){ STO.dat=STO.dat.filter(function(x){return !x.weg;}); if(KC.open)kcRender(true); }
   return r;
 };
 
@@ -27347,6 +27350,210 @@ ckRender=function(){
   '.lgb-f{display:block;font-size:14px;margin-bottom:8px}.lgb-f textarea{display:block;width:100%;box-sizing:border-box;margin-top:6px;font-size:16px;line-height:1.5}.lgb-m2 summary,.lgb-mehr summary{min-height:44px;display:flex;align-items:center;gap:6px;color:var(--lp-muted);font-size:14px;cursor:pointer;list-style:none}.lgb-m2 summary::-webkit-details-marker,.lgb-mehr summary::-webkit-details-marker{display:none}.lgb-mehr{margin-top:10px}.lgb-mehr[open]>summary i{transform:rotate(180deg)}.lgb-ge{padding:8px 0;border-top:1px solid var(--lp-border);font-size:14px;overflow-wrap:anywhere}.lgb-ge small{display:block;font-size:12px;color:var(--lp-muted)}',
   '#lgb-ck{width:100%;min-height:50px;display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:0 14px;border:1px solid var(--lp-border);border-radius:14px;background:var(--lp-card);color:var(--lp-text);font:14px var(--sans);text-align:left;cursor:pointer}#lgb-ck span{flex:1}#lgb-ck i{color:var(--c-accent);font-size:18px}'
   ].join('\n'); document.head.appendChild(st); })();
+
+
+// ═══════════════════════════════════════════════════════════
+// FREIZEIT PLUS (Präfix frz) — Events als Favorit im Wochenplan, Pakete (alle Partien eines Wettbewerbs als ein Fenster pro Anpfiff),
+// Hervorheben ohne Favorit (s.hervor), wo es läuft (s.sender, sonst p.sender), Listen an Claude geben.
+// Fenster-Ids: «md:ev:<Event>@<Tag>» und «md:pk:<Paket>@<Tag>@<Zeit>».
+// ═══════════════════════════════════════════════════════════
+SY_LIST_LABEL.fzPakete='Freizeit-Pakete';
+var FRZ_SENDER=['Sky','blue Sport','DAZN','SRF','Stream'], FRZ_ART=[['flugshow','Flugshow'],['sport','Sport'],['konzert','Konzert'],['kino','Kino-Premiere'],['sonstiges','Sonstiges']];
+function frzPakete(){ if(!Array.isArray(D.fzPakete))D.fzPakete=[]; return D.fzPakete; }
+function frzPaket(id){ return frzPakete().find(function(p){return p.id===id;}); }
+function frzIn(p,s){ var a=dpNorm(p.name), b=dpNorm(s.typ); return !!a&&!!b&&(b===a||(' '+b+' ').indexOf(' '+a+' ')>=0)&&(p.sport==='nfl')===mdIsNfl(s); }
+function frzPkVon(s){ return frzPakete().find(function(p){return frzIn(p,s);})||null; }
+function frzSender(s){ var p; return s.sender||((p=frzPkVon(s))&&p.sender)||''; }
+function frzSpiele(p,von,bis){ return (p.sport==='nfl'?D.nfl||[]:D.fussball||[]).filter(function(s){ return s.date>=von&&(!bis||s.date<=bis)&&frzIn(p,s); }).sort(function(a,b){ return (a.date+(a.time||'99')).localeCompare(b.date+(b.time||'99'))||(b.hervor?1:0)-(a.hervor?1:0); }); }
+function frzEv(id){ var f=kcFzFind(id,['miscEvents','flugshows']); return f?f.o:null; }
+function frzEvEnde(e){ var s=lpT2M(e.time), z=e.ende?lpT2M(e.ende):0; return wpM2T(z>s?z:Math.min(1439,s+((D.flugshows||[]).indexOf(e)>=0?240:120))); }
+function frzNeu(){ saveD(); try{ renderFlugshows(); renderMiscEvents(); }catch(e){} try{ mdRender(); }catch(e){} try{ entRender(); }catch(e){} try{ wpRender(); ckRender(); }catch(e){} }
+
+// ── Fenster im Wochenplan ──
+function frzEvFenster(d){
+  return (D.miscEvents||[]).concat(D.flugshows||[]).filter(function(e){ return e&&e.interesting&&e.time&&e.date<=d&&(e.bis||e.date)>=d&&!wpFindByQuelle('match:ev:'+e.id+'@'+d); }).map(function(e){ return {id:'md:ev:'+e.id+'@'+d,tag:d,start:e.time,ende:frzEvEnde(e),titel:e.name+(e.ort?' · '+e.ort:''),kategorie:'freizeit',typ:'fenster',status:'offen'}; });
+}
+function frzPkTitel(p,t,l){ var x=p.sender, h=l.filter(function(s){return s.hervor;}).map(function(s){ return mdName(s)+(s.sender&&s.sender!==x?' ('+s.sender+')':''); }); return p.name+' '+t+' Partien'+(h.length?': '+h.join(', '):'')+(x?' · '+x:''); }
+function frzPkFenster(d){
+  var out=[]; frzPakete().forEach(function(p){ if(p.an===false)return; var g={};
+    frzSpiele(p,d,d).forEach(function(s){ if(s.time&&!s.interesting)(g[s.time]=g[s.time]||[]).push(s); });
+    Object.keys(g).sort().forEach(function(t){ var id=p.id+'@'+d+'@'+t; if((p.aus||[]).indexOf(d+'@'+t)>=0||wpFindByQuelle('match:pk:'+id))return; var a=t, lo=mdLokal(d,t); if(lo&&!lo.tagVerschoben)a=lo.zeit;
+      out.push({id:'md:pk:'+id,tag:d,start:a,ende:wpM2T(Math.min(1439,lpT2M(a)+(p.sport==='nfl'?200:125))),titel:frzPkTitel(p,t,g[t]),kategorie:'freizeit',typ:'fenster',status:'offen'}); }); });
+  return out;
+}
+var _mdWindows_frz=mdWindows;
+mdWindows=function(d){
+  var pk=frzPkFenster(d), l=_mdWindows_frz(d).filter(function(w){ var s=String(w.id).indexOf('md:')===0&&mdFind(w.id.slice(3)); if(!s)return true; var x=frzSender(s), p; if(!s.interesting&&(p=frzPkVon(s))&&p.an!==false)return false; if(x)w.titel+=' · '+x; return true; });
+  return l.concat(pk,frzEvFenster(d));
+};
+// Automatische Vorschläge legen nichts auf ein Favoriten-Event
+var _lnOccupied_frz=lnOccupied;
+lnOccupied=function(d){ var o=_lnOccupied_frz(d); frzEvFenster(d).forEach(function(w){ o.push([lpT2M(w.start),lpT2M(w.ende)]); }); return o; };
+
+// ── Dialoge ──
+function frzZu(){ var m=document.getElementById('frz-dlg'); if(m)m.remove(); }
+function frzBtn(a,t,x,k){ return '<button type="button" class="lp-btn '+(k||'gray')+'" data-frz="'+a+'"'+(x||'')+'>'+t+'</button>'; }
+var _exMatchDlg_frz=exMatchDlg;
+exMatchDlg=function(mid){
+  mid=String(mid); var t=mid.slice(3).split('@');
+  if(mid.indexOf('ev:')===0){ var e=frzEv(t[0]); if(!e)return; var i=' data-id="'+lpEsc(e.id)+'" data-d="'+lpEsc(t[1])+'"';
+    return syModal('frz-dlg','<div class="lp-cap">EVENT IM WOCHENPLAN</div><div class="frz-gr">'+lpEsc(e.name)+'</div><div class="lp-mu" style="font-size:13px;margin-bottom:14px">'+lpEsc(frzWann(e)+(e.ort?' · '+e.ort:''))+(e.notes?'<br>'+lpEsc(e.notes):'')+'</div><div class="frz-kn">'+frzBtn('ev-fest','Fest einplanen',i,'fill')+frzBtn('ev-edit','Bearbeiten',i)+frzBtn('ev-fav','Aus dem Plan nehmen',i)+frzBtn('zu','Schliessen')+'</div>'); }
+  if(mid.indexOf('pk:')===0)return frzPkSlot(t[0],t[1],t[2]);
+  _exMatchDlg_frz(mid);
+  var s=mdFind(mid), c=document.querySelector('#ex-md .lp-seg'); if(s&&c)c.insertAdjacentHTML('beforebegin','<div style="margin-bottom:10px">'+frzSenderChip(s)+'</div>');
+};
+function frzWann(e){ return lpDayLbl(e.date)+' '+lpFmt(e.date)+(e.bis&&e.bis>e.date?' bis '+lpFmt(e.bis):'')+(e.time?' · '+e.time+(e.ende?'–'+e.ende:''):''); }
+function frzSenderChip(s){ var x=frzSender(s); return '<button type="button" class="frz-c'+(x?' an':'')+'" data-frz="send" data-id="'+lpEsc(s.id)+'"><i class="ti ti-device-tv"></i> '+(x?lpEsc(x):'Wo läuft es?')+'</button>'; }
+function frzHervorChip(s){ return '<button type="button" class="frz-c'+(s.hervor?' an':'')+'" data-frz="hervor" data-id="'+lpEsc(s.id)+'" aria-pressed="'+!!s.hervor+'"><i class="ti ti-highlight"></i> '+(s.hervor?'Hervorgehoben':'Hervorheben')+'</button>'; }
+function frzZeile(s){ return '<div class="frz-z'+(s.hervor?' hv':'')+'"><div class="frz-n"><b>'+lpEsc(mdName(s))+'</b><small>'+lpEsc(lpDayLbl(s.date)+' '+lpFmtShort(s.date)+(s.time?' · '+s.time:' · Zeit offen'))+(s.interesting?' · Favorit':'')+'</small></div><div class="frz-cs">'+(s.interesting?'':frzHervorChip(s))+frzSenderChip(s)+'</div></div>'; }
+function frzPkSlot(pid,d,t){
+  var p=frzPaket(pid); if(!p)return; FRZ.zurueck=[pid,d,t]; var i=' data-id="'+lpEsc(pid)+'" data-d="'+lpEsc(d)+'" data-t="'+lpEsc(t)+'"';
+  syModal('frz-dlg','<div class="lp-cap">'+lpEsc(lpDayLbl(d)+' '+lpFmt(d))+'</div><div class="frz-gr">'+lpEsc(p.name)+' '+t+'</div>'+frzSpiele(p,d,d).filter(function(s){return s.time===t;}).map(frzZeile).join('')+'<div class="frz-kn">'+frzBtn('pk-fest','Fest einplanen',i,'fill')+frzBtn('pk-auf','Paket öffnen',i)+frzBtn('pk-aus','Aus dem Plan nehmen',i)+frzBtn('zu','Schliessen')+'</div>');
+}
+var FRZ={zurueck:null};
+function frzPkDlg(pid){
+  var p=pid?frzPaket(pid):null, td=today(); FRZ.zurueck=p?[pid]:null;
+  if(!p)return syModal('frz-dlg','<div class="lp-cap">NEUES PAKET</div><div class="lp-mu" style="font-size:13px;margin:6px 0 12px">Alle Partien eines Wettbewerbs stehen als ein Fenster im Wochenplan.</div><div class="af-form"><label>Wettbewerb<input class="lp-in" id="frz-pn" list="frz-pl" placeholder="z. B. Champions League" maxlength="60"><datalist id="frz-pl"><option value="Champions League"><option value="Sunday Night Football"><option value="Monday Night Football"><option value="Premier League"></datalist></label><label>Sport<select class="lp-in" id="frz-ps"><option value="fussball">Fussball</option><option value="nfl">NFL</option></select></label><label>Wo läuft es meistens? (freiwillig)<input class="lp-in" id="frz-px" list="frz-sl" maxlength="40">'+frzSl()+'</label></div><div class="frz-kn">'+frzBtn('pk-neu-ok','Anlegen','','fill')+frzBtn('zu','Abbrechen')+'</div>');
+  var l=frzSpiele(p,td), id=' data-id="'+lpEsc(p.id)+'"', aus=(p.aus||[]).filter(function(x){return x.slice(0,10)>=td;});
+  syModal('frz-dlg','<div class="lp-row" style="justify-content:space-between;align-items:center;gap:10px"><div><div class="lp-cap">PAKET</div><div class="frz-gr" style="margin:2px 0">'+lpEsc(p.name)+'</div></div><label class="lp-row" style="gap:8px;font-size:13px">Im Plan<button type="button" class="lp-sw'+(p.an===false?'':' on')+'" data-frz="pk-an"'+id+' aria-label="Im Wochenplan zeigen"><i></i></button></label></div>'
+    +'<div class="af-form" style="padding:8px 0 4px"><label>Läuft meistens auf<input class="lp-in" id="frz-psend" data-id="'+lpEsc(p.id)+'" list="frz-sl" value="'+lpEsc(p.sender||'')+'" placeholder="z. B. blue Sport" maxlength="40">'+frzSl()+'</label></div>'
+    +(aus.length?'<div style="margin-bottom:8px">'+frzBtn('pk-doch',aus.length+(aus.length===1?' ausgeblendetes Fenster':' ausgeblendete Fenster')+' wieder zeigen',id)+'</div>':'')
+    +(l.length?l.slice(0,60).map(frzZeile).join(''):'<div class="lp-mu" style="font-size:13px;margin:6px 0 10px">Noch keine kommenden Partien mit Wettbewerb «'+lpEsc(p.name)+'».</div>')
+    +'<details class="frz-de"'+(l.length?'':' open')+'><summary>Partien eintragen</summary><div class="af-form"><div class="lp-row" style="gap:8px;flex-wrap:wrap"><input class="lp-in" type="date" id="frz-md" value="'+(l.length?l[l.length-1].date:'')+'" aria-label="Datum"><input class="lp-in lp-mono" type="time" id="frz-mt" value="'+(l.length&&l[l.length-1].time||'')+'" aria-label="Anpfiff"></div><label>Eine Partie pro Zeile, Teams mit Bindestrich<textarea class="lp-in" id="frz-ml" rows="4" placeholder="Team A - Team B&#10;Team C - Team D"></textarea></label>'+frzBtn('pk-sp','Eintragen',id,'fill')+'</div></details>'
+    +'<div class="frz-kn">'+frzBtn('pk-weg','Paket löschen',id,'danger')+frzBtn('zu','Fertig')+'</div>');
+}
+function frzSl(){ return '<datalist id="frz-sl">'+FRZ_SENDER.map(function(x){return '<option value="'+x+'">';}).join('')+'</datalist>'; }
+function frzSendDlg(id){
+  var s=mdFind(id), p=s&&frzPkVon(s); if(!s)return; var i=' data-id="'+lpEsc(id)+'"';
+  syModal('frz-dlg','<div class="lp-cap">WO LÄUFT ES?</div><div class="frz-gr">'+lpEsc(mdName(s))+'</div><div class="frz-cs" style="margin:8px 0 12px">'+FRZ_SENDER.map(function(x){ return '<button type="button" class="frz-c'+(s.sender===x?' an':'')+'" data-frz="send-w" data-v="'+x+'"'+i+'>'+x+'</button>'; }).join('')+'</div><div class="lp-row" style="gap:8px"><input class="lp-in" id="frz-sf" value="'+(s.sender&&FRZ_SENDER.indexOf(s.sender)<0?lpEsc(s.sender):'')+'" placeholder="Anderes" maxlength="40" style="flex:1;min-width:0;min-height:44px">'+frzBtn('send-f','Speichern',i,'fill')+'</div>'+(p&&p.sender?'<div class="lp-mu" style="font-size:12px;margin-top:8px">Ohne eigene Angabe gilt «'+lpEsc(p.sender)+'» aus dem Paket.</div>':'')+'<div class="frz-kn">'+(s.sender?frzBtn('send-w','Angabe entfernen',i+' data-v=""'):'')+frzBtn('zurueck','Schliessen')+'</div>');
+}
+function frzZurueck(){ var z=FRZ.zurueck, o=document.getElementById('frz-dlg'); if(!o)return; if(!z)return frzZu(); if(z.length===1)frzPkDlg(z[0]); else frzPkSlot(z[0],z[1],z[2]); }
+function frzEvDlg(id,hinweis){
+  var e=id?frzEv(id):null, v=function(k){ return lpEsc(e&&e[k]!=null?e[k]:''); };
+  syModal('frz-dlg','<div class="lp-cap">'+(e?'EVENT BEARBEITEN':'NEUES EVENT')+'</div>'+(hinweis?'<div style="font-size:14px;margin-top:8px">'+hinweis+'</div>':'')+'<div class="af-form" style="margin-top:8px"><label>Name<input class="lp-in" id="frz-en" value="'+v('name')+'" maxlength="160"></label>'
+    +(e?'':'<label>Art<select class="lp-in" id="frz-ea">'+FRZ_ART.map(function(a){return '<option value="'+a[0]+'">'+a[1]+'</option>';}).join('')+'</select></label>')
+    +'<div class="frz-2"><label>Datum<input class="lp-in" type="date" id="frz-ed" value="'+v('date')+'"></label><label>Bis (mehrere Tage)<input class="lp-in" type="date" id="frz-eb" value="'+v('bis')+'"></label><label>Beginn<input class="lp-in" type="time" id="frz-et" value="'+v('time')+'"></label><label>Ende<input class="lp-in" type="time" id="frz-ez" value="'+v('ende')+'"></label></div>'
+    +'<label>Ort<input class="lp-in" id="frz-eo" value="'+v('ort')+'" maxlength="120"></label><label>Notiz<input class="lp-in" id="frz-ei" value="'+v('notes')+'" maxlength="300"></label><label class="af-ck"><input type="checkbox" id="frz-ef"'+(!e||e.interesting||hinweis?' checked':'')+'> Favorit, im Wochenplan zeigen</label></div><div class="frz-kn">'+frzBtn('ev-ok','Speichern',' data-id="'+lpEsc(id||'')+'"','fill')+frzBtn('zu','Abbrechen')+'</div>');
+}
+function frzEvOk(id){
+  var g=function(i){ var x=document.getElementById(i); return x?x.value.trim():''; }, n=g('frz-en'), d=g('frz-ed'), b=g('frz-eb'), t=g('frz-et'), z=g('frz-ez'), f=document.getElementById('frz-ef').checked;
+  if(!n||!d)return showToast('Name und Datum fehlen noch.'); if(b&&b<d)return showToast('«Bis» liegt vor dem Datum.'); if(z&&(!t||z<=t))return showToast('Das Ende muss nach dem Beginn liegen.'); if(f&&!t)return showToast('Für den Wochenplan braucht es einen Beginn.');
+  var o={name:n,date:d,bis:b>d?b:'',time:t,ende:z,ort:g('frz-eo'),notes:g('frz-ei'),interesting:f,ts:Date.now(),updatedAt:Date.now()}, e=id&&frzEv(id);
+  if(e)Object.assign(e,o); else { var a=g('frz-ea'); o.id=uid(); if(a!=='flugshow')o.kategorie=KC_FZ_ART[a]; kcFzListe(a==='flugshow'?'flugshows':'miscEvents'); dpHookAlle(); D[a==='flugshow'?'flugshows':'miscEvents'].push(o); }
+  frzZu(); frzNeu(); showToast('Event gespeichert ✓','ok');
+}
+
+// ── Karten ──
+var _eventCardHTML_frz=eventCardHTML;
+eventCardHTML=function(ev,icon,delFn){
+  var h=_eventCardHTML_frz.apply(this,arguments), i=' data-id="'+lpEsc(ev.id)+'"';
+  h=h.replace('<span class="en-ico">','<button type="button" class="en-star'+(ev.interesting?' on':'')+'" data-frz="ev-fav"'+i+' aria-pressed="'+!!ev.interesting+'" title="Favorit (erscheint im Wochenplan)"><i class="ti ti-'+(ev.interesting?'flame':'star')+'"></i></button><span class="en-ico">').replace('<button type="button" class="lp-x" onclick="','<button type="button" class="lp-x" data-frz="ev-edit"'+i+' title="Bearbeiten"><i class="ti ti-pencil"></i></button><button type="button" class="lp-x" onclick="');
+  if(ev.interesting)h=h.replace('class="en-g','class="en-g fav'); if(ev.bis&&ev.bis>ev.date)h=h.replace('<small>'+lpFmt(ev.date),'<small>'+lpFmtShort(ev.date)+'–'+lpFmt(ev.bis)); return h;
+};
+var _gameCardHTML_frz=gameCardHTML;
+gameCardHTML=function(s){
+  var h=_gameCardHTML_frz.apply(this,arguments); if(s.date<today())return h; var z='<div class="frz-cs" style="margin-top:8px">'+frzSenderChip(s)+(!s.interesting&&frzPkVon(s)?frzHervorChip(s):'')+'</div>', i=h.indexOf('<div class="md-tipp">'); if(i<0)i=h.lastIndexOf('</div>'); h=h.slice(0,i)+z+h.slice(i); return s.hervor?h.replace('class="en-g','class="en-g frz-hv'):h;
+};
+var _entRender_frz=entRender;
+entRender=function(){
+  _entRender_frz.apply(this,arguments); try{ var f=document.getElementById('ent-fav'); if(!f)return; var td=today(), P=frzPakete(), h='<div class="frz-top"><button type="button" class="lp-btn fill" data-frz="claude"><i class="ti ti-sparkles"></i> Liste an Claude</button><button type="button" class="lp-btn gray" data-frz="ev-neu">+ Event</button><button type="button" class="lp-btn gray" data-frz="pk-neu">+ Paket</button></div>';
+    if(P.length)h+='<div class="lp-cd frz-pk"><div class="af-h">Pakete</div>'+P.map(function(p){ var l=frzSpiele(p,td), n=l[0]; return '<button type="button" class="af-kopf" data-frz="pk-auf" data-id="'+lpEsc(p.id)+'"><span><b>'+lpEsc(p.name)+'</b><small>'+(p.an===false?'nicht im Plan · ':'')+(n?l.length+(l.length===1?' Partie':' Partien')+' · nächste '+lpDayLbl(n.date)+' '+lpFmtShort(n.date)+(n.time?' '+n.time:''):'noch keine Partien')+(p.sender?' · '+lpEsc(p.sender):'')+'</small></span><i class="ti ti-chevron-right"></i></button>'; }).join('')+'</div>';
+    f.insertAdjacentHTML('afterbegin',h); }catch(e){ console.error(e); }
+};
+
+// ── Aktionen ──
+document.addEventListener('click',function(ev){
+  if(ev.target.id==='frz-dlg')return frzZu(); var el=ev.target.closest&&ev.target.closest('[data-frz]'); if(!el)return; ev.preventDefault(); ev.stopPropagation();
+  var a=el.getAttribute('data-frz'), id=el.getAttribute('data-id'), d=el.getAttribute('data-d'), t=el.getAttribute('data-t'), g=function(i){ var x=document.getElementById(i); return x?x.value.trim():''; }, p=id&&frzPaket(id), s=id&&mdFind(id), e, x, b;
+  var neu=function(o){ o.ts=Date.now(); o.updatedAt=Date.now(); frzNeu(); };
+  switch(a){
+    case 'zu': return frzZu();
+    case 'zurueck': return frzZurueck();
+    case 'claude': return frzClaude();
+    case 'ev-neu': return frzEvDlg(null);
+    case 'ev-edit': return frzEvDlg(id);
+    case 'ev-ok': return frzEvOk(id);
+    case 'ev-fav': e=frzEv(id); if(!e)return; if(!e.interesting&&!e.time)return frzEvDlg(id,'Wann beginnt es? Dann steht es im Wochenplan.'); e.interesting=!e.interesting; frzZu(); neu(e); return pdUndoPush(e.interesting?'«'+e.name+'» steht im Wochenplan':'«'+e.name+'» ist kein Favorit mehr',function(){ e=frzEv(id); if(e){ e.interesting=!e.interesting; neu(e); } });
+    case 'ev-fest': e=frzEv(id); x=e&&frzEvFenster(d).find(function(w){return w.id==='md:ev:'+id+'@'+d;}); if(!x)return; b=frzFest(x,'match:ev:'+id+'@'+d,e.notes); return b;
+    case 'pk-fest': x=frzPkFenster(d).find(function(w){return w.id==='md:pk:'+id+'@'+d+'@'+t;}); if(!x)return; return frzFest(x,'match:pk:'+id+'@'+d+'@'+t,frzSpiele(p,d,d).filter(function(y){return y.time===t;}).map(mdName).join(', ').slice(0,300));
+    case 'pk-aus': if(!p)return; p.aus=(p.aus||[]).filter(function(y){return y.slice(0,10)>=lpAdd(today(),-7);}).concat(d+'@'+t); frzZu(); neu(p); return pdUndoPush('Aus dem Plan genommen',function(){ p=frzPaket(id); if(p){ p.aus=(p.aus||[]).filter(function(y){return y!==d+'@'+t;}); neu(p); } });
+    case 'pk-doch': p.aus=[]; neu(p); return frzPkDlg(id);
+    case 'pk-an': p.an=p.an===false; neu(p); return frzPkDlg(id);
+    case 'pk-auf': return frzPkDlg(id);
+    case 'pk-neu': return frzPkDlg(null);
+    case 'pk-neu-ok': x=g('frz-pn'); if(!x)return showToast('Welcher Wettbewerb?'); b=frzPkAnlegen(x,g('frz-ps'),g('frz-px')); frzNeu(); return frzPkDlg(b.id);
+    case 'pk-weg': if(!p)return; x=pdSnap(p); markDeleted(id); D.fzPakete=frzPakete().filter(function(y){return y.id!==id;}); frzZu(); frzNeu(); return pdUndoPush('Paket gelöscht, die Partien bleiben',function(){ x.id=uid(); x.ts=x.updatedAt=Date.now(); frzPakete().push(x); frzNeu(); });
+    case 'pk-sp': return frzPartien(p);
+    case 'hervor': if(!s)return; s.hervor=!s.hervor; neu(s); return frzZurueck();
+    case 'send': if(!document.getElementById('frz-dlg'))FRZ.zurueck=null; x=document.getElementById('ex-md'); if(x)x.remove(); return frzSendDlg(id);
+    case 'send-w': case 'send-f': x=a==='send-w'?el.getAttribute('data-v'):g('frz-sf'); if(!s)return; if(x)s.sender=x; else delete s.sender; neu(s); return frzZurueck();
+  }
+},true);
+document.addEventListener('change',function(ev){ var t=ev.target; if(!t||t.id!=='frz-psend')return; var p=frzPaket(t.getAttribute('data-id')); if(!p)return; p.sender=t.value.trim(); p.ts=p.updatedAt=Date.now(); frzNeu(); });
+function frzPkAnlegen(name,sport,sender){ var n=String(name).trim().slice(0,60), sp=sport==='nfl'?'nfl':'fussball', ex=frzPakete().find(function(p){ return dpNorm(p.name)===dpNorm(n)&&p.sport===sp; }); if(ex)return ex; ex={id:uid(),name:n,sport:sp,sender:String(sender||'').slice(0,40),an:true,aus:[],ts:Date.now(),updatedAt:Date.now()}; frzPakete().push(ex); return ex; }
+function frzPartien(p){
+  var d=document.getElementById('frz-md').value, t=document.getElementById('frz-mt').value, L=wpItemsFromText(document.getElementById('frz-ml').value), n=0, nicht=[]; if(!d||!t)return showToast('Datum und Anpfiff fehlen noch.'); if(!L.length)return showToast('Bitte mindestens eine Partie eintragen.');
+  var k=p.sport==='nfl'?'nfl':'fussball', arr=(kcFzListe(k),dpHookAlle(),D[k]), v0=arr.length;
+  L.forEach(function(z){ var m=/^(.+?)\s+(?:[-–—]|vs\.?|gegen|@)\s+(.+)$/i.exec(z); if(!m)return nicht.push(z); arr.push({id:uid(),heim:m[1].trim().slice(0,80),gast:m[2].trim().slice(0,80),date:d,time:t,typ:p.name,ort:'',ts:Date.now(),updatedAt:Date.now()}); }); n=arr.length-v0;
+  frzNeu(); frzPkDlg(p.id); if(nicht.length){ var ta=document.getElementById('frz-ml'); ta.value=nicht.join('\n'); ta.closest('details').open=true; } showToast(n+(n===1?' Partie':' Partien')+' eingetragen'+(nicht.length?', '+nicht.length+' nicht lesbar':''),n?'ok':undefined);
+}
+function frzFest(w,q,notiz){ var b=wpNew({tag:w.tag,start:w.start,ende:w.ende,titel:w.titel.slice(0,120),kategorie:'freizeit',typ:'aufgabe',quelle:q}); b.bereich='frei'; if(notiz)b.notiz=notiz; wpAdd(b); saveD(); frzZu(); try{ wpRender(); }catch(e){} wpEditor(b.id); showToast('Fest eingeplant: jetzt ein normaler Block.','ok'); }
+
+// ── Claude: Listen lesen, Events, Pakete, Sender ──
+function frzClaude(){ KC.open=true; kcRender(); var i=document.getElementById('kc-in'); if(!i)return; if(!i.value.trim())i.value='Trag diese Liste in meine Freizeit ein:\n'; i.focus(); try{ i.setSelectionRange(i.value.length,i.value.length); }catch(e){} }
+var _kcAendPrompt_frz=kcAendPrompt;
+kcAendPrompt=function(){ var p=_kcAendPrompt_frz(); if(!kcDaten().freizeit)return p; return p+'\n\nFREIZEIT-LISTEN: Der Nutzer kann Listen mit Spielen, Airshows, Konzerten usw. einfügen oder als PDF/Foto anhängen. Das ist kein Lernstoff: Lege daraus event_neu und spiel_neu an, alles in einem Block. Nimm Namen, Daten und Zeiten nur aus der Liste, ergänze nichts aus eigenem Wissen; fehlt das Jahr oder ist etwas unklar, frag. Fehlt die Uhrzeit, lass zeit weg.\nZusätzliche Felder:\n- event_neu, event_aendern: favorit (true = steht im Wochenplan, braucht zeit), ende (HH:MM), bis (JJJJ-MM-TT, letzter Tag bei mehreren Tagen)\n- spiel_neu, spiel_aendern: sender (z. B. "Sky", "blue Sport", "Stream"; nur wenn er es sagt oder es in der Liste steht), hervorheben (true/false, ohne Favorit)\n- paket_neu: name (= Wettbewerb), sport (fussball oder nfl); freiwillig sender. Ein Paket zeigt alle Partien, deren wettbewerb so heisst, als ein Fenster pro Anpfiff im Wochenplan. Bei vielen Partien eines Wettbewerbs schlägst du ein Paket vor statt lauter Favoriten; der wettbewerb der Partien muss den Paketnamen enthalten.\nBestehende Pakete: '+(frzPakete().map(function(x){return x.name+' ('+x.sport+')';}).join(', ')||'keine')+'. Als Favorit markierst du nur, was er verlangt.'; };
+function frzExtra(a,o,cur){
+  var t=[], ev=/^event/.test(a.typ);
+  if(ev){ if(a.ende&&!kcIsT(a.ende))o.problem=o.problem||'Ende ungültig'; if(a.bis&&(!kcIsD(a.bis)||a.bis<(a.datum||(cur&&cur.date)||'')))o.problem=o.problem||'Enddatum ungültig'; if(a.bis!=null&&a.bis!==(cur&&cur.bis||''))t.push(a.bis&&kcIsD(a.bis)?'bis '+lpFmtShort(a.bis):'ein Tag'); if(a.ende!=null&&a.ende!==(cur&&cur.ende||''))t.push(a.ende?'Ende '+a.ende:'Ende offen');
+    if(typeof a.favorit==='boolean'&&a.favorit!==!!(cur&&cur.interesting)){ if(a.favorit&&!(a.zeit!=null?a.zeit:cur&&cur.time)){ if(cur)o.problem=(!o.problem||o.problem==='ändert nichts')?'für den Wochenplan fehlt die Uhrzeit':o.problem; else o.sub=(o.sub?o.sub+' · ':'')+'ohne Uhrzeit noch nicht im Wochenplan'; } else t.push(a.favorit?'★ im Wochenplan':'kein Favorit mehr'); }
+    if(a.typ==='event_neu'&&(D[a.art==='flugshow'?'flugshows':'miscEvents']||[]).some(function(e){return dpKeyEvent(e)===dpKeyEvent({date:a.datum,name:a.name});}))o.sub=(o.sub?o.sub+' · ':'')+'gibt es schon: wird ergänzt'; }
+  else { if(a.sender!=null&&String(a.sender)!==(cur&&cur.sender||''))t.push(a.sender?'läuft auf '+String(a.sender).slice(0,40):'Sender entfernt'); if(typeof a.hervorheben==='boolean'&&a.hervorheben!==!!(cur&&cur.hervor))t.push(a.hervorheben?'hervorgehoben':'nicht mehr hervorgehoben'); }
+  if(!t.length)return o; if(o.problem==='ändert nichts'){ o.problem=''; o.text=o.text.replace(/keine Änderung$/,t.join(' · ')); } else o.text+=' · '+t.join(' · '); return o;
+}
+var _kcAktInfo_frz=kcAktInfo;
+kcAktInfo=function(a){
+  if(a&&a.typ==='paket_neu'){ var n=String(a.name||'').trim(), o={text:'Neues Paket: '+n+' · '+(a.sport==='nfl'?'NFL':'Fussball')+(a.sender?' · '+a.sender:''),sub:String(a.grund||''),problem:'',loeschen:false}; if(!n)o.problem='Name fehlt'; else if(a.sport!=='fussball'&&a.sport!=='nfl')o.problem='Sportart fehlt (fussball oder nfl)'; else if(frzPakete().some(function(p){return dpNorm(p.name)===dpNorm(n)&&p.sport===a.sport;}))o.problem='Paket gibt es schon'; return o; }
+  var r=_kcAktInfo_frz(a); if(!a||!/^(event|spiel)_(neu|aendern)$/.test(a.typ))return r; var c=/_aendern$/.test(a.typ)?(/^event/.test(a.typ)?frzEv(a.id):mdFind(a.id)):null; if(/_aendern$/.test(a.typ)&&!c)return r; return frzExtra(a,r,c);
+};
+var _kcAktRun_frz=kcAktRun;
+kcAktRun=function(a,days){
+  if(a&&a.typ==='paket_neu'){ var p=frzPkAnlegen(a.name,a.sport,a.sender); return {undo:{typ:'frz_pk',id:p.id}}; }
+  if(!a||!/^(event|spiel)_(neu|aendern)$/.test(a.typ))return _kcAktRun_frz(a,days);
+  var ev=/^event/.test(a.typ), neu=/_neu$/.test(a.typ), such=ev?frzEv:mdFind, alt=null, vor={}; if(neu){ dpHookAlle(); alt=(ev?(D.miscEvents||[]).concat(D.flugshows||[]):(D.fussball||[]).concat(D.nfl||[])).map(function(x){vor[x.id]=1;return x;}).find(function(x){ return ev?dpKeyEvent(x)===dpKeyEvent({date:a.datum,name:a.name}):dpKeyMatch(x)===dpKeyMatch({date:a.datum,heim:a.heim,gast:a.gast,titel:a.titel}); })||null; if(alt)alt=pdSnap(alt); }
+  var r=_kcAktRun_frz(a,days), o=such(neu?(r&&r.undo&&r.undo.id):a.id)||(alt&&such(alt.id)); if(!o)return r;
+  if(ev){ if(a.ende!=null)o.ende=a.ende; if(a.bis!=null)o.bis=a.bis; if(typeof a.favorit==='boolean')o.interesting=a.favorit; } else { if(a.sender!=null){ if(a.sender)o.sender=String(a.sender).slice(0,40); else delete o.sender; } if(typeof a.hervorheben==='boolean')o.hervor=a.hervorheben; }
+  o.ts=o.updatedAt=Date.now(); if(neu&&alt)return {undo:{typ:'frz_alt',snap:alt,ev:ev}}; return r;   // ergänzt statt angelegt: Rückgängig stellt den alten Stand her
+};
+var _kcUndoRun_frz=kcUndoRun;
+kcUndoRun=function(u,days){
+  if(u&&u.typ==='frz_pk'){ markDeleted(u.id); D.fzPakete=frzPakete().filter(function(p){return p.id!==u.id;}); return; }
+  if(u&&u.typ==='frz_alt'){ var o=(u.ev?frzEv:mdFind)(u.snap.id); if(o){ pdRestore(o,u.snap); o.ts=o.updatedAt=Date.now(); } return; }
+  return _kcUndoRun_frz(u,days);
+};
+var _kcNachAenderung_frz=kcNachAenderung;
+kcNachAenderung=function(days){ _kcNachAenderung_frz(days); try{ renderFlugshows(); renderMiscEvents(); entRender(); }catch(e){} };
+var _kcToolRun_frz=kcToolRun;
+kcToolRun=function(name,inp){ var r=_kcToolRun_frz(name,inp); if(name==='listMatches'&&r&&r.spiele){ r.spiele.forEach(function(x){ var s=mdFind(x.id); if(s){ x.sender=frzSender(s)||undefined; x.hervorgehoben=s.hervor||undefined; } }); (r.events||[]).forEach(function(x){ var e=frzEv(x.id); if(e){ x.favorit=!!e.interesting; x.ende=e.ende||undefined; x.bis=e.bis||undefined; } }); r.pakete=frzPakete().map(function(p){return {name:p.name,sport:p.sport,sender:p.sender||undefined};}); } return r; };
+(function(){ var st=document.createElement('style'); st.textContent='.frz-top{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.frz-top .lp-btn{min-height:44px}.frz-pk{padding:12px 16px 4px;margin-bottom:12px}.frz-pk .af-kopf+.af-kopf{border-top:1px solid var(--lp-border)}.frz-gr{font-size:18px;font-weight:500;margin:6px 0 4px;overflow-wrap:anywhere}.frz-kn{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.frz-kn .lp-btn{min-height:44px}.frz-cs{display:flex;flex-wrap:wrap;gap:6px}.frz-c{min-height:36px;padding:0 11px;border:1px solid var(--lp-border);border-radius:10px;background:none;color:var(--lp-muted);font:12px var(--sans);cursor:pointer}.frz-c.an{color:var(--lp-text);border-color:var(--c-accent);background:color-mix(in srgb,var(--c-accent) 16%,transparent)}.frz-z{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 0;border-top:1px solid var(--lp-border)}.frz-n{min-width:0;flex:1 1 180px}.frz-n b{display:block;font-size:15px;font-weight:400;overflow-wrap:anywhere}.frz-z.hv .frz-n b{font-weight:600;color:var(--c-accent)}.frz-n small{font-size:12px;color:var(--lp-muted)}.en-g.frz-hv{border-color:var(--c-accent)}.frz-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.frz-2 .lp-in{width:100%;box-sizing:border-box;min-width:0}.frz-de summary{min-height:44px;display:flex;align-items:center;font-size:14px;color:var(--c-accent);cursor:pointer}'; document.head.appendChild(st); })();
+
+// ── AUFGABEN IN BLOCKFARBEN (Präfix tkf): Arbeit und Uni wie ihre Blockkategorie im Wochenplan, Privat lila (Grün heisst «fertig») ──
+function tkfHex(ber){ return ber==='arbeit'||ber==='uni'?wpKatHex(wpKat(ber)):'#9b6bff'; }
+// Dunkle Blockfarben auf dunklem Grund aufhellen, der Farbton bleibt
+function tkfHell(hex){ var m=/^#(..)(..)(..)$/.exec(hex); if(!m||wpLum(hex)>=90)return hex; var c=[1,2,3].map(function(i){ return parseInt(m[i],16); }), f=255/Math.max(c[0],c[1],c[2],1); return '#'+c.map(function(x){ x=Math.round(x*f); return ('0'+Math.round(x+(255-x)*.25).toString(16)).slice(-2); }).join(''); }
+function tkfStil(ber){ return '--tkf:'+tkfHell(tkfHex(ber)); }
+var _afRow_tkf=afRow;
+afRow=function(t,plan){ return _afRow_tkf(t,plan).replace('<div class="af-row','<div style="'+tkfStil(clBer(t))+'" class="af-row tkf'); };
+var _clBacklog_tkf=clBacklog;
+clBacklog=function(){
+  var r=_clBacklog_tkf.apply(this,arguments); try{ [].forEach.call(document.querySelectorAll('.af-fil [data-af="ber"]'),function(b){ var v=b.getAttribute('data-v'); if(v==='alle'||b.querySelector('.tkf-p'))return; b.insertAdjacentHTML('afterbegin','<i class="tkf-p" style="'+tkfStil(v)+'"></i>'); }); }catch(e){} return r;
+};
+var _wpBlockHTML_tkf=wpBlockHTML;
+wpBlockHTML=function(b,z,now){
+  var h=_wpBlockHTML_tkf.apply(this,arguments); if(!h||!b||!b._tk)return h; var t=clTasks().find(function(x){ return x.id===b._tk; }); if(!t)return h; var c=tkfHex(clBer(t)), l=wpLum(c);
+  return h.replace(/--bc:[^;"]+;--bto:[^;"]+;--btk:[^;"]+/,'--bc:'+c+';--bto:'+(l*.62+wpLum('#0c1a24')*.38>120?'#07121a':'#ffffff')+';--btk:'+(l>150?'#07121a':'#ffffff'));
+};
+(function(){ var st=document.createElement('style'); st.textContent='.af-row.tkf{border:0;border-left:4px solid var(--tkf);border-radius:10px;padding:0 8px 0 12px;margin-top:6px;background:color-mix(in srgb,var(--tkf) 15%,transparent)}.af-row.tkf .af-bx:not(.on){border-color:var(--tkf)}.af-row.tkf.done{background:none}.tkf-p{display:inline-block;width:9px;height:9px;border-radius:3px;background:var(--tkf);margin-right:6px}'; document.head.appendChild(st); })();
 
 
 // ═══════════════════════════════════════════════════════════
