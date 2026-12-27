@@ -26144,9 +26144,9 @@ function afArchivHTML(){
   return h+(L.length>150?'<div class="af-leer">'+(L.length-150)+' ältere sind gespeichert, aber hier nicht aufgeführt.</div>':'')+'</div>';
 }
 clBacklog=wpRenderBacklog=function(){
-  var el=document.getElementById('wp-backlog'); if(!el)return; var a=document.activeElement, fid=a&&el.contains(a)&&a.id, S=[['aufgaben','Aufgaben'],['routinen','Routinen'],['archiv','Archiv']], halt={}; ['af-name','af-s-name','af-rt-name','af-rt-items'].forEach(function(i){ var e=document.getElementById(i); if(e)halt[i]=e.value; });
-  el.innerHTML='<div class="af-top"><div class="lp-row" style="gap:6px;flex-wrap:wrap">'+S.map(function(x){ return '<button type="button" class="sos-tab'+(AF.seite===x[0]?' on':'')+'" data-af="seite" data-v="'+x[0]+'">'+x[1]+'</button>'; }).join('')+'</div><button type="button" class="lp-btn gray" data-af="export"><i class="ti ti-share-2"></i> Export für Claude</button></div>'
-    +(AF.seite==='aufgaben'?'<div class="af-fil">'+[['alle','Alle']].concat(CL_BEREICHE).map(function(b){ return '<button type="button" class="wp-pill'+(AF.ber===b[0]?' on':'')+'" data-af="ber" data-v="'+b[0]+'">'+b[1]+'</button>'; }).join('')+'</div>'+afAufgabenHTML():AF.seite==='routinen'?afRoutinenHTML():afArchivHTML());
+  var el=document.getElementById('wp-backlog'); if(!el)return; var a=document.activeElement, fid=a&&el.contains(a)&&a.id, S=[['aufgaben','Aufgaben'],['routinen','Routinen'],['archiv','Archiv'],['checkpoint','Checkpoint']], halt={}; ['af-name','af-s-name','af-rt-name','af-rt-items'].forEach(function(i){ var e=document.getElementById(i); if(e)halt[i]=e.value; });
+  el.innerHTML='<div class="af-top"><div class="lp-row" style="gap:6px;flex-wrap:wrap">'+S.map(function(x){ return '<button type="button" class="sos-tab'+(AF.seite===x[0]?' on':'')+'" data-af="seite" data-v="'+x[0]+'">'+x[1]+'</button>'; }).join('')+'</div>'+(AF.seite==='checkpoint'?'':'<button type="button" class="lp-btn gray" data-af="export"><i class="ti ti-share-2"></i> Export für Claude</button>')+'</div>'
+    +(AF.seite==='aufgaben'?'<div class="af-fil">'+[['alle','Alle']].concat(CL_BEREICHE).map(function(b){ return '<button type="button" class="wp-pill'+(AF.ber===b[0]?' on':'')+'" data-af="ber" data-v="'+b[0]+'">'+b[1]+'</button>'; }).join('')+'</div>'+afAufgabenHTML():AF.seite==='routinen'?afRoutinenHTML():AF.seite==='checkpoint'?cpxHTML():afArchivHTML());
   if(AF.halt){ Object.keys(halt).forEach(function(i){ var e=document.getElementById(i); if(e)e.value=halt[i]; }); } AF.halt=true;
   if(fid){ var f=document.getElementById(fid); if(f)f.focus(); }
 };
@@ -28022,6 +28022,194 @@ var _afOffen_cka=afOffen;
 afOffen=function(){ return _afOffen_cka().filter(function(t){ return !afIstPruefung(t); }); };
 var _stNebenTasks_cka=stNebenTasks;
 stNebenTasks=function(){ return _stNebenTasks_cka().filter(function(t){ return !afIstPruefung(t); }); };
+
+// ═══════════════════════════════════════════════════════════
+// CHECKPOINT ALS SEITE (Präfix cpx): Aufgaben › Checkpoint. Exportiert die Woche als Textdatei für Claude und ersetzt den Dialog mit 6 Schritten.
+// Gelesen wird nur. Reflexion und Serie laufen weiter über D.checkpoints und cpFinish, der Entwurf liegt pro Woche in localStorage.
+// Nie in der Datei: Schlüssel, Zugangsdaten, D.livData und Notizen in Liv-Blöcken.
+// ═══════════════════════════════════════════════════════════
+var CPX={mon:''};
+cpState=function(mon){
+  var s=null; try{ s=JSON.parse(localStorage.getItem(CP_KEY+':'+mon)||'null'); if(!s){ s=JSON.parse(localStorage.getItem(CP_KEY)||'null'); if(s&&s.mon!==mon)s=null; } }catch(e){}
+  return s&&s.mon===mon?s:{mon:mon,step:1,gut:'',schlecht:'',anders:'',prevOk:null};
+};
+cpSave=function(s){ try{ localStorage.setItem(CP_KEY+':'+s.mon,JSON.stringify(s)); }catch(e){} };
+cpClear=function(){ try{ localStorage.removeItem(CP_KEY); Object.keys(localStorage).forEach(function(k){ if(k.indexOf(CP_KEY+':')===0&&k.slice(CP_KEY.length+1)<=cpWindow().mon)localStorage.removeItem(k); }); }catch(e){} };
+function cpxMon(){ var d=lpMonday(today()); return CPX.mon===d||CPX.mon===lpAdd(d,-7)?CPX.mon:cpWindow().mon; }
+function cpxDa(){ var s=document.getElementById('sec-aufgaben'); return AF.seite==='checkpoint'&&!!s&&s.style.display!=='none'; }
+function cpxRefl(mon){ var c=cpEnsure().find(function(x){ return x.mon===mon; }); return c?(c.reflexion||{}):cpState(mon); }
+
+// ═══════════════ Die Datei ═══════════════
+function cpxS(x){ return String(x==null?'':x).replace(/\s+/g,' ').trim(); }
+function cpxH(x){ return nrF(x,1)+' h'; }
+function cpxTag(d){ return lpDayLbl(d)+' '+lpFmt(d); }
+function cpxBlock(b,d){
+  var R=b._real||b, jetzt=d>today()||(d===today()&&lpT2M(b.ende)>stNow()), l=pkItems(R), o=l.filter(function(c){ return !c.done; }), i=[], bew=b.typ==='aufgabe'||b.typ==='fix', liv=lvIsLiv(R)||R.kategorie==='liv';
+  if(b.typ==='belohnung')i.push('Belohnung'); else if(b.typ==='vorschlag')i.push('nur Vorschlag'); else if(b.typ==='fenster')i.push('optional'); else if(bew)i.push(R.status==='verschoben'?'verschoben'+(R.verschobenNach?' auf '+lpFmt(R.verschobenNach):''):R.status==='offen'||!R.status?(jetzt?'geplant':'nicht bewertet'):{ok:'erledigt',teil:'teilweise',nein:'nicht gemacht'}[R.status]||R.status);
+  i.push(cpxS(wpKat(R.kategorie).name)); if(R.lage==='parallel'||R.lage==='unterbruch')i.push(R.lage==='parallel'?'parallel':'Unterbruch');
+  if(l.length)i.push(jetzt&&o.length===l.length?l.length+(l.length===1?' Punkt':' Punkte')+(R.kategorie==='routine'||liv?'':': '+l.map(function(c){ return cpxS(c.text); }).join('; ')):'Punkte '+(l.length-o.length)+'/'+l.length+(o.length&&!liv?', offen: '+o.map(function(c){ return cpxS(c.text); }).join('; '):''));
+  if(R.daten&&R.daten.minuten)i.push(R.daten.minuten+' Min'); if(R.notiz&&!liv)i.push('Notiz: '+cpxS(R.notiz));
+  return '- '+b.start+'–'+b.ende+' '+cpxS(R.titel||wpKat(R.kategorie).name)+' · '+i.join(' · ');
+}
+function cpxPlan(T,von,bis){ for(var d=von;d<=bis;d=lpAdd(d,1)){ var L=wpDayList(d).slice().sort(function(a,b){ return a.start<b.start?-1:a.start>b.start?1:0; }); T.push('','### '+cpxTag(d)); if(!L.length)T.push('- nichts geplant'); L.forEach(function(b){ T.push(cpxBlock(b,d)); }); } }
+var CPX_DT=[['steps','Schritte',''],['screentime','Bildschirmzeit',' Min'],['pages','Seiten gelesen',''],['pushups','Pushups',''],['energie','Energie',''],['wohl','Wohlbefinden',''],['fokus','Fokus',''],['stress','Stress',''],['drinks','Alkohol',''],['snus','Snus',''],['porn','Pornos','']];
+function cpxWerte(d){
+  var t=(D.track&&D.track[d])||{}, dt=(D.dailyTracker&&D.dailyTracker[d])||{}, o={}, k=0; if(trkSleepH(d)!=null)o.schlaf=trkSleepH(d); if(trkWeight(d)!=null)o.kg=trkWeight(d); if(msCm(d)!=null)o.cm=msCm(d);
+  (t.meals||[]).forEach(function(m){ k+=+m.kcal||0; }); if(k)o.kcal=Math.round(k); if(trkSport(d).min)o.sport=trkSport(d).min; if(trkLern(d))o.lernen=trkLern(d);
+  CPX_DT.forEach(function(x){ if(typeof dt[x[0]]==='number')o[x[0]]=dt[x[0]]; }); return o;
+}
+var CPX_W=[['schlaf','Schlaf',' h'],['kg','Gewicht',' kg'],['cm','Bauchumfang',' cm'],['kcal','Kalorien',' kcal'],['sport','Sport',' Min'],['lernen','Lernen',' Min']].concat(CPX_DT);
+function cpxZahl(v){ return nrF(v,v%1?1:0); }
+function cpxLogTag(d){
+  var w=cpxWerte(d), dt=(D.dailyTracker&&D.dailyTracker[d])||{}, t=(D.track&&D.track[d])||{}, j=(D.journal&&D.journal[d])||{}, out=[], a=CPX_W.filter(function(x){ return w[x[0]]!=null; }).map(function(x){ return x[1]+' '+cpxZahl(w[x[0]])+x[2]; }), fr=Array.isArray(j.fragen)?j.fragen:[];
+  if(a.length)out.push('- '+a.join(' · ')); if(t.sleep&&t.sleep.from)out.push('- Schlafzeit '+t.sleep.from+'–'+t.sleep.to+(t.sleep.q?', Qualität '+t.sleep.q+'/5':'')); var sp=trkSport(d).namen; if(sp.length)out.push('- Sport: '+sp.map(cpxS).join(', '));
+  if(dt.workoutDone!=null)out.push('- Training: '+(dt.workoutDone?'ja'+(dt.workoutType?' ('+cpxS(dt.workoutType)+')':''):'nein')); if(dt.morningRoutine!=null)out.push('- Morgenroutine: '+(dt.morningRoutine?'ja':'nein'));
+  [['distraction','Ablenkung'],['eatingNotes','Essen'],['notes','Notiz']].forEach(function(x){ if(cpxS(dt[x[0]]))out.push('- '+x[1]+': '+cpxS(dt[x[0]])); });
+  if(Array.isArray(j.antworten))j.antworten.forEach(function(x,i){ if(cpxS(x))out.push('- Tagebuch, '+(cpxS(fr[i])||'Eintrag').replace(/[?:]$/,'')+': '+cpxS(x)); }); else { if(cpxS(j.a))out.push('- Tagebuch, '+(cpxS(j.qa)||'Eintrag').replace(/[?:]$/,'')+': '+cpxS(j.a)); if(cpxS(j.b))out.push('- Tagebuch, '+(cpxS(j.qb)||'Eintrag').replace(/[?:]$/,'')+': '+cpxS(j.b)); }
+  [['high','Highlight'],['neg','Schwierig'],['take','Gelernt']].forEach(function(x){ if(cpxS(j[x[0]]))out.push('- '+x[1]+': '+cpxS(j[x[0]])); }); return out;
+}
+function cpxAufgaben(T,mon,end){
+  var td=today(), F=afFertig().filter(function(x){ return x.am>=mon&&x.am<=end; }), plan=afPlan(), G={ueber:[],tag:[],woche:[],monat:[],jahr:[],ohne:[]}; afOffen().forEach(function(t){ G[afGruppe(t)].push(t); });
+  T.push('','## Aufgaben: in dieser Woche erledigt ('+F.length+')'); if(!F.length)T.push('- nichts'); F.forEach(function(x){ var d=x.t?clDate(x.t):''; T.push('- '+cpxS((x.t||x.z).name)+(x.t?(d?' · fällig '+lpFmt(d):''):x.k==='monat'?' · Monatsziel':' · Jahresziel')+' · erledigt '+lpFmt(x.am)); });
+  [['ueber','überfällig'],['tag','heute'],['woche','diese oder nächste Woche'],['monat','Monat'],['jahr','später'],['ohne','ohne Termin']].forEach(function(g){ var L=G[g[0]]; if(!L.length)return; T.push('','## Aufgaben offen: '+g[1]+' ('+L.length+')');
+    L.forEach(function(t){ var d=clDate(t), a=afArt(t), p=plan[t.id]; T.push('- '+cpxS(t.name)+(d?' · '+(a==='woche'?'Wochenaufgabe bis ':a==='monat'?'Monatsaufgabe bis ':a==='jahr'?'Jahresaufgabe bis ':'fällig ')+lpFmt(d):'')+(t.zeit?' '+t.zeit:'')+(t.wdh?' · '+pdWdhLabel(t.wdh):'')+' · '+clBerLbl(clBer(t))+(p&&p>=td?' · eingeplant '+cpxTag(p):'')+(tkGesperrt(t,td)?' · gesperrt bis '+lpFmt(t.gesperrtBis):'')+(t.notizen?' · Notiz: '+cpxS(t.notizen):'')); }); });
+}
+function cpxZiele(T,mon,end){
+  var ab=mon.slice(0,7), Z=[]; ['monat','jahr'].forEach(function(k){ afZiele(k).forEach(function(z){ if(z.erledigt&&!(z.erledigtAm>=ab+'-01'||(k==='monat'&&z.monat>=ab)||(k==='jahr'&&!z.erledigtAm)))return; Z.push('- '+cpxS(z.name)+' · '+(k==='monat'?'Monatsziel'+(z.monat?' '+z.monat.slice(5)+'.'+z.monat.slice(0,4):''):'Jahresziel')+(z.ziel>0?' · '+(z.stand||0)+' von '+z.ziel:'')+' · '+(z.erledigt?'erreicht'+(z.erledigtAm?' am '+lpFmt(z.erledigtAm):''):k==='monat'&&z.monat&&z.monat<today().slice(0,7)?'offen, Monat ist vorbei':'offen')); }); });
+  T.push('','## Monats- und Jahresziele'); if(!Z.length)T.push('- keine'); Z.forEach(function(x){ T.push(x); });
+  T.push('','## Vorsätze'); if(!vsEnsure().length)T.push('- keine');
+  vsEnsure().forEach(function(v){ var n=0, tg=0; if(v.zeitraum==='woche'||v.zeitraum==='monat'){ var p=vsProgress(v,end); return T.push('- '+cpxS(v.name)+' · '+(v.zeitraum==='woche'?'Woche':'Monat')+': '+cpxZahl(p.ist)+' von '+cpxZahl(p.ziel)); } for(var d=mon;d<=end&&d<=today();d=lpAdd(d,1)){ tg++; if(vsSum(v,d,d)>=vsZiel(v))n++; } T.push('- '+cpxS(v.name)+' · täglich: an '+n+' von '+tg+' Tagen'); });
+}
+function cpxLernen(T,mon,end){
+  var F={}, et=[], td=today(); lpEnsure().sessions.forEach(function(x){ var d=lpSessDate(x); if(x.status!=='abgeschlossen'||d<mon||d>end)return; var e=lpEtappe(x.etappeId), t=e&&lpThema(e.themaId), f=t&&lpFachById(t.fachId), n=f?f.fach:'Ohne Fach'; F[n]=(F[n]||0)+(x.nettoMin||0); if(e&&/^(ok|hilfe|erledigt)$/.test(x.ergebnis))et.push(cpxS(e.titel)+' ('+n+(x.ergebnis==='hilfe'?', mit Hilfe':'')+')'); });
+  T.push('','## Lernen'); T.push('- Lernzeit der Woche: '+cpxH(ckWeekStats(mon).lernen)); Object.keys(F).forEach(function(k){ T.push('- davon mit dem Lern-Timer: '+k+' '+Math.round(F[k])+' Min'); }); if(et.length)T.push('- Erledigte Etappen: '+et.join('; '));
+  lpAktiveFaecher().forEach(function(n){
+    var f=lpFach(n,false); if(!f||n==='Fokus-Blöcke')return; var s=leStoff(n), A=leThemen(n).filter(function(x){ return x.total&&x.v<1; }), L=lpLabsOf(f.id).filter(function(l){ return leLabWert(l)<1; });
+    T.push('','### '+n); T.push('- Stand: '+(s?s.fertig+' von '+s.total+' Themen fertig, Stoff zu '+s.pct+' % erledigt':'noch keine Themen erfasst'));
+    if(A.length)T.push('- Offene Themen: '+A.map(function(x){ return cpxS(x.t.name)+' ('+x.done+' von '+x.total+(x.t.meilenstein?', bis '+lpFmt(x.t.meilenstein):'')+')'; }).join('; '));
+    if(L.length)T.push('- Offene Labs und Abgaben: '+L.map(function(l){ var d=labDue(l); return (labEinzel(l)?'':'Lab '+l.nummer+' ')+cpxS(l.titel)+(d?' ('+(d<td?'war fällig ':'bis ')+lpFmt(d)+')':''); }).join('; '));
+  });
+  var P=lePruefungen(); T.push('','## Nächste Prüfungen'); if(!P.length)T.push('- keine mit Datum'); P.forEach(function(p){ [p.zw,p.end].forEach(function(x){ if(x)T.push('- '+cpxS(p.fach||x.fach||x.typ)+' · '+(x.typ||'Prüfung')+' · '+(x.prov?'ungefähr ':'')+cpxTag(x.datum)+' · in '+lpDayDiff(td,x.datum)+' Tagen'); }); });
+}
+function cpxText(mon){
+  var end=lpAdd(mon,6), td=today(), vor=lpAdd(mon,-7), A=ckWeekStats(mon), B=ckWeekStats(vor), Z=cfg('ziele.woche'), T=[], n={ok:0,teil:0,nein:0,verschoben:0,offen:0}, S={}, V={}, d, i;
+  T.push('# Checkpoint KW '+wbKW(mon)+' · '+lpFmt(mon)+' bis '+lpFmt(end),'','Export aus StudyOS vom '+cpxTag(td)+'.'+(end>=td?' Die Woche läuft noch, spätere Einträge fehlen.':''),'',
+    'An Claude: Das ist meine Woche. Bitte geh sie mit mir durch und plane mit mir die nächste: Plan, Ziele, Aufgaben, Lernen und Anpassungen. Fass dich kurz und frag nach, wenn etwas unklar ist.',
+    'Bist du der Claude in StudyOS, bereite die Änderungen als Karte vor. Sonst schreib am Schluss eine Liste aller Änderungen mit Datum, Uhrzeit von bis und Titel, damit ich sie dem Claude in StudyOS geben kann.',
+    '«nicht bewertet» heisst: nicht abgehakt, es kann trotzdem gemacht worden sein. Fehlt ein Wert, wurde er nicht eingetragen. Das heisst nicht 0.');
+  for(d=mon;d<=end;d=lpAdd(d,1))wpBlocksOn(d).forEach(function(b){ if((b.typ==='aufgabe'||b.typ==='fix')&&(b.status!=='offen'||d<td))n[b.status||'offen']=(n[b.status||'offen']||0)+1; });
+  T.push('','## Kurz gesagt','- Blöcke: '+n.ok+' erledigt, '+n.teil+' teilweise, '+n.nein+' nicht gemacht, '+n.verschoben+' verschoben, '+n.offen+' nicht bewertet');
+  T.push('- Lernen '+cpxH(A.lernen)+' (Ziel '+cpxZahl(+Z.lernen||0)+' h, Vorwoche '+cpxH(B.lernen)+')','- Arbeit '+cpxH(A.arbeit)+' (Ziel '+cpxZahl(+Z.arbeit||0)+' h, Vorwoche '+cpxH(B.arbeit)+')','- Sport '+A.sport+' mal (Ziel '+cpxZahl(+Z.sport||0)+', Vorwoche '+B.sport+')');
+  var R=cpxRefl(mon), P=cpPrev(mon), rf=[['gut','Gut lief'],['schlecht','Nicht geklappt hat'],['anders','Nächste Woche mache ich anders']].filter(function(x){ return cpxS(R[x[0]]); });
+  if(rf.length||P)T.push('','## Meine Gedanken'); rf.forEach(function(x){ T.push('- '+x[1]+': '+cpxS(R[x[0]])); }); if(P)T.push('- Vorgenommen beim letzten Checkpoint (KW '+P.kw+'): '+cpxS(P.reflexion.anders));
+  T.push('','## Plan der Woche'); cpxPlan(T,mon,end); cpxAufgaben(T,mon,end); cpxZiele(T,mon,end); cpxLernen(T,mon,end);
+  T.push('','## Logbuch'); for(i=0;i<7;i++){ var a=cpxWerte(lpAdd(mon,i)), b=cpxWerte(lpAdd(vor,i)); Object.keys(a).forEach(function(k){ (S[k]=S[k]||[]).push(a[k]); }); Object.keys(b).forEach(function(k){ (V[k]=V[k]||[]).push(b[k]); }); }
+  var av=function(l){ return cpxZahl(Math.round(l.reduce(function(x,y){ return x+y; },0)/l.length*10)/10); };
+  CPX_W.forEach(function(x){ var k=x[0]; if(S[k])T.push('- '+x[1]+': im Schnitt '+av(S[k])+x[2]+' ('+S[k].length+(S[k].length===1?' Tag':' Tage')+' erfasst)'+(V[k]?', Vorwoche '+av(V[k])+x[2]+' ('+V[k].length+')':'')); });
+  var leer=[]; for(d=mon;d<=end&&d<=td;d=lpAdd(d,1)){ var l=cpxLogTag(d); if(!l.length){ leer.push(lpDayLbl(d)); continue; } T.push('','### '+cpxTag(d)); l.forEach(function(x){ T.push(x); }); } if(leer.length)T.push('','Ohne Eintrag: '+leer.join(', '));
+  if(Array.isArray(D.inbox)&&D.inbox.length){ T.push('','## Ideen in der Inbox'); D.inbox.forEach(function(x){ T.push('- '+cpxS(x.text)); }); }
+  var von=end<td?td:lpAdd(end,1), bis=lpAdd(lpMonday(von),6); if(lpDayDiff(von,bis)<3)bis=lpAdd(bis,7);
+  T.push('','## Schon geplant: '+cpxTag(von)+' bis '+cpxTag(bis)); spList().filter(function(s){ return s.von<=bis&&(s.bis||s.von)>=von; }).forEach(function(s){ T.push('- Zeitraum '+cpxS(s.titel)+' · '+lpFmt(s.von)+' bis '+lpFmt(s.bis||s.von)); }); cpxPlan(T,von,bis);
+  return T.join('\n')+'\n';
+}
+function cpxName(mon){ return 'checkpoint-KW'+wbKW(mon)+'-'+lpAdd(mon,3).slice(0,4)+'.md'; }
+function cpxExport(){
+  var m=cpxMon(), u=URL.createObjectURL(new Blob([cpxText(m)],{type:'text/markdown;charset=utf-8'})), a=document.createElement('a'); a.href=u; a.download=cpxName(m); document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); },4000); showToast(cpxName(m)+' gespeichert ✓','ok');
+}
+var CPX_BITTE='Machen wir den Checkpoint. Schau dir die Datei an, sag mir kurz, was gut lief und was offen ist, und stell mir höchstens drei Fragen zur nächsten Woche. Danach planen wir.';
+function cpxClaude(){
+  if(KC.busy)return showToast('Claude antwortet gerade noch.'); if(STO.laden)return showToast('Die Datei wird noch gelesen.');
+  var m=cpxMon(), t=cpxText(m), n=cpxName(m); STO.dat=STO.dat.filter(function(x){ return !/^checkpoint-KW/i.test(x.name); });
+  STO.dat.push({id:uid(),name:n,groesse:t.length,block:{type:'document',source:{type:'text',media_type:'text/plain',data:t},title:n}}); kcOpen(); kcSend(CPX_BITTE);
+}
+// Checkpoint-Datei ohne Text abgeschickt: planen, nicht als Lernstoff lesen
+var _kcSend_cpx=kcSend;
+kcSend=function(text){ if(!String(text||'').trim()&&STO.dat.some(function(x){ return !x.weg&&/^checkpoint-KW/i.test(x.name); }))text=CPX_BITTE; return _kcSend_cpx.call(this,text); };
+
+// ═══════════════ Die Seite ═══════════════
+function cpxHTML(){
+  var w=cpWindow(), m=cpxMon(), d0=lpMonday(today()), fertig=cpDone(m), s=cpxRefl(m), P=fertig||m!==w.mon?null:cpPrev(m), st=cpState(m), offen=today()>=m&&today()<=lpAdd(m,6)?wpTaOffen(today()):[], ib=Array.isArray(D.inbox)?D.inbox.length:0;
+  var ta=function(id,k,l){ return '<label class="cpx-f">'+l+(fertig?'<span>'+lpEsc(s[k]||'–')+'</span>':'<textarea class="lp-in" id="'+id+'" rows="2">'+lpEsc(s[k]||'')+'</textarea>')+'</label>'; };
+  var h='<div class="lp-cd cpx"><div class="cpx-k"><span class="cpx-t">Checkpoint KW '+wbKW(m)+'</span><span class="lp-seg">'+[[lpAdd(d0,-7),'Letzte Woche'],[d0,'Diese Woche']].map(function(x){ return '<button type="button" class="'+(m===x[0]?'on':'')+'" data-cpx="woche" data-v="'+x[0]+'" aria-pressed="'+(m===x[0])+'">'+x[1]+'</button>'; }).join('')+'</span></div>'
+    +'<div class="lp-mu cpx-s">'+lpFmtShort(m)+' bis '+lpFmtShort(lpAdd(m,6))+' · Plan, Ziele, Aufgaben, Lernen und Logbuch in einer Datei</div>';
+  if(offen.length)h+='<button type="button" class="af-k breit" data-cp="ta">Heute noch '+offen.length+(offen.length===1?' Block':' Blöcke')+' abhaken</button>';
+  h+='<button type="button" class="cpx-b" data-cpx="export"><i class="ti ti-download"></i> Woche exportieren</button>'+(lbKiKey()?'<button type="button" class="cpx-b zwei" data-cpx="claude"><i class="ti ti-sparkles"></i> Direkt mit Claude planen</button>':'')
+    +'<details class="cpx-d"><summary>Was ist in der Datei?</summary>Der Wochenplan mit Status, erledigte und offene Aufgaben, Ziele und Vorsätze, Lernzeit und Lernplan, Prüfungen, Tagebuch und alle Trackings (auch Alkohol, Snus und Pornos, falls eingetragen) und was schon geplant ist. Nicht drin sind Schlüssel und deine Notizen zu Liv.</details>';
+  h+='<div class="cpx-g">Freiwillig, kommt mit in die Datei</div>';
+  if(P)h+='<div class="cpx-p"><span>Letztes Mal vorgenommen: «'+lpEsc(P.reflexion.anders)+'»</span><span class="lp-row" style="gap:8px"><button type="button" class="af-k'+(st.prevOk===true?' on':'')+'" data-cp="prevok" data-v="1" aria-pressed="'+(st.prevOk===true)+'">Geklappt</button><button type="button" class="af-k'+(st.prevOk===false?' on':'')+'" data-cp="prevok" data-v="0" aria-pressed="'+(st.prevOk===false)+'">Nicht</button></span></div>';
+  h+=ta('cp-gut','gut','Was lief gut?')+ta('cp-schlecht','schlecht','Was nicht?')+ta('cp-anders','anders','Was mache ich anders?')+'</div>';
+  if(ib)h+='<div class="lp-cd cpx"><details><summary class="cpx-i">'+ib+(ib===1?' Idee':' Ideen')+' in der Inbox</summary>'+cpS3()+'</details></div>';
+  h+='<div class="lp-cd cpx">'+(cpDone(w.mon)?'<b>KW '+w.kw+' ist abgeschlossen.</b><div class="lp-mu cpx-s">Serie: '+cpSerie()+(cpSerie()===1?' Woche':' Wochen')+'</div>':w.active?(m===w.mon?'<button type="button" class="cpx-b gruen" data-cp="finish">Checkpoint abschliessen · +'+punkteAt(today()).checkpoint+' XP</button>':'<button type="button" class="af-k breit" data-cpx="woche" data-v="'+w.mon+'">Zum Abschluss von KW '+w.kw+'</button>'):'<div class="lp-mu">Abschliessen geht '+HG_TAGE[+cfg('zeiten.checkpointTag')]+' ab '+lpEsc(cfg('zeiten.checkpointZeit'))+' bis '+lpEsc(w.bisTxt)+' (+'+punkteAt(today()).checkpoint+' XP). Exportieren kannst du immer.</div>')+'</div>';
+  return h;
+}
+var _clBacklog_cpx=clBacklog;
+clBacklog=wpRenderBacklog=function(){
+  var a=document.activeElement, i=a&&/^cp-(gut|schlecht|anders)$/.test(a.id)?[a.id,a.selectionStart,a.selectionEnd]:null, r=_clBacklog_cpx.apply(this,arguments), e=i&&document.getElementById(i[0]);
+  if(e){ e.focus({preventScroll:true}); try{ e.setSelectionRange(i[1],i[2]); }catch(x){} } return r;
+};
+cpOpen=function(){ CPX.mon=cpWindow().mon; AF.seite='checkpoint'; goSec('aufgaben'); window.scrollTo(0,0); };
+cpRender=cpRefresh=function(){ if(cpxDa())clBacklog(); };
+var _cpFinish_cpx=cpFinish;
+cpFinish=function(){ var r=_cpFinish_cpx.apply(this,arguments); cpRefresh(); return r; };
+cpCardHTML=function(){
+  var w=cpWindow(); if(!w.active||cpDone(w.mon))return '';
+  return '<div class="ck-c ck-cpcard"><div class="lp-row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px"><div><div class="lp-cap" style="color:var(--c-work)">CHECKPOINT · KW '+w.kw+'</div><div style="font-size:17px;font-weight:500;margin-top:4px">Woche exportieren und die nächste planen · +'+punkteAt(today()).checkpoint+' XP</div><div class="lp-mu" style="font-size:12px;margin-top:2px">bis '+lpEsc(w.bisTxt)+'</div></div><button type="button" class="ck-go" data-cp="open">Starten</button></div></div>';
+};
+// Die Karte steht am Sonntagabend zuoberst und nicht unter «Alles anzeigen»
+var _ckRender_cpx=ckRender;
+ckRender=function(){ var r=_ckRender_cpx.apply(this,arguments); try{ var c=document.querySelector('#ck-root .ck-cpcard'), g=document.querySelector('#ck-root .ck-grid'); if(c&&g&&c!==g.firstElementChild)g.insertBefore(c,g.firstElementChild); }catch(e){} return r; };
+document.addEventListener('input',function(ev){ var k=ev.target&&/^cp-(gut|schlecht|anders)$/.exec(ev.target.id); if(!k||!cpxDa())return; var s=cpState(cpxMon()); s[k[1]]=ev.target.value; cpSave(s); });
+document.addEventListener('click',function(ev){
+  var el=ev.target.closest&&ev.target.closest('[data-cpx]'); if(!el)return; ev.preventDefault(); var a=el.getAttribute('data-cpx');
+  if(a==='woche'){ CPX.mon=el.getAttribute('data-v'); return clBacklog(); }
+  try{ if(a==='export')cpxExport(); else if(a==='claude')cpxClaude(); }catch(e){ showToast('Export fehlgeschlagen: '+e.message); }
+});
+(function(){ var st=document.createElement('style'); st.textContent='.cpx{padding:18px;margin-top:12px;max-width:720px}.cpx-k{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}.cpx-t{font-size:20px;font-weight:500}.cpx-s{font-size:13px;margin:4px 0 12px}.cpx .lp-seg button{min-height:40px}.cpx-f{display:block;font-size:14px;margin-top:12px}.cpx-f .lp-in{display:block;width:100%;box-sizing:border-box;margin-top:5px;font-size:16px;line-height:1.4;resize:vertical}.cpx-f span{display:block;color:var(--lp-muted);margin-top:4px;overflow-wrap:anywhere}'
+  +'.cpx-b{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:54px;margin-top:16px;border:0;border-radius:14px;background:var(--c-accent);color:#07121a;font:inherit;font-size:17px;font-weight:500;cursor:pointer}.cpx-b.zwei{margin-top:10px;background:none;border:1px solid var(--c-accent);color:var(--c-accent)}.cpx-b.gruen{margin:0;background:var(--c-ok)}.cpx-g{font-size:13px;color:var(--lp-muted);margin-top:14px;padding-top:14px;border-top:1px solid var(--lp-line,rgba(255,255,255,.1))}.cpx-d{margin-top:8px;font-size:13px;line-height:1.5;color:var(--lp-muted)}.cpx-d summary,.cpx-i{cursor:pointer;min-height:36px;line-height:36px}'
+  +'.cpx-p{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;font-size:14px;margin-top:8px}.cpx-p>span:first-child{flex:1 1 220px;overflow-wrap:anywhere}.cpx-p .on{border-color:var(--c-accent);color:var(--c-accent)}'; document.head.appendChild(st); })();
+
+// ═══════════════ Claude: Monats- und Jahresziele anlegen, ändern, abhaken (nur über die Karte) ═══════════════
+WBD_OPS.createGoal='ziel_neu'; WBD_OPS.updateGoal='ziel_aendern'; WBD_ORDER.ziel_neu=8; WBD_ORDER.ziel_aendern=8;
+var _wbdGruppe_cpx=wbdGruppe; wbdGruppe=function(a){ return a&&/^ziel_/.test(a.typ)?'Ziele':_wbdGruppe_cpx(a); };
+(function(){ var t=KC_TOOLS.find(function(x){ return x.name==='applyBatch'; }); if(t)t.description+=' Dazu Ziele: createGoal (Felder wie ziel_neu) und updateGoal (Felder wie ziel_aendern).'; })();
+function cpxZiel(id){ var o=null; ['monat','jahr'].forEach(function(k){ var z=(D[k==='monat'?'monatsziele':'jahresziele']||[]).find(function(x){ return x&&x.id===id; }); if(z)o={k:k,z:z}; }); return o; }
+function cpxMonatOk(m){ return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(m||'')); }
+function cpxMonatTxt(m){ return String(m).slice(5)+'.'+String(m).slice(0,4); }
+var _kcAktInfo_cpx=kcAktInfo;
+kcAktInfo=function(a){
+  if(!a||!/^ziel_(neu|aendern)$/.test(a.typ))return _kcAktInfo_cpx(a);
+  var n=stoS(a.name,160), o={text:'',sub:stoS(a.grund,200),problem:'',loeschen:false}, zahl=function(k){ return a[k]!=null&&!(typeof a[k]==='number'&&isFinite(a[k])&&a[k]>=0&&a[k]<=100000); }, T=[], x, k;
+  if(a.typ==='ziel_neu'){ k=a.art; o.text='Neues '+(k==='jahr'?'Jahresziel':'Monatsziel')+': '+n+(k==='monat'&&cpxMonatOk(a.monat)?' · '+cpxMonatTxt(a.monat):'')+(a.anzahl>0?' · '+a.anzahl+' mal':'');
+    if(!n)o.problem='Name fehlt'; else if(k!=='monat'&&k!=='jahr')o.problem='Monat oder Jahr fehlt'; else if(k==='monat'&&!cpxMonatOk(a.monat))o.problem='Monat fehlt oder ist ungültig'; else if(zahl('anzahl'))o.problem='Anzahl ungültig'; else if(afIstPruefung({name:n}))o.problem='Eine Prüfung gehört in die Termine, nicht in die Ziele';
+    else if(afZiele(k).some(function(z){ return !z.erledigt&&leNorm(z.name)===leNorm(n)&&(k==='jahr'||z.monat===a.monat); }))o.problem='gibt es schon'; return o; }
+  x=cpxZiel(a.id); if(!x){ o.text='Ziel ändern'+(n?': '+n:''); o.problem='Ziel nicht gefunden'; return o; }
+  o.text=(x.k==='jahr'?'Jahresziel':'Monatsziel')+' «'+x.z.name+'»'; if(n&&n!==x.z.name)T.push('neuer Name: '+n); if(a.monat!=null&&a.monat!==x.z.monat){ if(x.k!=='monat'||!cpxMonatOk(a.monat))o.problem='Monat ungültig'; else T.push('auf '+cpxMonatTxt(a.monat)); }
+  if(zahl('anzahl')||zahl('stand'))o.problem='Zahl ungültig'; else { if(a.anzahl!=null&&a.anzahl!==(x.z.ziel||0))T.push('Ziel '+a.anzahl+' mal'); if(a.stand!=null&&a.stand!==(x.z.stand||0))T.push('Stand '+a.stand); }
+  if(typeof a.erledigt==='boolean'&&a.erledigt!==!!x.z.erledigt)T.push(a.erledigt?'erreicht':'wieder offen'); if(!T.length&&!o.problem)o.problem='ändert nichts'; o.text+=T.length?': '+T.join(', '):''; return o;
+};
+var _kcAktRun_cpx=kcAktRun;
+kcAktRun=function(a,days){
+  if(!a||!/^ziel_(neu|aendern)$/.test(a.typ))return _kcAktRun_cpx(a,days); var i=kcAktInfo(a); if(i.problem)throw new Error(i.problem); var z, x, s;
+  if(a.typ==='ziel_neu'){ x=a.art==='monat'?'monatsziele':'jahresziele'; if(!Array.isArray(D[x]))D[x]=[]; z={id:uid(),name:stoS(a.name,160),erledigt:false}; if(a.art==='monat')z.monat=a.monat; if(a.anzahl>0){ z.ziel=a.anzahl; z.stand=0; } lpTouch(z); D[x].push(z); return {undo:{typ:'ziel_weg',arr:x,id:z.id}}; }
+  x=cpxZiel(a.id); z=x.z; s=JSON.parse(JSON.stringify(z)); if(stoS(a.name,160))z.name=stoS(a.name,160); if(a.monat!=null&&x.k==='monat')z.monat=a.monat; if(a.anzahl!=null)z.ziel=a.anzahl; if(a.stand!=null){ z.stand=a.stand; if(typeof a.erledigt!=='boolean'&&z.ziel>0){ var f=z.stand>=z.ziel; if(f!==!!z.erledigt){ z.erledigt=f; z.erledigtAm=f?today():null; } } }
+  if(typeof a.erledigt==='boolean'&&a.erledigt!==!!z.erledigt){ z.erledigt=a.erledigt; z.erledigtAm=a.erledigt?today():null; } lpTouch(z); return {undo:{typ:'ziel_restore',arr:x.k==='monat'?'monatsziele':'jahresziele',snap:s}};
+};
+var _kcUndoRun_cpx=kcUndoRun;
+kcUndoRun=function(u,days){
+  if(u&&u.typ==='ziel_weg'){ markDeleted(u.id); D[u.arr]=(D[u.arr]||[]).filter(function(z){ return z.id!==u.id; }); return; }
+  if(u&&u.typ==='ziel_restore'){ var i=(D[u.arr]||[]).findIndex(function(z){ return z.id===u.snap.id; }); if(i>=0){ D[u.arr][i]=JSON.parse(JSON.stringify(u.snap)); lpTouch(D[u.arr][i]); } return; }
+  return _kcUndoRun_cpx(u,days);
+};
+var _kcNachAenderung_cpx=kcNachAenderung;
+kcNachAenderung=function(){ var r=_kcNachAenderung_cpx.apply(this,arguments); try{ clBacklog(); }catch(e){} return r; };
+var _kcPendenzenText_cpx=kcPendenzenText;
+kcPendenzenText=function(){
+  var L=[]; if(kcAend())['monat','jahr'].forEach(function(k){ afZiele(k).filter(function(z){ return !z.erledigt; }).slice(0,30).forEach(function(z){ L.push(' '+(k==='monat'?'Monatsziel'+(z.monat?' '+z.monat:''):'Jahresziel')+': '+String(z.name).slice(0,90)+(z.ziel>0?' ('+(z.stand||0)+'/'+z.ziel+')':'')+' #'+z.id); }); });
+  return _kcPendenzenText_cpx()+(L.length?'\nOffene Ziele mit Kennung:\n'+L.join('\n'):'');
+};
+var _kcAendPrompt_cpx=kcAendPrompt;
+kcAendPrompt=function(){ return _kcAendPrompt_cpx()+'\n\nZIELE: Monats- und Jahresziele änderst du mit\n- ziel_neu: name, art («monat» oder «jahr»), bei «monat» auch monat (JJJJ-MM); freiwillig anzahl (wie oft, wenn es zählbar ist)\n- ziel_aendern: id, dazu nur was sich ändert: name, monat (JJJJ-MM), anzahl, stand, erledigt (true oder false)\nLöschen kannst du Ziele nicht, das macht er selbst. Prüfungen sind Termine und nie Ziele oder Aufgaben. Was nur eine Woche betrifft, ist eine Aufgabe (aufgabe_neu) oder ein Block.\n\n'
+  +'CHECKPOINT: Hängt eine Datei «checkpoint-KW…» an, geht es um Rückblick und Planung. Zuerst in wenigen Sätzen: was gut lief, was offen ist, was auffällt. Dann höchstens drei Fragen. Schlag Änderungen erst vor, wenn er geantwortet hat, ausser er sagt, du sollst direkt planen. Fasse alles in einem Paket zusammen (applyBatch, Ziele darin mit createGoal und updateGoal). Plane nur, was er bestätigt oder was offen in der Datei steht, und lass Luft im Plan. Für Kennungen und den aktuellen Stand gelten die Daten der App und die Lese-Werkzeuge, nicht die Datei. Werte aus dem Logbuch beschreibst du sachlich, ohne zu werten.'; };
 
 // ═══════════════════════════════════════════════════════════
 // INIT
