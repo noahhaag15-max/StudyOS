@@ -24910,12 +24910,12 @@ function stHTML(M){
     if(M.haupt)h+=row(M.haupt,'Danach weiter · bis '+lpEsc(M.haupt.bis),'st-neben');
   } else {
     var nx=M.next[0];
-    h+='<div class="lp-cd st-jetzt"><div class="lp-cap">GERADE FREI</div>'+(nx?'<h2>Nächster Block in <span id="st-in"></span></h2><div class="st-sub">'+dot(nx)+lg(nx)+lpEsc(nx.titel)+' · <span class="lp-mono">'+lpEsc(stZeit(nx))+'</span></div>'
+    h+='<div class="lp-cd st-jetzt"><div class="lp-cap">GERADE FREI</div>'+(nx?'<h2>Nächster Block in <span id="st-in"></span></h2><div class="st-sub">'+dot(nx)+lg(nx)+lpEsc(nx.titel)+' · <span class="lp-mono">'+lpEsc(stZeit(nx))+'</span></div>'+(stCk(nx).length?'<button type="button" class="st-fertig" data-str="liste"'+id(nx)+'><i class="ti ti-list-check"></i> Schon abhaken · '+stCk(nx).filter(function(i){ return i.done; }).length+' von '+stCk(nx).length+'</button>':'')
       :'<h2>'+(M.n?'Für heute ist kein Block mehr geplant':'Heute ist nichts geplant')+'</h2>');
   }
   M.neben.forEach(function(x){ h+=row(x,(x.lage==='parallel'?'Parallel':'Läuft auch')+' · bis '+lpEsc(x.bis),'st-neben'); });
   h+='</div>'+fokZugangHTML(M)+stKnoepfe()+'</div>'+nm+'</div>';
-  var nz=function(x){ return '<div class="st-row"><span class="lp-mono st-zt">'+lpEsc(x.von)+'</span><div class="st-tx"><b>'+dot(x)+lg(x)+lpEsc(x.titel)+'</b><span>'+(x.tk?'Aufgabe':'bis '+lpEsc(x.bis))+(x.rew?' · ★ '+lpEsc(rwText(x)):'')+ckInfo(x)+'</span></div></div>'; };
+  var nz=function(x){ return '<div class="st-row"><span class="lp-mono st-zt">'+lpEsc(x.von)+'</span><'+(stCk(x).length?'button type="button" data-str="liste"'+id(x):'div')+' class="st-tx"><b>'+dot(x)+lg(x)+lpEsc(x.titel)+'</b><span>'+(x.tk?'Aufgabe':'bis '+lpEsc(x.bis))+(x.rew?' · ★ '+lpEsc(rwText(x)):'')+ckInfo(x)+'</span></'+(stCk(x).length?'button':'div')+'></div>'; };
   var rz=function(x){ return '<div class="st-row st-rw"><div class="st-tx"><b>★ '+lpEsc(x.titel)+'</b><span class="lp-mono">'+lpEsc(stZeit(x))+'</span></div>'+rwKnopf(x)+'</div>'; }, liste=function(t,x){ return '<div class="st-t lp-cap">'+t+'</div><div class="lp-cd st-list">'+x+'</div>'; };
   // ohne laufenden Block steht der nächste schon gross oben
   if(c&&M.next[0])h+=liste('NÄCHSTE STATION',nz(M.next[0]));
@@ -25997,7 +25997,9 @@ wbReplanInfo=function(){ return ''; };
 
 function u1Zu(){ var h=document.getElementById('u1-dlg'); if(h)h.remove(); }
 function u1Station(id){
-  var b=wpFind(id); if(!b)return;
+  var b=wpFind(id); if(!b)return; rtaFuellen(b);
+  if(pkItems(b).length&&(b.typ==='aufgabe'||b.typ==='fix'))return ckaOpen(b);
+  if(wpIsRoutine(b))return u1Dlg(b,false);
   var beginnt=b.tag>today()||(b.tag===today()&&lpT2M(b.start)>stNow()); if(beginnt||(b.typ!=='aufgabe'&&b.typ!=='fix'))return wpEditor(id);
   u1Dlg(b,false);
 }
@@ -26015,7 +26017,7 @@ document.addEventListener('click',function(ev){
   if(a==='zu'||!b)return u1Zu();
   if(a==='haken'){ if(!ckaOffen(b).length)return u1Dlg(b,true); u1Zu(); return ckaOpen(b); }
   u1Zu(); if(a==='edit')return wpEditor(id);
-  if(a==='ok')stOk(id); else wpComplete(b,a); stRender(true);
+  if(a==='ok')stOk(id); else wpComplete(b,a); ckaNeu(); stRender(true);
 });
 document.addEventListener('keydown',function(ev){ if(ev.key==='Escape')u1Zu(); });
 
@@ -27971,8 +27973,8 @@ function ckaHTML(b){
   var l=pkItems(b), n=l.length, d=n-ckaOffen(b).length, id=lpEsc(b.id), kn=function(a,c,t,x){ return '<button type="button" class="'+c+'" data-cka="'+a+'" data-id="'+id+'"'+(x||'')+'>'+t+'</button>'; };
   return '<div class="lp-row" style="justify-content:space-between;align-items:flex-start;gap:10px"><div style="min-width:0"><div class="u1-t">'+lpEsc(b.titel)+'</div><div class="lp-mu" style="font-size:13px">Tippe an, was du gemacht hast.</div></div>'+kn('zu','lp-x','✕',' aria-label="Schliessen"')+'</div><div class="cka-l">'
     +l.map(function(c,i){ return kn('pt','cka-p'+(c.done?' on':''),'<i class="ti ti-check"></i><span>'+lpEsc(c.text)+'</span>',' data-i="'+i+'" aria-pressed="'+!!c.done+'"'); }).join('')+'</div>'
-    +kn('fertig','cka-f'+(d<n?' teil':''),d<n?'Fertig · '+d+' von '+n+', zählt als teilweise':'Erledigt',!d&&wpIsRoutine(b)?' disabled':'')
-    +'<div class="cka-u">'+(d<n?kn('alle','','Alle abhaken'):'')+(b.status!=='nein'?kn('nein','','Nicht gemacht'):'')+(b.status!=='offen'?kn('offen','','Wieder auf offen'):'')+'</div>';
+    +kn(d===n&&b.status==='ok'?'zu':'fertig','cka-f'+(d<n?' teil':''),d<n?'Fertig · '+d+' von '+n+', zählt als teilweise':'Erledigt',!d&&wpIsRoutine(b)?' disabled':'')
+    +'<div class="cka-u">'+(d<n?kn('alle','','Alle abhaken'):'')+(b.status!=='nein'?kn('nein','','Nicht gemacht'):'')+(b.status!=='offen'?kn('offen','','Wieder auf offen'):'')+kn('edit','','Block bearbeiten')+'</div>';
 }
 function ckaOpen(b){
   var h=document.getElementById('cka-dlg'); if(h)h.firstChild.innerHTML=ckaHTML(b); else { h=syModal('cka-dlg',ckaHTML(b)); h.setAttribute('role','dialog'); h.setAttribute('aria-modal','true'); h.setAttribute('aria-label','Checkliste: '+b.titel); }
@@ -27993,6 +27995,7 @@ document.addEventListener('click',function(ev){
   }
   if(a==='alle'){ pkItems(b).forEach(function(x){ x.done=true; }); return ckaFertig(b); }
   if(a==='fertig')return ckaFertig(b);
+  if(a==='edit'){ ckaZu(); return wpEditor(b.id); }
   ckaZu(); wpComplete(b,a); ckaNeu();
 });
 document.addEventListener('keydown',function(ev){ if(ev.key==='Escape')ckaZu(); });
@@ -28236,6 +28239,27 @@ clBacklog=wpRenderBacklog=function(){
   var r=_clBacklog_wz.apply(this,arguments); try{ var c=document.querySelector('#wp-root .wz'), i=document.getElementById('wz-inp'), v=i?i.value:'', f=i&&document.activeElement===i; if(c){ c.outerHTML=wzHTML(WP_UI.week); i=document.getElementById('wz-inp'); if(i){ i.value=v; if(f)i.focus({preventScroll:true}); } } }catch(e){} return r;
 };
 (function(){ var st=document.createElement('style'); st.textContent='.wz{margin-top:12px}'; document.head.appendChild(st); })();
+
+// ═══════════════════════════════════════════════════════════
+// ROUTINEN DIREKT ABHAKEN (Präfix rta): Antippen zeigt immer die Punkte, auch vor dem Beginn, und nie ungefragt den Editor.
+// Routine ohne Punkte im Plan: Die Punkte der gespeicherten Routine mit passendem Namen werden übernommen, sonst folgt «Gemacht / Nicht gemacht».
+// ═══════════════════════════════════════════════════════════
+function rtaFuellen(b){
+  if(!b||!wpIsRoutine(b)||pkItems(b).length||b.status!=='offen')return false; var n=leNorm(b.titel);
+  var r=wpRoutinen().filter(function(x){ var k=leNorm(x.name); return x.items.length&&k&&(k===n||(k.length>=5&&(' '+n+' ').indexOf(' '+k+' ')>=0)); }).sort(function(x,y){ return leNorm(y.name).length-leNorm(x.name).length; })[0];
+  if(!r)return false; wpRoutineSetItems(b,r.items); lpTouch(b); saveD(); return true;
+}
+var _wpRoutineOpen_rta=wpRoutineOpen;
+wpRoutineOpen=function(id){
+  var b=wpFind(id); if(!b)return; rtaFuellen(b);
+  if(!pkItems(b).length)return u1Dlg(b,true);
+  return stOffen()?ckaOpen(b):_wpRoutineOpen_rta(id);
+};
+var _wpComplete_rta=wpComplete;
+wpComplete=function(b,st){
+  if(b&&!PD.silent&&wpIsRoutine(b)&&(st==='ok'||st==='teil')&&!pkItems(b).length){ if(rtaFuellen(b))return wpRoutineOpen(b.id); return wpSetStatus(b,st); }
+  return _wpComplete_rta.apply(this,arguments);
+};
 
 // ═══════════════════════════════════════════════════════════
 // INIT
