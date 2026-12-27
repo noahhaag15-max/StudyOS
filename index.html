@@ -26774,7 +26774,7 @@ function lxHake(it,an){
   var o=lxObj(it.lp), k=it.lp.charAt(0); if(!o)return;
   if(an){
     if(lxFertig(it))return; var v={}; LX_FELD[k].forEach(function(x){ if(o[x]!==undefined)v[x]=pdSnap(o[x]); }); it.vor={v:v,n:(o.log||[]).length};
-    if(k==='e'){ if(lpModus(lpThema(o.themaId)||{})==='drill')lpApplyResult(o,'ok'); else { o.erledigt=true; lpScheduleKonzeptWdh(o); } }
+    if(k==='e'){ if(lpModus(lpThema(o.themaId)||{})==='drill'){ lpApplyResult(o,'ok'); o.stufe=Math.max(2,o.stufe||0); } else { o.erledigt=true; lpScheduleKonzeptWdh(o); } }
     else if(k==='a')apApplyResult(o,'sicher');
     else { if(labEinzel(o)){ o.abgegeben=true; o.abgegebenAm=today(); } else { o.fertig=true; o.fertigAm=today(); } labSync(o); }
   } else if(it.vor){ LX_FELD[k].forEach(function(x){ if(it.vor.v[x]===undefined)delete o[x]; else o[x]=it.vor.v[x]; }); if(Array.isArray(o.log)&&o.log.length>it.vor.n)o.log.splice(it.vor.n,1); delete it.vor; }
@@ -26801,7 +26801,7 @@ wpRoutineSetItems=function(b,items){ var l=lxLinks(b), r=_wpRoutineSetItems_lx.a
 var _wpMoveBlock_lx=wpMoveBlock;
 wpMoveBlock=function(b){
   var r=_wpMoveBlock_lx.apply(this,arguments);
-  if(r&&r!==b){ if(b.lernFach)r.lernFach=b.lernFach; var l=pkItems(b), n=pkItems(r); if(lxLinks(b).length&&n.length===l.length){ l.forEach(function(c,i){ if(c.lp){ n[i].lp=c.lp; n[i].seit=c.seit; n[i].war=!!n[i].done; } }); lpTouch(r); saveD(); try{ wpRender(); }catch(e){} } }
+  if(r&&r!==b){ if(b.lernFach)r.lernFach=b.lernFach; if(b.lxEigen)r.lxEigen=true; var l=pkItems(b), n=pkItems(r); if(lxLinks(b).length&&n.length===l.length){ l.forEach(function(c,i){ if(c.lp){ n[i].lp=c.lp; n[i].seit=c.seit; if(c.tag)n[i].tag=c.tag; n[i].war=!!n[i].done; } }); lpTouch(r); saveD(); try{ wpRender(); }catch(e){} } }
   return r;
 };
 function lxNeu(){ try{ wpRender(); }catch(e){} try{ lpRender(); }catch(e){} try{ ckRender(); }catch(e){} try{ if(stOffen())stRender(true); }catch(e){} }
@@ -26819,12 +26819,12 @@ function lxPickHTML(){
     h+='<div class="lx-g"><div class="lx-gh"><button type="button" data-lx="auf" data-id="'+lpEsc(g.id)+'" data-v="'+(auf?0:1)+'" aria-expanded="'+auf+'">'+lpEsc(g.name)+'<small>'+g.l.length+' offen'+(g1?' · '+g1+' gewählt':'')+(g.due?' · '+(g.due<td?'seit ':'bis ')+lpFmtShort(g.due):'')+'</small></button><button type="button" class="le-btn" data-lx="alle" data-id="'+lpEsc(g.id)+'">'+(g1===g.l.length?'Keine':'Alle')+'</button></div>'
       +(auf?g.l.map(function(x){ var w=lxPlan()[x.ref]; return lxZeile(x,S.sel[x.ref],'data-lx="wahl" data-ref="'+lpEsc(x.ref)+'"',w&&w.id!==S.bid?'geplant '+lxWann(x.ref):lxMin(x.min)); }).join(''):'')+'</div>';
   });
-  return h+'<div class="lx-fuss"><span class="le-sub">'+(n?n+' gewählt, etwa '+lxMin(min)+(S.min?' von '+lxMin(S.min):''):'Nichts gewählt')+'</span><span class="lp-row" style="gap:8px"><button type="button" class="lp-btn gray" data-lx="zu">Abbrechen</button><button type="button" class="lp-btn fill" data-lx="ok">Übernehmen</button></span></div>';
+  return h+'<div class="lx-fuss"><span class="le-sub">'+(n?n+' gewählt, etwa '+lxMin(min)+(S.min?' von '+lxMin(S.min):''):'Nichts gewählt')+'</span><span class="lp-row" style="gap:8px"><button type="button" class="lp-btn gray" data-lx="zu">Abbrechen</button>'+(S.nichts?'<button type="button" class="lp-btn gray" data-lx="nichts">Nichts davon</button>':'')+'<button type="button" class="lp-btn fill" data-lx="ok"'+(S.nichts&&!n?' disabled':'')+'>'+(S.nichts?'Geschafft':'Übernehmen')+'</button></span></div>';
 }
 function lxPickZeig(){ var e=document.getElementById('lx-pick'); if(e)e.innerHTML=lxPickHTML(); }
 function lxWaehle(o){
-  var F=lxFaecher(); if(o.fach&&F.indexOf(o.fach)<0)o.fach=''; LX.st={bid:o.bid||'',tag:o.tag||'',fach:o.fach||(F.length===1?F[0]:''),sel:Object.assign({},o.sel),min:o.min||0,auf:{},faecher:F,ok:o.ok};
-  syModal('lx-dlg','<div class="le-nm">Was willst du lernen?</div><div class="le-sub">'+lpEsc(o.titel||'')+'</div><div id="lx-pick"></div>'); lxPickZeig();
+  var F=lxFaecher(); if(o.fach&&F.indexOf(o.fach)<0)o.fach=''; LX.st={bid:o.bid||'',tag:o.tag||'',fach:o.fach||(F.length===1?F[0]:''),sel:Object.assign({},o.sel),min:o.min||0,auf:{},faecher:F,ok:o.ok,nichts:o.nichts};
+  syModal('lx-dlg','<div class="le-nm">'+(o.nichts?'Was hast du geschafft?':'Was willst du lernen?')+'</div><div class="le-sub">'+lpEsc(o.titel||'')+'</div><div id="lx-pick"></div>'); lxPickZeig();
 }
 function lxBlockWaehle(id){
   var b=wpFind(id); if(!b)return;
@@ -26870,9 +26870,9 @@ wpComplete=function(b,st){
 function lxFertigZeig(){ var b=wpFind(LX.f.id), e=document.getElementById('lx-fl'); if(b&&e)e.innerHTML=lxLinks(b).map(function(c){ var on=LX.f.an[c.id]; return lxZeile({name:c.text,done:on},on,'data-lx="f-wahl" data-id="'+lpEsc(c.id)+'"',on?'geschafft':'offen'); }).join(''); }
 function lxFertigOk(alle){
   var F=LX.f, b=F&&wpFind(F.id), m=document.getElementById('lx-fertig'), z=(document.getElementById('lx-min')||{}).value; if(m)m.remove(); LX.f=null; if(!b)return;
-  lxLinks(b).forEach(function(c){ c.done=alle||!!F.an[c.id]; }); lpTouch(b); saveD(); _wpComplete_lx(b,F.st);
-  var d=wpDlgHost(), i=d.getAttribute('data-id')===b.id&&d.style.display==='flex'&&d.querySelector('input[type=number]'); if(i&&+z>0){ i.value=z; wpDlgOk(F.st); }   // die Lernzeit steht schon in derselben Frage
-  lxNeu();
+  VKN.gefragt=b.id; vknHake(b,function(c){ return alle||F.an[c.id]; },function(){ _wpComplete_lx(b,F.st);
+  var d=wpDlgHost(), i=d.getAttribute('data-id')===b.id&&d.style.display==='flex'&&d.querySelector('input[type=number]'); if(i&&+z>0){ i.value=z; wpDlgOk(F.st); } });   // die Lernzeit steht schon in derselben Frage
+  ckaNeu();
 }
 
 // ── Lern-Timer: ein einzelnes verknüpftes Thema startet direkt seine Etappe ──
@@ -26949,7 +26949,7 @@ document.addEventListener('click',function(ev){
     case 'alle': case 'wahl':
       (a==='alle'?lxGruppen(S):lxOffen(S.fach)).forEach(function(x){ if(a==='alle'){ if(x.id!==id)return; g=x.l.every(function(y){return S.sel[y.ref];}); x.l.forEach(function(y){ if(g)delete S.sel[y.ref]; else S.sel[y.ref]=y.text; }); S.auf[id]=true; } else x.l.forEach(function(y){ if(y.ref!==el.getAttribute('data-ref'))return; if(S.sel[y.ref])delete S.sel[y.ref]; else S.sel[y.ref]=y.text; }); });
       return lxPickZeig();
-    case 'zu': case 'ok': m=document.getElementById('lx-dlg'); if(m)m.remove(); LX.st=null; if(a==='ok')S.ok(S.sel,S.fach); return;
+    case 'zu': case 'ok': case 'nichts': m=document.getElementById('lx-dlg'); if(m)m.remove(); LX.st=null; if(a==='nichts')return S.nichts(); if(a==='ok')S.ok(S.sel,S.fach); return;
     case 'ed': { var E=LX.ed, v=function(i){ return (document.getElementById(i)||{}).value||''; }, dm=lpT2M(v('wpm-ende'))-lpT2M(v('wpm-start')); if(!E)return;
       return lxWaehle({bid:E.id,tag:v('wpm-tag'),fach:E.fach||lxFaecher().find(function(n){return lePasst(n,v('wpm-titel'));})||'',sel:E.sel,min:dm>0?dm:0,titel:v('wpm-titel'),ok:function(sel,f){ E.sel=sel; if(f&&f!==E.fach){ E.fach=f; E.neuFach=true; } var t=document.getElementById('wpm-titel'); if(t&&f&&(!t.value.trim()||t.value===E.name)){ t.value=f; E.name=f; } lxEdZeig(); }}); }
     case 'f-wahl': LX.f.an[id]=!LX.f.an[id]; return lxFertigZeig();
@@ -28671,6 +28671,88 @@ document.addEventListener('click',function(ev){
   if(a==='claude'){ KC.open=true; kcRender(); var i=document.getElementById('kc-in'); if(i){ if(!i.value.trim())i.value='Ändere meinen Lernplan für «'+f+'»: '; i.focus(); i.setSelectionRange(i.value.length,i.value.length); } return; }
   if(a==='hak'){ var ref=el.getAttribute('data-ref'), o=lxObj(ref); if(!o)return; var an=!lxFertigRef(ref,o), it=LPK.vor[ref]||{lp:ref,seit:Date.now()}; lxHake(it,an); LPK.vor[ref]=an?it:null; if(an&&!lxFertigRef(ref,o)&&ref.charAt(0)==='e'){ o.stufe=Math.max(2,o.stufe||0); lpTouch(o); } saveD(); lxNeu(); leNeu(); }
 });
+
+// ═══════════════════════════════════════════════════════════
+// WOCHENPLAN ↔ LERNPLAN FEST VERBUNDEN (Präfix vkn) — was im Tagesplan eines Fachs steht, liegt automatisch in den Lernblöcken dieses Tages.
+// Wer den Block abschliesst, schliesst den Stoff im Lernplan ab, egal wo er abhakt; «Zurück auf offen» nimmt beides zurück.
+// Punkt der Checkliste: c.tag = Tag laut Tagesplan (Block oder Posten verschoben → das andere zieht mit), c.fr = beim Abschluss des Blocks abgehakt.
+// b.lxEigen = Stoff von Hand gewählt, dann füllt die App nichts mehr nach.
+// ═══════════════════════════════════════════════════════════
+var VKN={sig:'',frage:false,gefragt:'',laeuft:false};
+function vknBlock(b){ return wbIstLernBlock(b)&&!b.pruefDatum&&!wpIsRoutine(b)&&String(b.quelle||'').indexOf('etappe:')!==0; }
+function vknLink(b,x){ var c={id:uid(),text:x.t.name+': '+x.name,done:false,war:false,lp:x.ref,seit:Date.now(),tag:x.o.geplantAm}, l=pkItems(b), i=0; l.forEach(function(y,n){ if(y.lp)i=n+1; }); l=l.slice(); l.splice(i,0,c); b.checkliste=l; }
+function vknMin(x){ return x.art==='a'?x.o.min||20:x.o.dauerMin||45; }
+// Posten eines Tages auf die Lernblöcke des Fachs verteilen: der Reihe nach, bis die Zeit voll ist, der Rest in den letzten
+function vknTag(d,fach,nur){
+  var P=lxPlan(), l=lpkAm(fach,d).filter(function(x){ return !x.fertig&&!P[x.ref]; }); if(!l.length)return false;
+  var B=(nur?[nur]:wpBlocksOn(d).map(function(b){return b._real||b;}).filter(function(b){ return b.tag===d&&b.status==='offen'&&!b.lxEigen&&vknBlock(b)&&lxFach(b)===fach; })).sort(function(a,b){return a.start<b.start?-1:1;}); if(!B.length)return false;
+  var i=0, frei=function(b){ return wpDurMin(b)-lxLinks(b).reduce(function(s,c){ var o=lxObj(c.lp); return s+(!o?0:c.lp.charAt(0)==='a'?o.min||20:o.dauerMin||45); },0); };
+  l.forEach(function(x){ while(i<B.length-1&&frei(B[i])<vknMin(x))i++; vknLink(B[i],x); lpTouch(B[i]); }); LX.memo=null; return true;
+}
+function vknKoppeln(){
+  if(VKN.laeuft||VKN.frage||LX.busy)return false; VKN.laeuft=true; var ch=false, td=today();
+  try{
+    lxBloecke('',function(b){ if(b.status!=='offen'&&b.status!=='nein')return; lxLinks(b).forEach(function(c){ if(c.fr){ c.done=false; delete c.fr; lpTouch(b); ch=true; } }); });
+    var dat=lpEnsure().etappen.concat(lpAufgaben()).filter(function(o){return o.geplantAm>=td;}), s=[td];
+    dat.forEach(function(o){ s.push(o.id+o.geplantAm+(o.status||'')+(o.erledigt?1:0)+(o.stufe||0)); }); lxBloecke(td,function(b){ if(wbIstLernBlock(b))s.push(b.id+b.tag+b.start+b.ende+b.status+b.titel+(b.lernFach||'')+(b.lxEigen?1:0)+lxLinks(b).length); }); s=s.join('|'); if(s===VKN.sig)return ch;
+    lxBloecke(td,function(b){
+      if(b.status!=='offen')return; var weg=[];
+      lxLinks(b).forEach(function(c){ var o=!c.done&&c.tag?lxObj(c.lp):null; if(!o)return; if(b.tag!==c.tag){ if(o.geplantAm===c.tag){ o.geplantAm=b.tag; if(o.deadline&&o.deadline<b.tag)o.deadline=b.tag; lpTouch(o); } c.tag=b.tag; lpTouch(b); ch=true; } if((o.geplantAm||'')!==b.tag)weg.push(c); });
+      if(weg.length){ b.checkliste=pkItems(b).filter(function(c){return weg.indexOf(c)<0;}); if(!b.checkliste.length)delete b.checkliste; lpTouch(b); ch=true; }
+    });
+    LX.memo=null; var m={}; lpAktiveFaecher().forEach(function(f){ lpkAlle(f).forEach(function(x){ var d=x.o.geplantAm; if(d>=td&&!x.fertig&&!m[d+f]){ m[d+f]=1; if(vknTag(d,f))ch=true; } }); });
+    VKN.sig=ch?'':s;
+  }catch(e){ console.error('vknKoppeln',e); }finally{ VKN.laeuft=false; LX.memo=null; }
+  return ch;
+}
+var _saveD_vkn=saveD;
+saveD=function(){ vknKoppeln(); return _saveD_vkn.apply(this,arguments); };
+setTimeout(function(){ try{ if(vknKoppeln()){ saveD(); lxNeu(); } }catch(e){} },2500);
+// Stoff von Hand oder ausdrücklich gewählt: der Block gehört dem Nutzer. Was auf seinen Tag fällt, zieht trotzdem mit.
+var _lxSetze_vkn=lxSetze;
+lxSetze=function(b){ var r=_lxSetze_vkn.apply(this,arguments); b.lxEigen=true; lxLinks(b).forEach(function(c){ var o=lxObj(c.lp); if(!c.tag&&o&&o.geplantAm===b.tag)c.tag=b.tag; }); return r; };
+
+// ── Abschliessen ──
+var _wpComplete_vkn=wpComplete;
+wpComplete=function(b,st){
+  if(!b||PD.silent||(st!=='ok'&&st!=='teil')||b.status===st||!vknBlock(b))return _wpComplete_vkn.apply(this,arguments);
+  if(!lxLinks(b).length){
+    var f=lxFach(b); if(f&&!b.lxEigen&&vknTag(b.tag,f,b))saveD();
+    else if(f&&!pkItems(b).length&&!(b.daten&&b.daten.fertig)&&lxOffen(f).length){
+      lxWaehle({bid:b.id,tag:b.tag,fach:f,sel:{},min:wpDurMin(b),titel:b.titel,ok:function(sel,f2){ vknFertig(b.id,st,sel,f2); },zu:function(){},nichts:function(){ vknFertig(b.id,st,{}); }}); return;
+    }
+  }
+  VKN.gefragt=b.id; return _wpComplete_vkn.apply(this,arguments);
+};
+function vknFertig(id,st,sel,f){
+  var b=wpFind(id); if(!b)return; if(Object.keys(sel).length)lxSetze(b,sel,f); VKN.gefragt=id;
+  vknHake(b,function(){return true;},function(){ _wpComplete_vkn(b,st); }); ckaNeu();
+}
+// Punkte abhaken und Block abschliessen als ein Schritt
+function vknHake(b,an,fn){
+  VKN.frage=true;
+  try{ lxLinks(b).forEach(function(c){ var n=!!an(c); if(n&&!c.done)c.fr=1; if(!n)delete c.fr; c.done=n; }); lpTouch(b); saveD(); fn(); }finally{ VKN.frage=false; }
+  if(b.status==='offen')lxLinks(b).forEach(function(c){ delete c.fr; });   // die Frage nach der Lernzeit ist noch offen
+}
+var _wpSetStatus_vkn=wpSetStatus;
+wpSetStatus=function(b,st){
+  if(b&&!PD.silent&&(st==='ok'||st==='teil')&&(b.status==='offen'||b.status==='nein')&&VKN.gefragt!==b.id&&vknBlock(b)&&lxLinks(b).some(function(c){return !c.done;}))return wpComplete(b,st);
+  if(b&&VKN.gefragt===b.id)VKN.gefragt=''; return _wpSetStatus_vkn.apply(this,arguments);
+};
+// Claude meldet einen Block als erledigt: der Stoff gilt mit
+var _kcAktRun_vkn=kcAktRun;
+kcAktRun=function(a,days){
+  if(a&&a.typ==='lernblock_stoff'){ var r0=_kcAktRun_vkn(a,days), i=a.id||(r0&&r0.undo&&r0.undo.id), B=i&&wpFind(i); if(B&&[].concat(a.stoff||[]).some(function(s){return /^#?tagesplan$/i.test(String(s).trim());}))delete B.lxEigen; return r0; }
+  var b=a&&a.typ==='block_aendern'&&a.status==='ok'?wpFind(a.id):null; if(!b||!vknBlock(b)||b.status==='ok'||!lxLinks(b).some(function(c){return !c.done;}))return _kcAktRun_vkn(a,days);
+  var r, vor=pdSnap(b), offen=lxLinks(b).filter(function(c){return !c.done;}).map(function(c){return c.id;}); VKN.gefragt=b.id; vknHake(b,function(){return true;},function(){ r=_kcAktRun_vkn(a,days); }); if(r&&r.undo)r.undo={typ:'vkn',id:b.id,p:offen,snap:vor}; return r;
+};
+var _kcUndoRun_vkn=kcUndoRun;
+kcUndoRun=function(u,days){
+  if(!u||u.typ!=='vkn')return _kcUndoRun_vkn(u,days); var b=wpFind(u.id); if(!b)return; days[b.tag]=1; days[u.snap.tag]=1;
+  lxLinks(b).forEach(function(c){ if(u.p.indexOf(c.id)>=0){ c.done=false; delete c.fr; } }); lxSync(); return _kcUndoRun_vkn({typ:'block_restore',snap:u.snap},days);
+};
+var _kcAendPrompt_vkn=kcAendPrompt;
+kcAendPrompt=function(){ return _kcAendPrompt_vkn()+'\n\nVERBINDUNG: Posten mit Datum landen automatisch in den Lernblöcken desselben Fachs an diesem Tag, lernblock_stoff brauchst du dafür nicht. Wird ein Lernblock abgeschlossen, gilt sein Stoff auch im Lernplan als fertig; hake ihn nicht doppelt ab. Verschiebt sich der Block, ziehen die Posten mit.'; };
 
 // ═══════════════════════════════════════════════════════════
 // INIT
