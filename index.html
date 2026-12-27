@@ -6124,9 +6124,16 @@ function nrMergeIncoming(inc){
 function nrPurge(tomb){ if(!D.noten||!D.noten.f)return; Object.keys(D.noten.f).forEach(function(k){ var en=D.noten.f[k]; if(en&&Array.isArray(en.labs))en.labs=en.labs.filter(function(l){return !(l&&l.id&&tomb[l.id]);}); }); }
 
 // ── Rechnung ──
+// Labs aus der Lab-Liste des Fachs (nur gelesen, nichts kopiert). Ein von Hand eingetragener Wert für dieselbe Nummer geht vor.
+function nrLabsListe(en){
+  var F=(D.noten&&D.noten.f)||{}, fach=Object.keys(F).find(function(k){return F[k]===en;}), hand={}; if(!fach||typeof lpLabsOf!=='function')return [];
+  (en.labs||[]).forEach(function(l){ var m=/^\s*lab\s*0*(\d+)\b/i.exec(l.name||''); if(m&&typeof l.punkte==='number')hand[m[1]]=1; });
+  return lpLabsOf('lpf:'+fach).filter(function(l){ return !labEinzel(l)&&l.punkte!=null&&l.punkte!==''&&isFinite(+l.punkte)&&!hand[String(+l.nummer)]; }).sort(function(a,b){return (+a.nummer||0)-(+b.nummer||0);});
+}
 function nrLabs(en){
   var R=nrRegeln(), sum=0, erf=0, off=0;
   (en.labs||[]).forEach(function(l){ if(typeof l.punkte==='number'){ sum+=l.punkte; erf++; } else off++; });
+  nrLabsListe(en).forEach(function(l){ sum+=+l.punkte; erf++; });
   return {roh:sum,summe:Math.min(sum,R.labMax),erf:erf,offen:off,gekappt:sum>R.labMax};
 }
 function nrPick(a,b){ if(typeof a==='number')return {v:a,real:true}; if(typeof b==='number')return {v:b,real:false}; return null; }
@@ -6298,7 +6305,7 @@ function nrModulCardHTML(m){
     var L=nrLabs(en);
     h+=nrDateRow(m.fach,'Semesterendprüfung am','sepDatum',en.sepDatum)+nrPartRow(m.fach,'Final exam (SEP) · Punkte (max. '+R.sepMax+')','sep',en.sep,sim.sep,'Punkte');
     h+='<div class="lp-cap" style="margin-top:14px">LABS · '+nrF(L.summe,1)+' / '+R.labMax+' PUNKTE'+(L.gekappt?' (gekappt)':'')+'</div>'
-      +'<div class="lp-mu" style="font-size:11px;margin:2px 0 6px">Pro Lab 0 bis '+R.labPro+' Punkte, die Summe zählt höchstens '+R.labMax+' — ein Ausrutscher ist verkraftbar. Punkte spätestens eine Woche nach der Abgabe eintragen.</div>';
+      +'<div class="lp-mu" style="font-size:11px;margin:2px 0 6px">Pro Lab 0 bis '+R.labPro+' Punkte, die Summe zählt höchstens '+R.labMax+' — ein Ausrutscher ist verkraftbar. Die Punkte kommen aus deiner Lab-Liste, ein Wert von Hand geht vor.</div>';
     (en.labs||[]).forEach(function(l,i){
       var faellig=(typeof l.punkte!=='number'&&l.datum&&l.datum<=today());
       h+='<div class="lp-row nr-lab" style="gap:6px;flex-wrap:wrap;margin-bottom:5px"><input class="lp-in" data-nrf="labname" data-fach="'+f+'" data-lab="'+lpEsc(l.id)+'" value="'+lpEsc(l.name||('Lab '+(i+1)))+'" style="flex:1;min-width:90px"/>'
@@ -6307,6 +6314,8 @@ function nrModulCardHTML(m){
         +'<button type="button" class="lp-x" data-nra="lab-del" data-fach="'+f+'" data-lab="'+lpEsc(l.id)+'" title="Lab entfernen">✕</button>'
         +(faellig?'<span class="lp-mu" style="flex-basis:100%;font-size:11px;color:var(--c-work)">Punkte eintragen bis '+lpFmtShort(lpAdd(l.datum,7))+'</span>':'')+'</div>';
     });
+    var ll=nrLabsListe(en);
+    if(ll.length)h+='<div class="lp-mu" style="font-size:11px;margin:10px 0 2px">Aus der Lab-Liste</div>'+ll.map(function(l){ return '<div class="lp-row" style="gap:10px;padding:5px 0;border-top:1px solid var(--lp-border)"><span style="flex:1;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Lab '+lpEsc(l.nummer)+' <span class="lp-mu">'+lpEsc(l.titel)+'</span></span><span class="lp-mono" style="font-size:13px">'+nrF(+l.punkte,+l.punkte%1?1:0)+'</span></div>'; }).join('');
     h+='<div class="lp-row" style="justify-content:space-between;margin-top:6px;flex-wrap:wrap;gap:8px"><button type="button" class="lp-btn gray" data-nra="lab-add" data-fach="'+f+'"><i class="ti ti-plus"></i> Lab</button>'
       +(L.roh>=R.labMax?'':'<span class="lp-row" style="gap:6px"><span class="lp-mu" style="font-size:11px">erwartet total</span>'+nrInp('data-nrf="simlabs" data-fach="'+f+'"',nrFmtIn(sim.labs),'?',56)+'</span>')+'</div>';
   }
