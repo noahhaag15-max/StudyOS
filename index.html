@@ -5986,8 +5986,8 @@ function ckMorgenOpen(){
   var h=ckHost('ck-morgen',1870); h.style.display='flex'; h.style.background='rgba(0,0,0,.72)';
   var last={}; try{ last=JSON.parse(localStorage.getItem('sos_mp_last')||'{}'); }catch(e){}
   h.innerHTML='<div class="lp-cd" style="max-width:380px;width:100%;border-color:color-mix(in srgb,var(--c-sleep) 70%,transparent)"><div class="lp-cap" style="color:var(--c-sleep)">GUTEN MORGEN</div><div style="font-size:15px;font-weight:500;margin:4px 0 10px">Wie hast du geschlafen?</div>'
-    +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><div class="lp-mu">Ins Bett</div><input class="lp-in lp-mono" type="time" id="mp-bed" value="'+(last.bed||'23:00')+'" style="width:100%;font-size:16px;text-align:center;margin-top:4px" oninput="ckMorgenPreview()"/></div>'
-    +'<div><div class="lp-mu">Aufgestanden</div><input class="lp-in lp-mono" type="time" id="mp-up" value="'+(last.up||'07:00')+'" style="width:100%;font-size:16px;text-align:center;margin-top:4px" oninput="ckMorgenPreview()"/></div></div>'
+    +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><div class="lp-mu">Eingeschlafen</div><input class="lp-in lp-mono" type="time" id="mp-bed" value="'+''+'" style="width:100%;font-size:16px;text-align:center;margin-top:4px" oninput="ckMorgenPreview()"/></div>'
+    +'<div><div class="lp-mu">Aufgewacht</div><input class="lp-in lp-mono" type="time" id="mp-up" value="'+''+'" style="width:100%;font-size:16px;text-align:center;margin-top:4px" oninput="ckMorgenPreview()"/></div></div>'
     +'<div class="lp-row" id="mp-stars" data-val="3" style="justify-content:center;gap:6px;margin-top:10px">'+[1,2,3,4,5].map(function(i){ return '<button type="button" class="ck-star'+(i<=3?' on':'')+'" data-ck="star" data-n="'+i+'"><i class="ti ti-star"></i></button>'; }).join('')+'</div>'
     +'<div id="mp-prev" style="border-radius:12px;padding:8px;margin-top:10px;text-align:center;background:color-mix(in srgb,var(--c-ok) 10%,transparent)"></div>'
     +'<div class="lp-row" style="margin-top:10px;gap:8px"><button type="button" class="lp-btn gray" data-ck="mp-later">Später</button><button type="button" class="lp-btn fill" style="flex:1;background:var(--c-sleep);border-color:var(--c-sleep);border-radius:99px" data-ck="mp-save">Speichern</button></div></div>';
@@ -24935,7 +24935,7 @@ function stHTML(M){
       if(zu.length)h+=liste('BELOHNUNGEN',zu.map(rz).join(''));
       if(offen)h+=liste('NOCH OFFEN',M.offen.map(function(x){ return row(x,x.tk?'Aufgabe · war um '+lpEsc(x.von):'Fenster '+lpEsc(stZeit(x))+(x.s<=M.now?' · läuft gerade':'')); }).join('')
         +M.tasks.slice(0,8).map(function(t){ return '<div class="st-row">'+box(false,'data-str="task" data-id="'+lpEsc(t.id)+'"','Erledigt: '+t.name)+'<div class="st-tx"><b>'+lpEsc(t.name)+'</b><span>Aufgabe · heute fällig</span></div></div>'; }).join('')+(M.tasks.length>8?'<div class="st-klein">+'+(M.tasks.length-8)+' weitere unter Aufgaben</div>':''));
-      if(M.alt.length)h+='<div class="st-t lp-cap">VORBEI</div><div class="lp-cd st-list st-alt">'+M.alt.map(function(x){ return row(x,lpEsc(stZeit(x))+({ok:' · erledigt',teil:' · teilweise',nein:' · nicht gemacht'}[x.st]||(x.rew?' · eingelöst':x.fen?'':' · nicht abgehakt')),x.st==='ok'?'st-ok':''); }).join('')+'</div>';
+      if(M.alt.length)h+='<div class="st-t lp-cap">VORBEI</div><div class="lp-cd st-list st-alt">'+M.alt.map(function(x){ return row(x,lpEsc(stZeit(x))+({ok:' · erledigt',teil:' · teilweise',nein:' · nicht gemacht'}[x.st]||(x.rew?' · eingelöst':x.fen?'':' · nicht abgehakt')),x.st==='ok'?'st-ok':x.st==='nein'||(x.st==='offen'&&!x.rew&&!x.fen)?'st-rot':''); }).join('')+'</div>';
     }
   }
   return h+fokFussHTML();
@@ -26476,8 +26476,26 @@ aomStats=function(fach){
   return {soll:due.length,ist:sum(due),det:due.map(function(x){return [x.t+(x.d?' ('+lpFmtShort(x.d)+')':''),x.v,1];}),vor:vor,vorsprung:sum(vor),
     woche:it.filter(function(x){return x.v<1&&(x.d?x.d<=wEnd:x.v>0);}).sort(nach),next:it.filter(function(x){return x.v<1&&x.d>wEnd;}).sort(nach),rows:[],pruefung:f&&f.pruefung||''};
 };
+// Blick nach vorn: was in den nächsten 7 Tagen fällig wird, sollte heute schon zum Teil stehen (morgen 7/8, in 7 Tagen 1/8).
+// Der grösste einzelne Rückstand deckelt die Stufe, damit viel Erledigtes einen nahen Termin nicht verdeckt.
+var LE_VOR=7;
+function leBald(it){
+  var td=today(); return it.filter(function(x){ return x.d>td&&lpDayDiff(td,x.d)<=LE_VOR; }).map(function(x){ var t=lpDayDiff(td,x.d), w=(LE_VOR+1-t)/(LE_VOR+1); return {x:x,tage:t,w:w,ist:Math.min(x.v,w)}; }).sort(function(a,b){return a.tage-b.tage;});
+}
+var _aomStats_vor=aomStats;
+aomStats=function(fach){
+  var s=_aomStats_vor(fach), td=today(), it=lePosten(fach); s.bald=leBald(it); s.luecke=0;
+  it.forEach(function(x){ if(x.d&&x.d<=td)s.luecke=Math.max(s.luecke,1-x.v); }); s.bald.forEach(function(b){ s.luecke=Math.max(s.luecke,b.w-b.ist); });
+  return s;
+};
+// Der nächste Posten, der hinter dem Plan liegt
+function leBaldText(s){
+  var b=s.bald.find(function(b){return b.w-b.ist>0.001;}); if(!b)return s.bald.length?'Nächste 7 Tage: auf Kurs':'';
+  return (b.tage===1?'Morgen':'In '+b.tage+' Tagen')+' fällig: '+b.x.t.replace(/^Thema /,'')+(b.x.v>0?' ('+Math.round(b.x.v*100)+' %)':'');
+}
 function leStufe(s){
-  var pct=s.soll>0?Math.round(s.ist/s.soll*100):100, l=pct>=100?['🍺',s.soll?'Gönn dir ein Bier':'Nichts fällig','#2ecc7f']:pct>=90?['🔥','Du bist krass am grinden','#00c8aa']:pct>=70?['💪','Oha wie gut','#4f7cff']:pct>=50?['🌱','Start to believe','#a070ff']:pct>=30?['😬','Friiiied','#ffaa30']:['💀','Massiv am Arsch','#ff4060'];
+  var B=s.bald||[], soll=s.soll+B.length, ist=s.ist+B.reduce(function(a,b){return a+1-(b.w-b.ist);},0);   // was bald kommt, kann die Stufe nur senken, nie heben
+  var pct=soll>0?Math.floor(Math.min(ist/soll*100,s.soll?s.ist/s.soll*100:100,100-50*(s.luecke||0))+1e-6):100, l=pct>=100?['🍺',soll?'Gönn dir ein Bier':'Nichts fällig','#2ecc7f']:pct>=90?['🔥','Du bist krass am grinden','#00c8aa']:pct>=70?['💪','Oha wie gut','#4f7cff']:pct>=50?['🌱','Start to believe','#a070ff']:pct>=30?['😬','Friiiied','#ffaa30']:['💀','Massiv am Arsch','#ff4060'];
   return {pct:pct,e:l[0],t:l[1],c:l[2]};
 }
 function leZahl(x){ return String(Math.round(x*10)/10).replace('.',','); }
@@ -26498,7 +26516,7 @@ function leKarte(o){
     var s=aomStats(o.fach), st=leStufe(s), nx=leNaechste(o), p=leEnd(o.pr), z=leZw(o.pr);
     return '<div class="le-k"'+attr+'><div class="le-top"><div style="min-width:0"><div class="le-nm">'+lpEsc(o.fach)+'</div><div class="le-sub">'+(ort||'Zimmer und Prof noch offen')+'</div></div>'+leNoteHTML(o)+'</div>'
       +'<div class="le-sub">'+(o.geschrieben?'Geschrieben am '+lpFmt(o.en.sepDatum)+', Note noch offen':[o.en.wdh?'Wiederholung':'läuft',p?'Prüfung '+(p.prov?'ungefähr ':'')+lpFmtShort(p.datum):'',nx?'nächster Unterricht '+nx:''].filter(Boolean).join(' · '))+'</div>'+leZwHTML(z)+leVornoten(o)
-      +(s.soll?'<div class="le-mt"><span class="e">'+st.e+'</span><span>'+st.t+'</span><div class="le-bar" style="--f:'+st.c+'"><i style="width:'+Math.min(100,st.pct)+'%"></i></div><b>'+st.pct+' %</b></div>':'')+'</div>';
+      +(s.soll||s.bald.length?'<div class="le-mt"><span class="e">'+st.e+'</span><span>'+st.t+'</span><div class="le-bar" style="--f:'+st.c+'"><i style="width:'+Math.min(100,st.pct)+'%"></i></div><b>'+st.pct+' %</b></div>':'')+'</div>';
   }
   var sub=o.status==='ok'?'<span class="le-st">bestanden</span>'+(ort?' · '+ort:''):o.status==='nein'?'<span class="le-st">nicht bestanden</span>'+(o.en.spaeter?' · Wiederholung'+(o.next?' ab '+lpFmtShort(o.next.tag):' geplant'):''):(ort||'noch keine Note');
   return '<div class="le-k"'+attr+'>'+'<div class="m"><div class="le-nm">'+lpEsc(o.fach)+'</div><div class="le-sub">'+sub+'</div></div>'+leNoteHTML(o)+'</div>';
@@ -26520,7 +26538,7 @@ aomRender=function(fach){
     :p?'<div class="le-cap">'+p.typ+'</div><span class="le-big" style="color:'+(p.art==='zp'?'#ffa040':'var(--c-danger)')+'">'+t[0]+'</span> '+t[1]+'<div class="le-sub">'+leDat(p)+(p.prov?' (Platzhalter)':'')+'</div>'+(z&&z!==p?leZwHTML(z):'')
     :o.geschrieben?'<div class="le-cap">Prüfung</div><div class="le-nm">Geschrieben</div><div class="le-sub">Note noch offen</div>':'<div class="le-cap">Prüfung</div><div class="le-nm">Termin folgt</div><div class="le-sub">Trag ihn ein, sobald er feststeht.</div>';
   if(o.note==null&&o.m&&o.m.typ!=='fix'){ var br=nrBrauchtText(o.m,nrMinNote(R.bestehen-R.tol),false); if(!/noch offen/.test(br))links+='<div class="le-sub">Für eine '+nrF(R.bestehen,1)+': '+lpEsc(br)+'</div>'; }
-  var mitte=(lpFach(fach,false)&&(s.soll||s.woche.length||s.next.length))?'<div class="le-cap">Am-Arsch-O-Meter</div><div class="lp-row" style="gap:14px"><span style="font-size:44px;line-height:1">'+st.e+'</span><div style="min-width:0"><div class="le-nm" style="color:'+st.c+'">'+st.t+'</div><div class="le-sub">'+(s.soll?leZahl(s.ist)+' von '+s.soll+' fälligen Posten':'Bis heute ist nichts fällig.')+'</div></div></div>'
+  var mitte=(lpFach(fach,false)&&(s.soll||s.bald.length||s.woche.length||s.next.length))?'<div class="le-cap">Am-Arsch-O-Meter</div><div class="lp-row" style="gap:14px"><span style="font-size:44px;line-height:1">'+st.e+'</span><div style="min-width:0"><div class="le-nm" style="color:'+st.c+'">'+st.t+'</div><div class="le-sub">'+(s.soll?leZahl(s.ist)+' von '+s.soll+' fälligen Posten':'Bis heute ist nichts fällig.')+'</div>'+(s.bald.length?'<div class="le-sub">'+lpEsc(leBaldText(s))+'</div>':'')+'</div></div>'
     +'<div class="le-bar" style="--f:'+st.c+'"><i style="width:'+Math.min(100,st.pct)+'%"></i></div>'+(s.vorsprung>0?'<div class="le-sub" style="color:var(--c-ok)">'+leZahl(s.vorsprung)+' Posten voraus</div>':'')+(g?'<div class="le-sub">Ganzer Stoff: '+g.fertig+' von '+g.total+' Themen fertig</div>':'')
     :'<div class="le-cap">Stand</div><div class="le-sub">Für dieses Fach ist noch nichts erfasst.</div>';
   info.push(['Zimmer',lpEsc(o.zimmer)||'–'],['Prof',o.prof?lpEsc(o.prof)+(o.fd.mail?'<br><a href="mailto:'+lpEsc(o.fd.mail)+'" style="color:var(--c-accent)">'+lpEsc(o.fd.mail)+'</a>':''):'–']); if(o.next)info.push(['Unterricht',leNaechste(o)]);
@@ -26536,7 +26554,7 @@ function leOffen(fach,s){
   el.innerHTML='<div class="lp-cd" style="margin-bottom:16px"><div class="le-nm" style="margin-bottom:6px">Was ist offen?</div>'+alle.slice(0,n).map(function(x){
     return '<div class="le-of"><span class="d'+(x.d&&x.d<td?' sp':'')+'">'+(!x.d?'angefangen':x.d<td?'seit '+lpFmtShort(x.d):x.d===td?'heute':lpDayLbl(x.d)+' '+lpFmtShort(x.d))+'</span><span class="x">'+lpEsc(x.t)+(x.info?'<small>'+lpEsc(x.info)+'</small>':'')+'</span></div>'; }).join('')
     +(alle.length>5?'<button type="button" class="le-btn" data-le="offen" data-fach="'+lpEsc(fach)+'">'+(auf?'Weniger zeigen':'Alle '+alle.length+' zeigen')+'</button>':'')
-    +(s.det.length?'<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:var(--lp-muted)">Was zählt im Am-Arsch-O-Meter?</summary><div class="le-sub" style="margin:6px 0">Jedes Lab und jedes Thema ist ein Posten, sobald es fällig ist. Teilweise erledigt zählt anteilig.</div>'+s.det.map(function(x){ return '<div class="lp-row" style="justify-content:space-between;gap:8px;font-size:12px;padding:2px 0"><span>'+lpEsc(x[0])+'</span><span class="lp-mono">'+Math.round(x[1]*100)+' %</span></div>'; }).join('')+'</details>':'')+'</div>';
+    +(s.det.length||s.bald.length?'<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:var(--lp-muted)">Was zählt im Am-Arsch-O-Meter?</summary><div class="le-sub" style="margin:6px 0">Jedes Lab und jedes Thema ist ein Posten, sobald es fällig ist. Teilweise erledigt zählt anteilig. Was in den nächsten 7 Tagen fällig wird, zählt auch schon: je näher, desto mehr muss stehen. Ein grosser Rückstand zieht die Stufe runter.</div>'+s.det.concat(s.bald.map(function(b){return [b.x.t+' ('+lpFmtShort(b.x.d)+', heute nötig: '+Math.round(b.w*100)+' %)',b.x.v,1];})).map(function(x){ return '<div class="lp-row" style="justify-content:space-between;gap:8px;font-size:12px;padding:2px 0"><span>'+lpEsc(x[0])+'</span><span class="lp-mono">'+Math.round(x[1]*100)+' %</span></div>'; }).join('')+'</details>':'')+'</div>';
 }
 
 // ── Themen als Kacheln statt farbiger Punkte; das offene Thema klappt direkt darunter auf ──
@@ -28753,6 +28771,133 @@ kcUndoRun=function(u,days){
 };
 var _kcAendPrompt_vkn=kcAendPrompt;
 kcAendPrompt=function(){ return _kcAendPrompt_vkn()+'\n\nVERBINDUNG: Posten mit Datum landen automatisch in den Lernblöcken desselben Fachs an diesem Tag, lernblock_stoff brauchst du dafür nicht. Wird ein Lernblock abgeschlossen, gilt sein Stoff auch im Lernplan als fertig; hake ihn nicht doppelt ab. Verschiebt sich der Block, ziehen die Posten mit.'; };
+
+// ═══════════════════════════════════════════════════════════
+// EINTRAGEN IM FOKUSMODUS (Präfix fet) — Schlaf mit Zeiten, Kalorien, Gewicht. Gleiche Daten wie Tracking und Wochenplan (D.track).
+// Schlaf zählt nur noch mit den Zeiten «Eingeschlafen» und «Aufgewacht», nie mit der geplanten Länge des Blocks.
+// Passt ein offener Block dazu (Schlafen, Mahlzeit, Wägen), wird er gleich mit abgeschlossen.
+// ═══════════════════════════════════════════════════════════
+var FET={art:'',ziel:''};
+function fetMin(v,b){ return ((lpT2M(b)-lpT2M(v))%1440+1440)%1440; }
+// Nachtblock, kein Nickerchen am Tag
+function fetNacht(b){ var s=lpT2M(b.start); return b.kategorie==='schlaf'&&(wpDurMin(b)>=180||s>=1200||s<360); }
+function fetNachtBlock(d){ return wpBlocksOn(lpAdd(d,-1)).concat(wpBlocksOn(d)).map(function(b){return b._real||b;}).find(function(b){ return fetNacht(b)&&(b.typ==='aufgabe'||b.typ==='fix')&&b.status!=='verschoben'&&wpEndTag(b)===d&&(b.tag<d||lpT2M(b.start)<720); })||null; }
+function fetSchlafSetzen(d,von,bis,wpId){
+  var m=fetMin(von,bis), day=getDayFor(d), o=day.sleep||{}, s={from:von,to:bis,h:Math.floor(m/60),m:m%60,q:o.q||3,note:o.note||''}; if(wpId)s.wpId=wpId; day.sleep=s; return Math.round(m/60*100)/100;
+}
+function fetZeitenOk(von,bis,nacht){
+  if(!von||!bis){ showToast('Bitte beide Zeiten eintragen.'); return false; }
+  var m=fetMin(von,bis); if(m<(nacht?60:5)||m>960){ showToast('Diese Zeiten können nicht stimmen. Bitte prüfen.'); return false; } return true;
+}
+function fetZeitenHTML(von,bis){
+  var f=function(id,t,v){ return '<label>'+t+'<input class="lp-in lp-mono" type="time" id="'+id+'" value="'+lpEsc(v||'')+'"/></label>'; };
+  return '<div class="fet-z">'+f('fet-von','Eingeschlafen',von)+f('fet-bis','Aufgewacht',bis)+'</div><div class="fet-d lp-mono" id="fet-dauer">'+fetDauer(von,bis)+'</div>';
+}
+function fetDauer(v,b){ return v&&b?stMin(fetMin(v,b))+' geschlafen':'&nbsp;'; }
+function fetVal(i){ return ((document.getElementById(i)||{}).value||'').trim(); }
+document.addEventListener('input',function(ev){ if(ev.target&&(ev.target.id==='fet-von'||ev.target.id==='fet-bis')){ var e=document.getElementById('fet-dauer'); if(e)e.innerHTML=fetDauer(fetVal('fet-von'),fetVal('fet-bis')); } });
+
+// ── Schlafblock abschliessen: Zeiten statt geplanter Stunden ──
+var _wpDlgOpen_fet=wpDlgOpen;
+wpDlgOpen=function(b,st){
+  if(b.kategorie!=='schlaf')return _wpDlgOpen_fet(b,st);
+  var host=wpDlgHost(), d=b.daten||{}, s=fetNacht(b)&&D.track&&D.track[wpEndTag(b)]&&D.track[wpEndTag(b)].sleep||{};
+  host.innerHTML='<div class="lp-cd" style="max-width:380px;width:100%"><div class="lp-cap">SCHLAF EINTRAGEN</div><div style="font-size:15px;font-weight:500;margin:4px 0 2px">'+lpEsc(b.titel)+'</div><div class="lp-mu" style="font-size:13px;margin-bottom:10px">Geplant war '+lpEsc(b.start+'–'+b.ende)+'. Wie war es wirklich?</div>'
+    +fetZeitenHTML(s.from||d.von,s.from?s.to:d.bis)
+    +'<div class="lp-row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="lp-btn gray" data-wp="dlg-close">Abbrechen</button><button type="button" class="lp-btn fill" data-wp="dlg-ok" data-st="'+st+'">Abschliessen</button></div></div>';
+  host.style.display='flex'; host.setAttribute('data-id',b.id); var f=document.getElementById('fet-von'); if(f)f.focus();
+};
+var _wpDlgOk_fet=wpDlgOk;
+wpDlgOk=function(st){
+  var host=wpDlgHost(), b=wpFind(host.getAttribute('data-id')); if(!b||b.kategorie!=='schlaf')return _wpDlgOk_fet(st);
+  var von=fetVal('fet-von'), bis=fetVal('fet-bis'), n=fetNacht(b); if(!fetZeitenOk(von,bis,n))return;
+  b.daten={stunden:Math.round(fetMin(von,bis)/60*100)/100,von:von,bis:bis,fertig:true}; wpLogData(b);
+  host.style.display='none'; host.innerHTML=''; host.removeAttribute('data-id');
+  wpSetStatus(b,st); if(n)spielRebuche(wpEndTag(b));
+  var t=document.getElementById('wp-ta'); if(t&&t.style.display==='flex')wpTaRender(); stRender(true);
+};
+// Nur echte Zeiten landen im Tagebuch; ein Nickerchen zählt nicht als Nacht, von Hand Eingetragenes bleibt beim Wiederöffnen stehen
+var _wpLogData_fet=wpLogData;
+wpLogData=function(b){
+  if(b.kategorie!=='schlaf')return _wpLogData_fet(b); var d=b.daten||{}, t=wpEndTag(b), o=D.track&&D.track[t]&&D.track[t].sleep;
+  if(!d.von||!d.bis||!fetNacht(b))return; fetSchlafSetzen(t,d.von,d.bis,!o||o.wpId===b.id?b.id:'');
+};
+
+var _wpUnlogData_fet=wpUnlogData;
+wpUnlogData=function(b){ _wpUnlogData_fet(b); var t=b.kategorie==='schlaf'&&D.track&&D.track[wpEndTag(b)]; if(t&&t.sleep&&t.sleep.wpId===b.id)t.sleep=null; };
+// Nach «Rückgängig» ist der Block wieder offen: beim nächsten Abhaken erneut fragen, mit den alten Angaben vorausgefüllt
+var _wpComplete_fet=wpComplete;
+wpComplete=function(b,st){ if(b&&!PD.silent&&(st==='ok'||st==='teil')&&b.status==='offen'&&b.daten&&b.daten.fertig&&['schlaf','mahlzeit','sport','waegen'].indexOf(b.kategorie)>=0)b.daten.fertig=false; return _wpComplete_fet.apply(this,arguments); };
+// Morgen-Popup: ohne vorgeschlagene Zeiten, der passende Schlafblock wird mit abgeschlossen
+var _ckMorgenPreview_fet=ckMorgenPreview;
+ckMorgenPreview=function(){ var p=document.getElementById('mp-prev'); if(p&&!(fetVal('mp-bed')&&fetVal('mp-up'))){ p.innerHTML='<span class="lp-mu">Trag beide Zeiten ein.</span>'; return; } return _ckMorgenPreview_fet.apply(this,arguments); };
+var _ckMorgenSave_fet=ckMorgenSave;
+ckMorgenSave=function(){
+  var v=fetVal('mp-bed'), u=fetVal('mp-up'), d=today(); if(!fetZeitenOk(v,u,true))return; _ckMorgenSave_fet.apply(this,arguments); fetBlockZu(d,v,u); saveD(); wpAfterChange([d]); stRender(true);
+};
+function fetBlockZu(d,von,bis){ var b=fetNachtBlock(d); if(!b)return; b.daten={stunden:Math.round(fetMin(von,bis)/60*100)/100,von:von,bis:bis,fertig:true}; lpTouch(b); if(b.status!=='ok')wpSetStatus(b,'ok'); }
+
+// ── Feld im Fokusmodus ──
+function fetHTML(){
+  var d=today(), t=D.track&&D.track[d]||{}, s=t.sleep, h=trkSleepH(d), k=trkKcal(d), w=trkWeight(d);
+  var kn=function(a,i,n,v,z){ return '<button type="button" class="'+z+'" data-fet="'+a+'"><i class="ti ti-'+i+'"></i><b>'+n+'</b><span>'+v+'</span></button>'; };
+  return '<div class="fet"><div class="lp-cap">HEUTE EINTRAGEN</div><div class="fet-k">'
+    +(s&&s.from?kn('schlaf','moon','Schlaf',stMin(h*60),'da'):kn('schlaf','moon','Schlaf',s?'Zeiten fehlen':'offen',s?'halb':''))
+    +kn('kcal','tools-kitchen-2','Kalorien',k?fmtCH(k)+' kcal':'offen',k?'da':'')+kn('kg','scale','Gewicht',w!=null?nrF(w,1)+' kg':'offen',w!=null?'da':'')+'</div></div>';
+}
+var _stKnoepfe_fet=stKnoepfe;
+stKnoepfe=function(){ return _stKnoepfe_fet()+fetHTML(); };
+function fetZu(){ var h=document.getElementById('fet-dlg'); if(h)h.remove(); }
+function fetMahl(){ var d=today(), now=stNow(); return wpBlocksOn(d).map(function(b){return b._real||b;}).filter(function(b){ return b.kategorie==='mahlzeit'&&b.tag===d&&b.status==='offen'&&(b.typ==='aufgabe'||b.typ==='fix')&&lpT2M(b.start)<=now+60; }); }
+function fetDlg(a){
+  var d=today(), t=D.track&&D.track[d]||{}, s=t.sleep||{}, titel={schlaf:'Wie hast du geschlafen?',kcal:'Was hast du gegessen?',kg:'Wie schwer bist du heute?'}[a], h='', ok='Speichern'; FET.art=a;
+  if(a==='schlaf')h='<div class="lp-mu" style="font-size:13px;margin-bottom:10px">Nacht auf '+(lpDayLbl(d)+' '+lpFmtShort(d))+'</div>'+fetZeitenHTML(s.from,s.to);
+  if(a==='kg')h='<div class="fet-e"><input class="lp-in lp-mono" type="text" inputmode="decimal" id="fet-kg" value="'+(trkWeight(d)!=null?nrF(trkWeight(d),1):'')+'" aria-label="Gewicht in kg"/><span class="lp-mu">kg</span></div>';
+  if(a==='kcal'){
+    var B=fetMahl(), M=(t.meals||[]).filter(Boolean); FET.ziel=B.length?B[B.length-1].id:''; ok='Eintragen';
+    h=(B.length?'<div class="fet-w">'+B.map(function(b){return [b.id,b.titel];}).concat([['','Etwas anderes']]).map(function(x){ return '<button type="button" class="'+(x[0]===FET.ziel?'on':'')+'" data-fet="ziel" data-id="'+lpEsc(x[0])+'" aria-pressed="'+(x[0]===FET.ziel)+'">'+lpEsc(x[1])+'</button>'; }).join('')+'</div>':'')
+      +'<div class="fet-e"><input class="lp-in lp-mono" type="number" inputmode="numeric" min="1" max="9999" step="10" id="fet-kcal" placeholder="650" aria-label="Kalorien"/><span class="lp-mu">kcal</span></div><input class="lp-in" id="fet-was" placeholder="Was? (freiwillig)" aria-label="Was hast du gegessen?" style="width:100%;margin-top:8px"/>'
+      +(M.length?'<div class="fet-l">'+M.map(function(m){ return '<div><span>'+lpEsc(m.name||'Mahlzeit')+'</span><span class="lp-mono">'+fmtCH(m.kcal||0)+'</span>'+(m.fet?'<button type="button" class="lp-x" data-fet="weg" data-id="'+lpEsc(m.id)+'" aria-label="'+lpEsc('Löschen: '+m.name)+'">✕</button>':'')+'</div>'; }).join('')+'<div><b>Total</b><b class="lp-mono">'+fmtCH(trkKcal(d))+' kcal</b></div></div>':'');
+  }
+  var x=syModal('fet-dlg','<div class="lp-row" style="justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px"><div class="u1-t">'+titel+'</div><button type="button" class="lp-x" data-fet="zu" aria-label="Schliessen">✕</button></div>'+h+'<button type="button" class="fet-ok" data-fet="ok">'+ok+'</button>');
+  x.setAttribute('role','dialog'); x.setAttribute('aria-modal','true'); x.setAttribute('aria-label',titel); var f=x.querySelector('input'); if(f)f.focus();
+}
+function fetFertig(txt){ var d=today(); saveD(); wpAfterChange([d]); fetZu(); showToast(txt,'ok'); try{ ckRender(); }catch(e){} stRender(true); }
+function fetOk(){
+  var d=today(), a=FET.art, b, v;
+  if(a==='schlaf'){
+    var von=fetVal('fet-von'), bis=fetVal('fet-bis'); if(!fetZeitenOk(von,bis,true))return;
+    fetSchlafSetzen(d,von,bis); fetBlockZu(d,von,bis);
+    try{ localStorage.setItem('sos_mp_'+d,'1'); }catch(e){}
+    return fetFertig('Schlaf gespeichert: '+stMin(fetMin(von,bis)));
+  }
+  if(a==='kg'){
+    v=Math.round(parseFloat(fetVal('fet-kg').replace(',','.'))*10)/10; if(!(v>=20&&v<=300)){ showToast('Bitte das Gewicht in kg eintragen.'); return; }
+    b=wpBlocksOn(d).map(function(x){return x._real||x;}).find(function(x){ return x.kategorie==='waegen'&&x.tag===d&&x.status==='offen'&&(x.typ==='aufgabe'||x.typ==='fix'); });
+    if(b){ b.daten={kg:v,fertig:true}; wpLogData(b); wpSetStatus(b,'ok'); } else { var day=getDayFor(d); day.weight=day.weight||{m:null,a:null}; day.weight.m=v; }
+    return fetFertig('Gewicht gespeichert: '+nrF(v,1)+' kg');
+  }
+  v=Math.round(parseFloat(fetVal('fet-kcal'))); if(!(v>0&&v<=9999)){ showToast('Bitte die Kalorien eintragen.'); return; }
+  b=FET.ziel?wpFind(FET.ziel):null; var was=fetVal('fet-was');
+  if(b&&b.status==='offen'){ b.daten={kcal:v,was:was||b.titel,fertig:true}; wpLogData(b); wpSetStatus(b,'ok'); }
+  else { var t=getDayFor(d); t.meals=t.meals||[]; t.meals.push({id:uid(),name:was||'Zwischendurch',kcal:v,typ:wpMealTyp({start:wpM2T(Math.floor(stNow()))}),fet:true}); }
+  fetFertig(fmtCH(v)+' kcal eingetragen');
+}
+document.addEventListener('click',function(ev){
+  if(ev.target.id==='fet-dlg')return fetZu(); var el=ev.target.closest&&ev.target.closest('[data-fet]'); if(!el)return; ev.preventDefault(); var a=el.getAttribute('data-fet'), id=el.getAttribute('data-id');
+  if(a==='zu')fetZu(); else if(a==='ok')fetOk();
+  else if(a==='ziel'){ FET.ziel=id; el.parentNode.querySelectorAll('button').forEach(function(x){ var on=x===el; x.classList.toggle('on',on); x.setAttribute('aria-pressed',on); }); }
+  else if(a==='weg'){ var d=today(), t=getDayFor(d), m=(t.meals||[]).find(function(x){return x&&x.id===id;}); if(!m)return; markDeleted(id); t.meals=t.meals.filter(function(x){return x!==m;}); saveD(); wpAfterChange([d]); fetDlg('kcal'); stRender(true);
+    pdUndoPush('Gelöscht: '+m.name,function(){ var n=JSON.parse(JSON.stringify(m)); n.id=uid(); getDayFor(d).meals.push(n); stRender(true); }); }
+  else fetDlg(a);
+});
+document.addEventListener('keydown',function(ev){ if(!document.getElementById('fet-dlg'))return; if(ev.key==='Escape')fetZu(); else if(ev.key==='Enter'&&ev.target.tagName==='INPUT'&&!ev.isComposing){ ev.preventDefault(); fetOk(); } });
+(function(){ var st=document.createElement('style'); st.textContent='.fet{margin-top:18px}.fet-k{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}#st-root .fet-k button{--fc:var(--c-accent);min-height:76px;border:1px solid var(--fc);border-radius:14px;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:8px 4px;font-size:13px}#st-root .fet-k .da{--fc:var(--c-ok)}#st-root .fet-k .halb{--fc:#f2c94c}.fet-k i{font-size:20px;color:var(--fc)}.fet-k b{font-weight:500;font-size:14px}.fet-k span{color:var(--fc)}'
+  +'.fet-z{display:grid;grid-template-columns:1fr 1fr;gap:10px}.fet-z label{font-size:13px;color:var(--lp-muted);min-width:0}.fet-z input{display:block;width:100%;box-sizing:border-box;min-height:50px;font-size:20px;text-align:center;margin-top:4px}.fet-d{text-align:center;margin-top:10px;font-size:15px;color:var(--c-ok)}.fet-e{display:flex;align-items:center;gap:10px}.fet-e input{flex:1;min-width:0;min-height:50px;font-size:20px;text-align:center}'
+  +'.fet-ok{width:100%;min-height:50px;margin-top:14px;border:0;border-radius:12px;background:var(--c-accent);color:#fff;font:500 16px var(--sans);cursor:pointer}.fet-w{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.fet-w button{min-height:44px;padding:0 14px;border-radius:99px;border:1px solid var(--lp-border);background:none;color:var(--lp-text);font:14px var(--sans);cursor:pointer}.fet-w .on{border-color:var(--c-accent);color:var(--c-accent);background:color-mix(in srgb,var(--c-accent) 12%,transparent)}'
+  +'.fet-l{margin-top:12px}.fet-l>div{display:flex;align-items:center;gap:10px;min-height:38px;border-top:1px solid var(--lp-border);font-size:14px}.fet-l>div>:first-child{flex:1;min-width:0;overflow-wrap:anywhere}.fet-l b{font-weight:500}'
+  // Nicht gemacht: rot statt grau. Ausgefüllt = «nicht gemacht», gestrichelt = vorbei und nicht abgehakt
+  +'.st-sta.nein .st-kn{background:var(--c-danger);border:2px solid var(--c-danger);color:#fff}.st-sta.alt .st-kn{border-color:var(--c-danger);color:var(--c-danger)}.st-sta.nein b,.st-sta.alt b{color:var(--c-danger)}.st-alt .st-rot .st-tx{opacity:1}.st-alt .st-rot .st-tx span{color:var(--c-danger)}'; document.head.appendChild(st); })();
 
 // ═══════════════════════════════════════════════════════════
 // INIT
