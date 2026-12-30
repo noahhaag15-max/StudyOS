@@ -7552,7 +7552,7 @@ function mdIsNfl(s){ return (D.nfl||[]).some(function(x){return x.id===s.id;}); 
 function mdStarted(s){ var td=today(), n=new Date(), hm=(n.getHours()<10?'0':'')+n.getHours()+':'+(n.getMinutes()<10?'0':'')+n.getMinutes(); return s.date<td||(s.date===td&&!!s.time&&s.time<=hm); }
 function mdMatches(d){ return (D.fussball||[]).concat(D.nfl||[]).filter(function(x){ return x.date===d&&x.time&&(cfg('matchday.nurFavoriten')?x.interesting:true); }); }
 ckFavMatches=function(date){
-  return mdMatches(date).map(function(x){ return {time:x.time||'',name:mdMask(x.heim)+' – '+mdMask(x.gast),typ:mdMask(x.typ||''),ico:mdIsNfl(x)?'ball-american-football':'ball-football'}; }).sort(function(a,b){return a.time.localeCompare(b.time);});
+  return mdMatches(date).map(function(x){ return {time:x.time||'',name:mdName(x),typ:mdMask(x.typ||''),ico:mdIsNfl(x)?'ball-american-football':'ball-football'}; }).sort(function(a,b){return a.time.localeCompare(b.time);});
 };
 function mdWindows(d){
   return mdMatches(d).filter(function(x){ return !x.planAus&&!wpFindByQuelle('match:'+x.id); }).map(function(x){ var s=lpT2M(x.time); return {id:'md:'+x.id,tag:d,start:x.time,ende:wpM2T(Math.min(1439,s+(mdIsNfl(x)?200:125))),titel:'Match: '+mdMask(x.heim)+' – '+mdMask(x.gast),kategorie:'freizeit',typ:'fenster',status:'offen'}; });
@@ -8598,8 +8598,8 @@ function ckF1List(){
 function ckMatchesHTML(){
   var td=today(), lim=lpAdd(td,13), nowHM=wpM2T(ckNowMin()), items=[];
   var ok=function(d,t){ return d>=td&&d<=lim&&(d>td||!t||t>=nowHM); };
-  (D.fussball||[]).forEach(function(s){ if(s.interesting&&ok(s.date,s.time))items.push({d:s.date,t:s.time||'',titel:mdMask(s.heim)+' – '+mdMask(s.gast),sub:mdMask(s.typ||'Fussball'),ico:'ball-football',col:'var(--c-fun)'}); });
-  (D.nfl||[]).forEach(function(s){ if(s.interesting&&ok(s.date,s.time))items.push({d:s.date,t:s.time||'',titel:mdMask(s.heim)+' – '+mdMask(s.gast),sub:mdMask(s.typ||'NFL'),ico:'ball-american-football',col:'var(--c-fun)'}); });
+  (D.fussball||[]).forEach(function(s){ if(s.interesting&&ok(s.date,s.time))items.push({d:s.date,t:s.time||'',titel:mdName(s),sub:mdIstPlatzhalter(s)&&hlsListe(s).join(', ')||mdMask(s.typ||'Fussball'),ico:'ball-football',col:'var(--c-fun)'}); });
+  (D.nfl||[]).forEach(function(s){ if(s.interesting&&ok(s.date,s.time))items.push({d:s.date,t:s.time||'',titel:mdName(s),sub:mdIstPlatzhalter(s)&&hlsListe(s).join(', ')||mdMask(s.typ||'NFL'),ico:'ball-american-football',col:'var(--c-fun)'}); });
   (D.flugshows||[]).forEach(function(e){ var d=e.bis&&e.date<td?td:e.date; if(e.interesting&&(!e.bis||e.bis>=d)&&ok(d,e.time))items.push({d:d,t:e.time||'',titel:e.name,sub:e.ort||'Flugshow',ico:'plane',col:'var(--c-fun)'}); });
   for(var fi=0;fi<14;fi++)frzPkFenster(lpAdd(td,fi)).forEach(function(w){ if(ok(w.tag,w.start))items.push({d:w.tag,t:w.start,titel:w.titel,sub:'Paket',ico:'device-tv',col:'var(--c-fun)'}); });
   (D.miscEvents||[]).forEach(function(e){ if((e.kategorie==='Sport'||e.interesting)&&ok(e.date,e.time))items.push({d:e.date,t:e.time||'',titel:e.name,sub:(e.ort||e.kategorie||'Event'),ico:e.kategorie==='Sport'?'trophy':'ticket',col:'var(--c-work)'}); });
@@ -24562,7 +24562,7 @@ function kcToolRun(name,inp){
   if(name==='listBlocks'){ if(!okD(inp.von)||!okD(inp.bis)||inp.bis<inp.von)return {fehler:'von und bis als JJJJ-MM-TT angeben'}; var bis=lpDayDiff(inp.von,inp.bis)>61?lpAdd(inp.von,61):inp.bis, out=[], seen={}; for(var d=inp.von;d<=bis;d=lpAdd(d,1)){ wpBlocksOn(d).forEach(function(b){ if(seen[b.id])return; seen[b.id]=1; out.push(kcBlockJson(b)); }); } return {von:inp.von,bis:bis,bloecke:out}; }
   if(name==='listTasks'){ var f=inp.filter||'offen'; return {aufgaben:clTasks().filter(function(t){ var dn=ckTaskDone(t); if(f==='offen'&&dn)return false; if(f==='erledigt'&&!dn)return false; var d=clDate(t); if(inp.von&&(!d||d<inp.von))return false; if(inp.bis&&(!d||d>inp.bis))return false; return true; }).slice(0,200).map(function(t){ return {id:t.id,name:t.name,faellig:clDate(t)||undefined,zeit:t.zeit||undefined,dauer:t.dauer||undefined,gesperrt_von:t.gesperrtVon||undefined,gesperrt_bis:t.gesperrtBis||undefined,erledigt:ckTaskDone(t),notiz:t.notizen||undefined}; })}; }
   if(name==='listBacklog')return {backlog:clTasks().filter(function(t){ return !ckTaskDone(t)&&!clDate(t); }).map(function(t){ return {id:t.id,name:t.name,notiz:t.notizen||undefined}; })};
-  if(name==='listMatches'){ if(!okD(inp.von)||!okD(inp.bis))return {fehler:'von und bis angeben'}; var sp=[]; ['fussball','nfl'].forEach(function(n){ kcFzListe(n).forEach(function(s){ if(s&&s.date>=inp.von&&s.date<=inp.bis)sp.push({id:s.id,sport:n,heim:s.heim||undefined,gast:s.gast||undefined,platzhalter:mdIstPlatzhalter(s)?mdName(s):undefined,datum:s.date,zeit:s.time||undefined,wettbewerb:s.typ||undefined,favorit:!!s.interesting,status:s.status||undefined,notiz:s.notiz||undefined,tipp:s.tipp?s.tipp.h+':'+s.tipp.g:undefined}); }); });
+  if(name==='listMatches'){ if(!okD(inp.von)||!okD(inp.bis))return {fehler:'von und bis angeben'}; var sp=[]; ['fussball','nfl'].forEach(function(n){ kcFzListe(n).forEach(function(s){ if(s&&s.date>=inp.von&&s.date<=inp.bis)sp.push({id:s.id,sport:n,heim:s.heim||undefined,gast:s.gast||undefined,platzhalter:mdIstPlatzhalter(s)?mdName(s):undefined,datum:s.date,zeit:s.time||undefined,wettbewerb:s.typ||undefined,favorit:!!s.interesting,status:s.status||undefined,notiz:s.notiz||undefined,highlights:mdIstPlatzhalter(s)&&hlsListe(s).length?hlsListe(s):undefined,tipp:s.tipp?s.tipp.h+':'+s.tipp.g:undefined}); }); });
     var ev=[]; ['miscEvents','flugshows'].forEach(function(n){ kcFzListe(n).forEach(function(e){ if(e&&e.date>=inp.von&&e.date<=inp.bis)ev.push({id:e.id,art:n==='flugshows'?'Flugshow':(e.kategorie||'Event'),name:e.name,datum:e.date,zeit:e.time||undefined,ort:e.ort||undefined}); }); }); return {spiele:sp,events:ev}; }
   if(name==='listSeries'){ var idx=srIndex(), out2=[]; Object.keys(idx).forEach(function(k){ var l=idx[k]; if(l.length<(k.indexOf('s:')===0?2:3))return; if(inp.von&&!l.some(function(x){ return x.tag>=inp.von&&(!inp.bis||x.tag<=inp.bis); }))return; var b=l[l.length-1]; out2.push({id:b.id,titel:b.titel,wochentag:srWdName(lpWd(b.tag)),start:b.start,ende:b.ende,termine:l.length,von:l[0].tag,bis:b.tag,ausnahmen:l.filter(function(x){ return x.serieAusnahme; }).map(function(x){ return x.tag; })}); }); return {serien:out2.slice(0,80)}; }
   if(name==='listPeople')return {personen:psNamen()};
@@ -29209,6 +29209,66 @@ entRender=function(){ _entRender_fls.apply(this,arguments); try{ flsRender(); }c
   +'.fls-st{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--lp-muted);margin-top:6px}.fls-st i{display:block;width:64px;height:5px;border-radius:3px;background:color-mix(in srgb,var(--c-accent) 30%,transparent);overflow:hidden}.fls-st u{display:block;height:100%;background:var(--c-ok)}.fls-st.voll{color:var(--c-ok)}'
   +'.fls-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.fls-f{display:flex;border:1px solid color-mix(in srgb,var(--c-accent) 50%,transparent);background:color-mix(in srgb,var(--c-accent) 10%,transparent);border-radius:12px;min-width:0}.fls-f.da{border-color:var(--c-ok);background:color-mix(in srgb,var(--c-ok) 22%,transparent)}.fls-f.schon{border:1px dashed var(--c-ok);background:color-mix(in srgb,var(--c-ok) 8%,transparent)}.fls-ft{flex:1;min-width:0;min-height:56px;padding:8px 0 8px 12px;background:none;border:0;color:var(--lp-text);font-family:inherit;text-align:left;cursor:pointer}.fls-ft b{display:block;font-size:13px;font-weight:500;overflow-wrap:anywhere}.fls-ft small{display:block;font-size:11px;color:var(--lp-muted);margin-top:2px}.fls-f.da small,.fls-f.schon small{color:var(--c-ok)}.fls-fx{width:34px;flex-shrink:0;background:none;border:0;color:var(--lp-muted);cursor:pointer;font-size:13px}'
   +'.fls-ein{display:flex;gap:8px;margin-top:12px}.fls-ein .lp-in{flex:1;min-width:0;min-height:44px;font-size:16px}.fls-ein .lp-btn{min-height:44px}#fls-dlg a{color:var(--c-accent)}'+'.fls-kl .fls-chk{color:var(--lp-text)}.fls-ch{border:1px solid var(--lp-border);border-radius:12px;padding:10px 12px;margin-top:12px}.fls-ch small,.fls-ch span{display:block;font-size:12px;color:var(--lp-muted)}.fls-ch b{display:block;font-size:22px;font-weight:500;margin:2px 0 4px}.fls-zk{font-size:14px;font-weight:500}.fls-erg{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;margin-top:12px}.fls-erg small{font-size:13px;color:var(--lp-text)}.fls-erg b{font-size:20px;letter-spacing:-.02em;font-weight:500;margin:0}.fls-ch .lp-btn{margin-top:8px;min-height:44px}.fls-ch span:empty{display:none}.fls-f{flex-wrap:wrap;align-content:space-between}.fls-ft{flex:1 1 0}.fls-fz{flex:1 0 100%;min-height:40px;padding:6px 12px;border:0;border-top:1px solid color-mix(in srgb,var(--lp-muted) 25%,transparent);background:none;color:var(--lp-muted);font-family:inherit;font-size:12px;text-align:left;cursor:pointer}.fls-fz.hat{color:var(--lp-text)}.fls-fz b{display:block;font-size:15px;font-weight:500}.fls-f .fls-fz small{display:block;font-size:11px;color:var(--lp-muted)}.fls-zr{display:flex;gap:8px;align-items:flex-end;margin-top:10px}.fls-zr label{flex:1;min-width:0;font-size:12px;color:var(--lp-muted)}.fls-zr .lp-in{display:block;width:100%;min-height:44px;font-size:16px;margin-top:4px}.fls-zr .lp-btn{min-height:44px}.fls-wch{font-size:14px;margin-top:10px}body:has(#fls-dlg) #pd-undo,body:has(#fls-dlg) #toast,body:has(#fls-w) #toast,body:has(#fls-e) #toast,body:has(#fls-p) #toast{z-index:3200!important}'; document.head.appendChild(st); })();
+
+// ═══════════════════════════════════════════════════════════
+// HIGHLIGHT-SPIELE IM PLATZHALTER (Präfix hls) — ein Platzhalter (z. B. ganzer Spieltag) zeigt, welche Spiele sich lohnen.
+// s.spiele = ['Heim – Gast', …]; fehlt das Feld, gilt bei bekannten Spieltagen die Vorauswahl (hl) aus HLS_KAT. Leere Liste = bewusst keine.
+// Dazu kommen einzeln eingetragene Partien vom selben Tag und Wettbewerb, die Favorit oder hervorgehoben sind. Nie Resultate.
+// ═══════════════════════════════════════════════════════════
+var HLS_KAT=[{d:'2027-01-27',re:/champions league/i,
+  hl:['Manchester City – Sporting Lissabon','Bayern München – Real Betis','Villarreal – Manchester United','Barcelona – Como','PSV Eindhoven – Stuttgart'],
+  l:['Schachtar Donezk – Real Madrid','Liverpool – Lens','Paris Saint-Germain – Galatasaray','Feyenoord – RB Leipzig','Borussia Dortmund – AEK Athen','Arsenal – Sabah','Atlético Madrid – Fenerbahçe','Roma – Lille','Slavia Prag – Aston Villa','Napoli – Viking','Slovan Bratislava – Inter','Club Brügge – Bodø/Glimt','LASK – Porto']}];
+var HLS={id:''};
+function hlsKat(s){ return HLS_KAT.find(function(k){ return k.d===s.date&&k.re.test((s.typ||'')+' '+(s.titel||'')); })||null; }
+function hlsWahl(s){ var k; return Array.isArray(s.spiele)?s.spiele:(k=hlsKat(s))?k.hl:[]; }
+function hlsPartien(s){ if(!s.typ)return []; var l=mdIsNfl(s)?D.nfl:D.fussball; return (l||[]).filter(function(x){ return x!==s&&x.date===s.date&&!mdIstPlatzhalter(x)&&dpNorm(x.typ)===dpNorm(s.typ); }); }
+function hlsListe(s){ var l=hlsWahl(s).slice(), n=l.map(dpNorm); hlsPartien(s).forEach(function(x){ var t=mdName(x); if((x.interesting||x.hervor)&&n.indexOf(dpNorm(t))<0){ n.push(dpNorm(t)); l.push(t); } }); return l.map(function(x){return mdMask(x);}); }
+function hlsText(z){ var m=/^(.+?)\s+(?:[-–—]|vs\.?|gegen|@)\s+(.+)$/i.exec(String(z).trim()); return m?m[1].trim().slice(0,60)+' – '+m[2].trim().slice(0,60):''; }
+function hlsSet(s,l){ s.spiele=l; s.ts=s.updatedAt=Date.now(); saveD(); try{ mdRender(); entRender(); wpRender(); ckRender(); }catch(e){} }
+
+// ── Karte ──
+var _gameCardHTML_hls=gameCardHTML;
+gameCardHTML=function(s){
+  var h=_gameCardHTML_hls.apply(this,arguments); if(!mdIstPlatzhalter(s))return h; var l=hlsListe(s), alt=s.date<today(); if(alt&&!l.length)return h;
+  var z='<div class="hls-b">'+(l.length?'<div class="hls-l">'+l.map(function(x){return '<span>'+lpEsc(x)+'</span>';}).join('')+'</div>':'')+(alt?'':'<button type="button" class="frz-c" data-hls="auf" data-id="'+lpEsc(s.id)+'">'+(l.length?'Highlights ändern':'Highlight-Spiele wählen')+'</button>')+'</div>';
+  if(l.length)h=h.replace(/ <span class="lp-mu"[^>]*>Platzhalter<\/span>/,'');
+  var i=h.indexOf('<div class="frz-cs"'); if(i<0)i=h.indexOf('<div class="md-tipp">'); if(i<0)i=h.lastIndexOf('</div>'); return h.slice(0,i)+z+h.slice(i);
+};
+// ── Auswahl: antippen speichert sofort ──
+function hlsDlg(id){
+  var s=mdFind(id); if(!s)return; HLS.id=id; var alt=document.querySelector('#hls-dlg > .lp-cd'), y=alt?alt.scrollTop:0, ta=document.getElementById('hls-t'), txt=ta?ta.value:'', w=hlsWahl(s), k=hlsKat(s), wn=w.map(dpNorm), l=[], ln=[], add=function(x){ var n=dpNorm(x); if(ln.indexOf(n)<0){ ln.push(n); l.push(x); } };
+  if(k)k.hl.concat(k.l).forEach(add); hlsPartien(s).forEach(function(x){add(mdName(x));}); w.forEach(add);
+  var fest=hlsPartien(s).filter(function(x){return x.interesting||x.hervor;}).map(function(x){return dpNorm(mdName(x));});
+  var b=syModal('hls-dlg','<div class="lp-cap">HIGHLIGHT-SPIELE</div><div class="frz-gr">'+lpEsc(mdName(s))+'</div><div class="lp-mu" style="font-size:13px;margin-bottom:12px">'+(l.length?'Tippe die Spiele an, die auf der Karte stehen sollen.':'Trag die Spiele ein, die auf der Karte stehen sollen.')+'</div>'
+    +'<div class="hls-w">'+l.map(function(x){ var n=dpNorm(x), f=fest.indexOf(n)>=0, an=f||wn.indexOf(n)>=0; return '<button type="button" class="frz-c'+(an?' an':'')+'" aria-pressed="'+an+'"'+(f?' disabled title="Favorit oder hervorgehoben"':' data-hls="wahl" data-n="'+lpEsc(x)+'"')+'>'+lpEsc(mdMask(x))+'</button>'; }).join('')+'</div>'
+    +'<div class="af-form" style="margin-top:12px"><label>Anderes Spiel, eines pro Zeile<textarea class="lp-in" id="hls-t" rows="2" placeholder="Team A - Team B"></textarea></label></div><div class="frz-kn"><button type="button" class="lp-btn gray" data-hls="rein">Eintragen</button><button type="button" class="lp-btn fill" data-hls="zu">Fertig</button></div>');
+  b.firstChild.scrollTop=y; document.getElementById('hls-t').value=txt;
+}
+function hlsZu(){ var m=document.getElementById('hls-dlg'); if(m)m.remove(); }
+function hlsRein(){
+  var s=mdFind(HLS.id), t=document.getElementById('hls-t'), l=t.value.split('\n').filter(function(x){return x.trim();}), w=s&&hlsWahl(s).slice(), n, nicht=[]; if(!s)return false; if(!l.length)return true; n=w.map(dpNorm);
+  l.forEach(function(x){ var p=hlsText(x); if(!p)return nicht.push(x); if(n.indexOf(dpNorm(p))<0){ n.push(dpNorm(p)); w.push(p); } });
+  t.value=nicht.join('\n'); hlsSet(s,w); if(nicht.length)showToast('Bitte so schreiben: Team A - Team B'); return !nicht.length;
+}
+document.addEventListener('click',function(ev){
+  if(ev.target.id==='hls-dlg')return hlsZu(); var el=ev.target.closest&&ev.target.closest('[data-hls]'); if(!el)return; ev.preventDefault(); ev.stopPropagation(); var a=el.getAttribute('data-hls'), s, w, x, i;
+  if(a==='auf')return hlsDlg(el.getAttribute('data-id')); if(a==='zu')return hlsRein()&&hlsZu(); if(a==='rein'){ hlsRein(); return hlsDlg(HLS.id); }
+  s=mdFind(HLS.id); if(!s)return; x=el.getAttribute('data-n'); w=hlsWahl(s).slice(); i=w.map(dpNorm).indexOf(dpNorm(x)); if(i>=0)w.splice(i,1); else w.push(x); hlsSet(s,w); hlsDlg(HLS.id);
+},true);
+// ── Wochenplan: Highlights stehen im Titel ──
+var _mdWindows_hls=mdWindows;
+mdWindows=function(d){ return _mdWindows_hls(d).map(function(w){ var s=String(w.id).indexOf('md:')===0&&mdFind(w.id.slice(3)), l=s&&mdIstPlatzhalter(s)?hlsListe(s):[]; if(l.length)w.titel=w.titel.replace(/^Match: /,'')+': '+l.join(', '); return w; }); };
+// ── Claude sieht und setzt die Highlights ──
+var _kcFreizeitText_hls=kcFreizeitText;
+kcFreizeitText=function(){ return _kcFreizeitText_hls().replace(/^(.*?)( #([a-z0-9]+))$/gm,function(m,a,c,id){ var s=mdFind(id), l=s&&mdIstPlatzhalter(s)?hlsListe(s):[]; return l.length?a+' · Highlights: '+l.join(', ')+c:m; }); };
+var _kcAendPrompt_hls=kcAendPrompt;
+kcAendPrompt=function(){ var p=_kcAendPrompt_hls(); return kcDaten().freizeit?p+'\n\nPlatzhalter (ganze Spieltage) können Highlight-Spiele haben: spiel_neu und spiel_aendern mit spiele (Liste, z. B. ["Team A – Team B"]). Die Liste ersetzt die bisherigen Highlights. Nimm nur Paarungen, die der Nutzer nennt oder die schon dastehen.':p; };
+function hlsVon(a){ return a&&/^spiel_(neu|aendern)$/.test(a.typ)&&Array.isArray(a.spiele)?a.spiele.map(hlsText).filter(Boolean).slice(0,20):null; }
+var _kcAktInfo_hls=kcAktInfo;
+kcAktInfo=function(a){ var o=_kcAktInfo_hls.apply(this,arguments), l=hlsVon(a), s; if(!l)return o; s=a.typ==='spiel_aendern'?mdFind(a.id):{heim:a.heim,gast:a.gast}; if(!s)return o; if(!mdIstPlatzhalter(s)){ o.problem=o.problem||'Highlights gehen nur bei einem Platzhalter'; return o; } var t='Highlights: '+(l.join(', ')||'keine'); if(a.typ==='spiel_aendern')o.text=o.text.replace(/^\s*–\s+(?=\()/,mdName(s)+' '); if(o.problem==='ändert nichts'){ o.problem=''; o.text=o.text.replace(/keine Änderung$/,t); } else o.text+=' · '+t; return o; };
+var _kcAktRun_hls=kcAktRun;
+kcAktRun=function(a){ var l=hlsVon(a), r=_kcAktRun_hls.apply(this,arguments), s=l&&mdFind(a.typ==='spiel_aendern'?a.id:r&&r.undo&&r.undo.id); if(s&&mdIstPlatzhalter(s)){ s.spiele=l; s.ts=s.updatedAt=Date.now(); } return r; };
+(function(){ var st=document.createElement('style'); st.textContent='.hls-b{margin-top:10px}.hls-l{display:flex;flex-direction:column;gap:5px;margin-bottom:8px}.hls-l span{font-size:14px;font-weight:500;padding-left:10px;border-left:3px solid var(--c-accent);overflow-wrap:anywhere}.hls-w{display:flex;flex-wrap:wrap;gap:8px}.hls-w .frz-c{min-height:44px;text-align:left}'; document.head.appendChild(st); })();
 
 // ═══════════════════════════════════════════════════════════
 // INIT
