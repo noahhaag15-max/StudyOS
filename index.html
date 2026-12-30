@@ -3424,7 +3424,7 @@ var D = {
 // nichts, was nur lokal existiert, geht verloren. Einzige Ausnahme: bewusst lokal gelöschte
 // Einträge können durch einen älteren Snapshot wieder auftauchen — das ist der bewusste
 // Kompromiss (lieber ein Karteileichen-Eintrag zurück als echte Daten verloren).
-var MERGE_ARRAY_COLLECTIONS = ['personen','livTermine','kpLog','kpRegel','kpLeit','kpGeld','kpBuch','kpFlug','wbWochen','wbAntraege','wbRapporte','wbRegeln','wbBuecher','wbVerschiebungen','wbNotizen','wbImporte','hallOfFame','lbMeldungen','lbLaender','lbBeziehungen','lbKonflikte','lbBuendnisse','lpAufgaben','lpLabs','spannen','lernplan','woechentlich','monatsziele','jahresziele','habits','calEvs','deadlines','fussball','nfl','flugshows','miscEvents','fzPakete','bucket','films','orte','countdowns','birthdays','tomorrow'];
+var MERGE_ARRAY_COLLECTIONS = ['personen','livTermine','kpLog','kpRegel','kpLeit','kpGeld','kpBuch','kpFlug','wbWochen','wbAntraege','wbRapporte','wbRegeln','wbBuecher','wbVerschiebungen','wbNotizen','wbImporte','hallOfFame','lbMeldungen','lbLaender','lbBeziehungen','lbKonflikte','lbBuendnisse','lpAufgaben','lpLabs','spannen','lernplan','woechentlich','monatsziele','jahresziele','habits','calEvs','deadlines','fussball','nfl','flugshows','miscEvents','fzPakete','fsFlieger','bucket','films','orte','countdowns','birthdays','tomorrow'];
 // wplan & track sind hier bewusst NICHT drin — die brauchen einen ECHTEN Tiefen-Merge (siehe
 // mergeWplan/mergeTrack unten), weil ihre Werte pro Woche/Tag komplexe, häufig aktiv bearbeitete
 // Strukturen sind. Ein einfacher Object.assign auf oberster Ebene hätte (und hat!) eine ganze
@@ -3876,7 +3876,7 @@ var SOS_RESET_AREAS={
   lernplan:{label:'Lernplan (Themen, Etappen, Sessions)',special:'lp'},
   aufgaben:{label:'Aufgaben, Deadlines & Kalender',arrays:['lernplan','woechentlich','deadlines','tomorrow','calEvs']},
   ziele:{label:'Ziele & Habits',arrays:['monatsziele','jahresziele','habits']},
-  entertainment:{label:'Entertainment',arrays:['fussball','nfl','flugshows','miscEvents','fzPakete']},
+  entertainment:{label:'Entertainment',arrays:['fussball','nfl','flugshows','miscEvents','fzPakete','fsFlieger']},
   bucket:{label:'Bucket List, Filme & Orte',arrays:['bucket','films','orte']},
   arbeit:{label:'Arbeit',nested:'arbeit'},
   liv:{label:'Liv',nested:'livData'}
@@ -28898,6 +28898,233 @@ document.addEventListener('keydown',function(ev){ if(!document.getElementById('f
   +'.fet-l{margin-top:12px}.fet-l>div{display:flex;align-items:center;gap:10px;min-height:38px;border-top:1px solid var(--lp-border);font-size:14px}.fet-l>div>:first-child{flex:1;min-width:0;overflow-wrap:anywhere}.fet-l b{font-weight:500}'
   // Nicht gemacht: rot statt grau. Ausgefüllt = «nicht gemacht», gestrichelt = vorbei und nicht abgehakt
   +'.st-sta.nein .st-kn{background:var(--c-danger);border:2px solid var(--c-danger);color:#fff}.st-sta.alt .st-kn{border-color:var(--c-danger);color:var(--c-danger)}.st-sta.nein b,.st-sta.alt b{color:var(--c-danger)}.st-alt .st-rot .st-tx{opacity:1}.st-alt .st-rot .st-tx span{color:var(--c-danger)}'; document.head.appendChild(st); })();
+
+// ═══════════════════════════════════════════════════════════
+// FLUGSHOWS FÜR SKYCARDS (Präfix fls) — «In der Nähe», «Weit weg», «Alle Flugzeuge». Flugzeuge pro Show einzeln eintragen und als gefangen abhaken.
+// FLS_KAT ist ein fester Katalog im Code (Schlüssel k nie ändern). Gemerkte und eigene Shows: D.flugshows (vor = Katalog-Schlüssel, region = nah/weit).
+// Flugzeuge: D.fsFlieger {id, show (Katalog-Schlüssel oder Show-Id, leer = ohne Show), name, da (Datum gefangen), weg}.
+// Katalog-Flugzeuge (f) bekommen erst beim Abhaken oder Entfernen einen Eintrag in D.fsFlieger.
+// ═══════════════════════════════════════════════════════════
+SY_LIST_LABEL.fsFlieger='Skycards-Flugzeuge';
+var FLS_STAND='30.12.2026', FLS_CH='https://www.swiss-wings.ch/schweizer-airshows/', FLS_M='https://www.milavia.net/airshows/calendar/showdates-2027-', FLS_BA=['F/A-18E Super Hornet','F/A-18F Super Hornet'];
+var FLS_KAT=[
+  {k:'27-lauberhorn',r:'nah',n:'Lauberhornrennen',o:'Wengen',v:'2027-01-15',b:'2027-01-16',i:'Letzte Saison der Patrouille Suisse, mit einem Airbus der Swiss.',f:['F-5E Tiger II','Airbus A321neo'],u:'https://www.vbs.admin.ch/de/newnsb/Rd2MhgczQDQP'},
+  {k:'27-crans-pc7',r:'nah',n:'Ski-WM Crans-Montana',o:'Crans-Montana',v:'2027-02-07',i:'Mit dem PC-7 Team.',f:['Pilatus PC-7'],u:FLS_CH},
+  {k:'27-crans-ps',r:'nah',n:'Ski-WM Crans-Montana, Schlusstag',o:'Crans-Montana',v:'2027-02-14',i:'Mit der Patrouille Suisse.',f:['F-5E Tiger II'],u:FLS_CH},
+  {k:'27-aero',r:'nah',n:'AERO Friedrichshafen',o:'Friedrichshafen, Deutschland',v:'2027-04-14',b:'2027-04-17',i:'Messe für Kleinflugzeuge.',u:FLS_M+'europe.html'},
+  {k:'27-kasten',r:'nah',n:'Airshow Hoher Kasten',o:'Hoher Kasten, Appenzell',v:'2027-05-07',b:'2027-05-08',u:FLS_CH},
+  {k:'27-kehl',r:'nah',n:'Kehler Flugtage',o:'Kehl, Deutschland',v:'2027-05-27',b:'2027-05-30',u:FLS_M+'europe.html'},
+  {k:'27-hergiswil',r:'nah',n:'Seaplane Meeting Hergiswil',o:'Hergiswil',v:'2027-06-04',b:'2027-06-06',i:'Wasserflugzeuge.',u:FLS_CH},
+  {k:'27-paris',r:'nah',n:'Paris Air Show',o:'Le Bourget, Frankreich',v:'2027-06-14',b:'2027-06-20',i:'Eine der grössten Luftfahrtmessen der Welt.',u:FLS_M+'europe.html'},
+  {k:'27-colombier',r:'nah',n:'Tage der offenen Tür Flugplatz Neuenburg',o:'Colombier',v:'2027-07-02',b:'2027-07-03',u:FLS_CH},
+  {k:'27-boenigen',r:'nah',n:'Seaplane Meeting Bönigen',o:'Bönigen',v:'2027-08-06',b:'2027-08-08',i:'Wasserflugzeuge.',u:FLS_CH},
+  {k:'27-dittingen',r:'nah',n:'Dittinger Flugtage',o:'Dittingen',v:'2027-08-21',b:'2027-08-22',i:'Das volle Programm ist noch nicht draussen.',f:['XtremeAir XA-42','Mudry CAP 10 C'],u:'https://flugtage.ch/de'},
+  {k:'27-duebendorf',r:'nah',n:'Flug & Zug Dübendorf',o:'Air Force Center Dübendorf',v:'2027-08-28',b:'2027-08-29',u:FLS_CH},
+  {k:'27-langenthal',r:'nah',n:'Flügerchilbi Langenthal',o:'Bleienbach',v:'2027-09-05',u:FLS_CH},
+  {k:'27-airlegend',r:'nah',n:'Paris-Villaroche Air Legend',o:'Melun, Frankreich',v:'2027-09-11',b:'2027-09-12',u:FLS_M+'europe.html'},
+  {k:'27-luxeuil',r:'nah',n:'Meeting National de l’Air',o:'Luxeuil, Frankreich',v:'2027-09-18',b:'2027-09-19',i:'Auf einer Basis der französischen Luftwaffe. Das Programm ist noch nicht draussen.',u:'https://www.fosa.fr/2026/11/cest-officiel-le-mna-est-de-retour/'},
+  {k:'27-luzern',r:'nah',n:'Air & Space Days',o:'Verkehrshaus Luzern',v:'2027-10-01',b:'2027-10-03',u:FLS_CH},
+  {k:'27-india',r:'weit',n:'Aero India',o:'Bengaluru, Indien',v:'2027-02-08',b:'2027-02-12',u:FLS_M+'world.html'},
+  {k:'27-avalon',r:'weit',n:'Avalon Airshow',o:'Geelong, Australien',v:'2027-02-23',b:'2027-02-28',i:'Publikumstage ab 26.02.',f:['F-35A Lightning II','F/A-18F Super Hornet','EA-18G Growler','Hawk 127','MQ-28A Ghost Bat','AH-64E Apache','KC-30A','C-17A Globemaster III','C-130J Hercules','P-8A Poseidon','E-7A Wedgetail','MC-55A Peregrine','KA350 King Air','MH-60R Seahawk','CH-47 Chinook','UH-60M Black Hawk','EC-135'],u:'https://australianaviation.com.au/2026/12/ghost-bat-apache-lightning-ii-displays-announced-for-avalon-2027/'},
+  {k:'27-omaka',r:'weit',n:'Omaka Classic Fighters',o:'Blenheim, Neuseeland',v:'2027-03-26',b:'2027-03-28',i:'Historische Jagdflugzeuge.',u:FLS_M+'world.html'},
+  {k:'27-lima',r:'weit',n:'LIMA',o:'Langkawi, Malaysia',v:'2027-04-20',b:'2027-04-24',u:FLS_M+'world.html'},
+  {k:'27-famex',r:'weit',n:'FAMEX',o:'Santa Lucía, Mexiko',v:'2027-04-21',b:'2027-04-24',u:FLS_M+'world.html'},
+  {k:'27-iwakuni',r:'weit',n:'Iwakuni Friendship Day',o:'Iwakuni, Japan',v:'2027-05-02',i:'US-Basis in Japan.',u:FLS_M+'world.html'},
+  {k:'27-westover',r:'weit',n:'Great New England Air Show',o:'Westover, USA',v:'2027-05-21',b:'2027-05-23',i:'Laut Kalender mit Blue Angels und Thunderbirds.',f:FLS_BA.concat(['F-16C Fighting Falcon']),u:FLS_M+'north_america.html'},
+  {k:'27-leszno',r:'weit',n:'Antidotum Airshow',o:'Leszno, Polen',v:'2027-06-25',b:'2027-06-26',u:FLS_M+'europe.html'},
+  {k:'27-riat',r:'weit',n:'RIAT',o:'Boscombe Down, England',v:'2027-07-16',b:'2027-07-18',i:'Neu in Boscombe Down statt Fairford. Flugzeuge werden ab Februar angekündigt.',u:'https://www.airtattoo.com/the-airshow/aircraft-and-pilots/confirmed-aircraft/'},
+  {k:'27-oshkosh',r:'weit',n:'EAA AirVenture Oshkosh',o:'Oshkosh, USA',v:'2027-07-26',b:'2027-08-01',u:'https://www.eaa.org/eaa/about-eaa/eaa-media-room/airventure-news-releases/airventure-dates-through-2029'},
+  {k:'27-sanicole',r:'weit',n:'Sanicole Airshow',o:'Hechtel, Belgien',v:'2027-09-11',b:'2027-09-12',u:FLS_M+'europe.html'},
+  {k:'27-duxford',r:'weit',n:'Duxford Battle of Britain Air Show',o:'Duxford, England',v:'2027-09-11',b:'2027-09-12',i:'Historische Flugzeuge.',u:FLS_M+'europe.html'},
+  {k:'27-ostrava',r:'weit',n:'NATO Days',o:'Ostrava, Tschechien',v:'2027-09-18',b:'2027-09-19',u:FLS_M+'europe.html'},
+  {k:'27-miramar',r:'weit',n:'Miramar Air Show',o:'San Diego, USA',v:'2027-09-24',b:'2027-09-26',i:'Laut Kalender mit den Blue Angels.',f:FLS_BA,u:FLS_M+'north_america.html'},
+  {k:'27-malta',r:'weit',n:'Malta International Airshow',o:'Luqa, Malta',v:'2027-09-25',b:'2027-09-26',i:'Der Termin ist noch unsicher.',u:FLS_M+'europe.html'},
+  {k:'27-adex',r:'weit',n:'Seoul ADEX',o:'Seongnam, Südkorea',v:'2027-10-19',b:'2027-10-24',i:'Publikumstage 23. und 24.10.',u:FLS_M+'world.html'},
+  {k:'27-pensacola',r:'weit',n:'Blue Angels Homecoming',o:'Pensacola, USA',v:'2027-11-05',b:'2027-11-06',f:FLS_BA,u:FLS_M+'north_america.html'},
+  {k:'27-dubai',r:'weit',n:'Dubai Airshow',o:'Dubai, VAE',v:'2027-11-15',b:'2027-11-19',u:'https://www.dubaiairshow.aero/'}
+];
+var FLS={an:'nah',tag:'',ziel:''};
+function flsFl(){ if(!Array.isArray(D.fsFlieger))D.fsFlieger=[]; return D.fsFlieger; }
+function flsNorm(n){ return dpNorm(n).replace(/[^a-z0-9äöüéèàç]/g,''); }
+
+// ── Shows: Katalog und eigene Einträge zusammen ──
+function flsShows(){
+  var frei=(D.flugshows||[]).filter(function(e){ return e&&e.date; }), out=FLS_KAT.map(function(c){
+    var bis=c.b||c.v, rec=frei.find(function(e){return e.vor===c.k;})||frei.find(function(e){ return !e.vor&&flsNorm(e.name)===flsNorm(c.n)&&e.date>=c.v&&e.date<=bis; })||null;
+    if(rec)frei=frei.filter(function(e){ return e!==rec&&e.vor!==c.k; });
+    return {k:c.k,name:c.n,ort:c.o,von:c.v,bis:bis,reg:c.r,info:c.i||'',f:c.f||[],url:c.u,rec:rec};
+  });
+  frei.forEach(function(e){ out.push({k:e.id,name:e.name||'Flugshow',ort:e.ort||'',von:e.date,bis:e.bis>e.date?e.bis:e.date,reg:e.region==='weit'?'weit':'nah',info:e.notes||'',f:[],rec:e,eigen:true}); });
+  return out.sort(function(a,b){ return a.von<b.von?-1:a.von>b.von?1:a.name.localeCompare(b.name); });
+}
+function flsShow(k){ return flsShows().find(function(s){return s.k===k;})||null; }
+function flsMerkt(s){ return !!(s.rec&&s.rec.interesting); }
+function flsDatum(s){ return s.bis>s.von?(s.von.slice(0,7)===s.bis.slice(0,7)?s.von.slice(8)+'.':lpFmtShort(s.von))+'–'+lpFmt(s.bis):lpDayLbl(s.von)+' '+lpFmt(s.von); }
+function flsBald(s){ var n=daysLeft(s.von); return s.bis<today()?'vorbei':n<=0?(s.bis>s.von?'läuft':'heute'):n===1?'morgen':'in '+n+' Tagen'; }
+
+// ── Flugzeuge ──
+function flsVon(s){
+  var m={}, out=[]; flsFl().forEach(function(r){ if(r.show!==s.k)return; var n=flsNorm(r.name), o=m[n]; if(!o||(r.da&&!o.da)||(!r.weg&&o.weg))m[n]=r; });
+  s.f.forEach(function(n){ var r=m[flsNorm(n)]; delete m[flsNorm(n)]; if(!r||!r.weg)out.push({name:n,rec:r||null,da:r&&r.da||''}); });
+  return out.concat(Object.keys(m).map(function(n){return m[n];}).filter(function(r){return !r.weg;}).sort(function(a,b){return (a.neu||0)-(b.neu||0);}).map(function(r){ return {name:r.name,rec:r,da:r.da||''}; }));
+}
+function flsHab(){ var h={}; flsFl().forEach(function(r){ if(r.da&&!r.weg)h[flsNorm(r.name)]=1; }); return h; }
+function flsStand(s,h){ h=h||flsHab(); var l=flsVon(s); return {n:l.length,da:l.filter(function(x){return h[flsNorm(x.name)];}).length}; }
+function flsStandT(s,h){ var x=flsStand(s,h); return x.n?x.da+' von '+x.n+' gefangen':'Noch keine Flugzeuge'; }
+// Alle Typen über alle Shows, jeder nur einmal
+function flsTypen(){
+  var h=flsHab(), m={}, l=[], shows=flsShows(), add=function(n,s){ var k=flsNorm(n); if(!k)return; if(!m[k]){ m[k]={k:k,name:n,shows:[],da:!!h[k]}; l.push(m[k]); } if(s)m[k].shows.push(s); };
+  shows.forEach(function(s){ flsVon(s).forEach(function(x){ add(x.name,s); }); });
+  flsFl().forEach(function(r){ if(!r.weg&&!shows.some(function(s){return s.k===r.show;}))add(r.name,null); });
+  return l.sort(function(a,b){ return a.name.localeCompare(b.name,'de',{numeric:true}); });
+}
+function flsNeuF(show,name,o){ var t=Date.now(), r=Object.assign({id:uid(),show:show,name:name,da:'',neu:t,ts:t,updatedAt:t},o||{}); flsFl().push(r); return r; }
+function flsSet(r,o){ Object.assign(r,o); r.ts=r.updatedAt=Math.max(Date.now(),(r.updatedAt||0)+1); }
+function flsRecs(k,n){ return flsFl().filter(function(r){ return r.show===k&&flsNorm(r.name)===n; }); }
+function flsTipp(k,n){
+  var s=flsShow(k), x=s&&flsVon(s).find(function(y){return flsNorm(y.name)===n;}); if(!x)return;
+  if(x.da)flsRecs(k,n).forEach(function(r){ if(r.da)flsSet(r,{da:''}); }); else if(x.rec)flsSet(x.rec,{da:today()}); else flsNeuF(k,x.name,{da:today()}); flsNeu();
+}
+// In der Gesamtliste gilt der Typ als Ganzes
+function flsTippTyp(n){
+  var x=flsTypen().find(function(y){return y.k===n;}); if(!x)return;
+  if(x.da){ var alt=flsFl().filter(function(r){ return r.da&&flsNorm(r.name)===n; }).map(function(r){ var a=[r.id,r.da]; flsSet(r,{da:''}); return a; }); flsNeu(); return pdUndoPush('«'+x.name+'» fehlt wieder',function(){ alt.forEach(function(a){ var r=flsFl().find(function(y){return y.id===a[0];}); if(r)flsSet(r,{da:a[1]}); }); flsNeu(); }); }
+  var s=x.shows[0]; if(s)return flsTipp(s.k,n); var r=flsFl().find(function(y){ return !y.weg&&flsNorm(y.name)===n; }); if(r){ flsSet(r,{da:today()}); flsNeu(); }
+}
+function flsRein(k,txt){
+  var s=k&&flsShow(k), l=String(txt||'').split(/[,;\n]+/).map(function(x){return x.trim().slice(0,60);}).filter(function(x){return flsNorm(x);}), da=s?flsVon(s).map(function(x){return flsNorm(x.name);}):flsTypen().map(function(x){return x.k;}), n=0;
+  if(!l.length){ showToast('Welches Flugzeug?'); return false; }
+  l.forEach(function(x){ var m=flsNorm(x); if(da.indexOf(m)>=0)return; da.push(m); n++; var r=flsRecs(k,m)[0]; if(r)flsSet(r,{weg:false,name:x}); else flsNeuF(k,x); });
+  flsNeu(); if(n<l.length)showToast(n?n+' eingetragen, der Rest war schon da.':'Steht schon in der Liste.',n?'ok':undefined); return true;
+}
+function flsRaus(k,n){
+  var s=flsShow(k), x=s&&flsVon(s).find(function(y){return flsNorm(y.name)===n;}); if(!x)return; var ids=flsRecs(k,n).filter(function(r){return !r.weg;}); if(!ids.length)ids=[flsNeuF(k,x.name)];
+  ids.forEach(function(r){ flsSet(r,{weg:true}); }); flsNeu(); pdUndoPush('«'+x.name+'» entfernt',function(){ ids.forEach(function(a){ var r=flsFl().find(function(y){return y.id===a.id;}); if(r)flsSet(r,{weg:false}); }); flsNeu(); });
+}
+function flsRausOhne(n){
+  var l=flsFl().filter(function(r){ return !r.weg&&flsNorm(r.name)===n; }); if(!l.length)return; l.forEach(function(r){ flsSet(r,{weg:true}); }); flsNeu();
+  pdUndoPush('«'+l[0].name+'» entfernt',function(){ l.forEach(function(a){ var r=flsFl().find(function(y){return y.id===a.id;}); if(r)flsSet(r,{weg:false}); }); flsNeu(); });
+}
+
+// ── Anzeige ──
+function flsA(a,k,n){ return ' data-fls="'+a+'"'+(k!=null?' data-k="'+lpEsc(k)+'"':'')+(n!=null?' data-n="'+lpEsc(n)+'"':''); }
+function flsKn(a,t,k,c){ return '<button type="button" class="lp-btn '+(c||'gray')+'"'+flsA(a,k)+'>'+t+'</button>'; }
+function flsKachel(name,an,sub,tipp,weg){ return '<div class="fls-f '+an+'"><button type="button" class="fls-ft"'+tipp+' aria-pressed="'+(an!=='offen')+'"><b>'+lpEsc(name)+'</b><small>'+lpEsc(sub)+'</small></button>'+(weg?'<button type="button" class="fls-fx"'+weg+' aria-label="'+lpEsc(name)+' entfernen"><i class="ti ti-x"></i></button>':'')+'</div>'; }
+function flsEin(k,id){ return '<div class="fls-ein"><input class="lp-in" id="'+id+'" data-k="'+lpEsc(k)+'" list="fls-dl" maxlength="400" placeholder="z. B. F-16, A380" autocomplete="off" aria-label="Flugzeug eintragen">'+flsKn('rein','Eintragen',k,'fill')+'</div><datalist id="fls-dl">'+flsTypen().map(function(x){return '<option value="'+lpEsc(x.name)+'">';}).join('')+'</datalist>'; }
+function flsKarte(s,h){
+  var m=flsMerkt(s), x=flsStand(s,h), geht=m&&s.rec.time?'Du gehst am '+lpDayLbl(s.rec.date)+' '+lpFmtShort(s.rec.date)+', '+s.rec.time:'';
+  return '<div class="en-g fls-k'+(m?' fav':'')+(s.bis<today()?' over':'')+'"><button type="button" class="en-star'+(m?' on':'')+'"'+flsA('merk',s.k)+' aria-pressed="'+m+'" aria-label="'+lpEsc(s.name)+' merken"><i class="ti ti-'+(m?'flame':'star')+'"></i></button><button type="button" class="fls-kb"'+flsA('auf',s.k)+'><span class="fls-kl"><span class="en-teams">'+lpEsc(s.name)+'</span><span class="en-meta">'+lpEsc(s.ort)+'</span>'+(geht?'<span class="en-meta fls-geht">'+lpEsc(geht)+'</span>':'')+'<span class="fls-st'+(x.n&&x.da===x.n?' voll':'')+'">'+(x.n?'<i><u style="width:'+Math.round(x.da/x.n*100)+'%"></u></i>':'')+flsStandT(s,h)+'</span></span><span class="en-when"><b>'+flsBald(s)+'</b><small>'+flsDatum(s)+'</small></span></button></div>';
+}
+function flsRender(){
+  var el=document.getElementById('flugshow-list'), f=document.getElementById('fs-name'); if(!el)return; if(f&&(f=f.closest('.card')))f.style.display='none';
+  var ein=document.getElementById('fls-ein-a'), txt=ein?ein.value:'', fok=ein&&document.activeElement===ein, td=today(), h='<div class="lp"><div class="lp-seg fls-seg">'+[['nah','In der Nähe'],['weit','Weit weg'],['alle','Alle Flugzeuge']].map(function(t){ return '<button type="button" class="'+(FLS.an===t[0]?'on':'')+'"'+flsA('an',t[0])+'>'+t[1]+'</button>'; }).join('')+'</div>';
+  if(FLS.an==='alle'){
+    var l=flsTypen(), off=l.filter(function(x){return !x.da;}), da=l.filter(function(x){return x.da;}), K=function(x){ return flsKachel(x.name,x.da?'da':'offen',x.shows.length?x.shows[0].name+(x.shows.length>1?' +'+(x.shows.length-1):''):'ohne Show',flsA('typ',null,x.k),x.shows.length?'':flsA('raus-o',null,x.k)); };
+    h+=flsEin('','fls-ein-a')+(off.length?'<div class="fls-mo">Fehlt noch · '+off.length+'</div><div class="fls-g">'+off.map(K).join('')+'</div>':'')+(da.length?'<div class="fls-mo">Gefangen · '+da.length+'</div><div class="fls-g">'+da.map(K).join('')+'</div>':'');
+  } else {
+    var hab=flsHab(), S=flsShows().filter(function(s){return s.reg===FLS.an;}), kom=S.filter(function(s){return s.bis>=td;}), alt=S.filter(function(s){ return s.bis<td&&(s.rec||flsFl().some(function(r){return r.show===s.k&&!r.weg;})); }).reverse(), mo='';
+    h+='<div class="fls-top"><span class="lp-mu">Tippe auf eine Show für die Flugzeuge. Termine vor der Reise prüfen, Stand '+FLS_STAND+'.</span>'+flsKn('neu','+ Eigene Show')+'</div>';
+    kom.forEach(function(s){ var m=s.von<td?'Läuft gerade':FLS_MO[+s.von.slice(5,7)-1]+' '+s.von.slice(0,4); if(m!==mo){ mo=m; h+='<div class="fls-mo">'+m+'</div>'; } h+=flsKarte(s,hab); });
+    if(!kom.length)h+='<div class="lp-cd lp-mu" style="font-size:13px">Keine kommenden Shows.</div>';
+    if(alt.length)h+='<details class="frz-de"><summary>Vorbei · '+alt.length+'</summary>'+alt.map(function(s){return flsKarte(s,hab);}).join('')+'</details>';
+  }
+  el.innerHTML=h+'</div>'; ein=document.getElementById('fls-ein-a'); if(ein&&txt){ ein.value=txt; } if(ein&&fok)ein.focus();
+}
+var FLS_MO=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+renderFlugshows=flsRender;
+function flsZu(){ var m=document.getElementById('fls-dlg'); if(m)m.remove(); FLS.ziel=''; }
+function flsDlg(k){
+  var s=flsShow(k); if(!s)return flsZu(); var alt=document.querySelector('#fls-dlg > .lp-cd'), y=alt&&FLS.ziel===k?alt.scrollTop:0, ei=document.getElementById('fls-ein-d'), txt=ei&&FLS.ziel===k?ei.value:'', hab=flsHab(), l=flsVon(s);
+  var box=syModal('fls-dlg','<div class="lp-cap">'+(s.reg==='weit'?'WEIT WEG':'IN DER NÄHE')+'</div><div class="frz-gr">'+lpEsc(s.name)+'</div><div class="lp-mu" style="font-size:13px">'+lpEsc((s.ort?s.ort+' · ':'')+flsDatum(s))+(s.info?'<br>'+lpEsc(s.info):'')+(s.url?'<br><a href="'+lpEsc(s.url)+'" target="_blank" rel="noopener">Quelle öffnen</a>':'')+'</div>'
+    +'<div class="fls-mo">'+flsStandT(s,hab)+'</div>'+(l.length?'<div class="fls-g">'+l.map(function(x){ var n=flsNorm(x.name); return flsKachel(x.name,x.da?'da':hab[n]?'schon':'offen',x.da?'gefangen am '+lpFmtShort(x.da):hab[n]?'hast du schon':'fehlt noch',flsA('tipp',k,n),flsA('raus',k,n)); }).join('')+'</div>':'')
+    +flsEin(k,'fls-ein-d')+'<div class="frz-kn">'+flsKn('merk',flsMerkt(s)?'Nicht mehr merken':'Merken',k)+(s.eigen?flsKn('edit','Bearbeiten',k)+flsKn('loesch','Löschen',k,'danger'):'')+flsKn('zu','Schliessen')+'</div>');
+  FLS.ziel=k; box.firstChild.scrollTop=y; if(txt)document.getElementById('fls-ein-d').value=txt;
+}
+function flsNeu(){ saveD(); try{ entRender(); }catch(e){} flsRender(); if(FLS.ziel&&document.getElementById('fls-dlg'))flsDlg(FLS.ziel); }
+
+// ── Merken ──
+function flsWDlg(k){
+  var s=flsShow(k), td=today(), t=[], d; if(!s)return; for(d=s.von;d<=s.bis&&t.length<14;d=lpAdd(d,1))if(d>=td)t.push(d); if(!t.length)return showToast('Diese Show ist vorbei.');
+  FLS.tag=(t.find(function(x){return lpWd(x)===6;})||t[0]);
+  syModal('fls-w','<div class="lp-cap">MERKEN</div><div class="frz-gr">'+lpEsc(s.name)+'</div><div class="lp-mu" style="font-size:13px;margin-bottom:12px">Gehst du hin? Dann kommt es in den Wochenplan.</div>'+(t.length>1?'<div class="frz-cs" id="fls-tage" style="margin-bottom:12px">'+t.map(function(x){ return '<button type="button" class="frz-c'+(x===FLS.tag?' an':'')+'"'+flsA('tag',x)+'>'+lpDayLbl(x)+' '+lpFmtShort(x)+'</button>'; }).join('')+'</div>':'')
+    +'<div class="af-form"><div class="frz-2"><label>Von<input class="lp-in" type="time" id="fls-wv" value="'+lpEsc(s.rec&&s.rec.time||'09:00')+'"></label><label>Bis<input class="lp-in" type="time" id="fls-wb" value="'+lpEsc(s.rec&&s.rec.ende||'17:00')+'"></label></div></div><div class="frz-kn">'+flsKn('w-plan','In den Wochenplan',k,s.reg==='nah'?'fill':'gray')+flsKn('w-nur','Nur merken',k,s.reg==='nah'?'gray':'fill')+flsKn('w-zu','Abbrechen')+'</div>');
+}
+function flsWZu(){ var m=document.getElementById('fls-w'); if(m)m.remove(); }
+function flsMerken(k,plan){
+  var s=flsShow(k), o={interesting:true}; if(!s)return;
+  if(plan){ var v=(document.getElementById('fls-wv')||{}).value, b=(document.getElementById('fls-wb')||{}).value; if(!v||!b||b<=v)return showToast('Bitte Von und Bis prüfen.'); o.time=v; o.ende=b; if(!s.eigen){ o.date=FLS.tag; o.bis=''; } }
+  else { o.time=''; o.ende=''; if(!s.eigen){ o.date=s.von; o.bis=s.bis>s.von?s.bis:''; } }
+  if(plan&&s.eigen&&s.bis>s.von){ o.date=FLS.tag; o.bis=''; }
+  o.ts=o.updatedAt=Date.now(); if(s.rec)Object.assign(s.rec,o); else { kcFzListe('flugshows'); dpHookAlle(); D.flugshows.push(Object.assign({id:uid(),name:s.name,ort:s.ort,notes:'',vor:s.k,region:s.reg},o)); }
+  flsWZu(); frzNeu(); flsNeu(); showToast(plan?'Steht im Wochenplan ✓':'Gemerkt ✓','ok');
+}
+function flsUnmerken(k){
+  var s=flsShow(k), r=s&&s.rec; if(!r)return; var alt=pdSnap(r);
+  if(r.vor){ var weg=(D.flugshows||[]).filter(function(e){return e.vor===r.vor;}); weg.forEach(function(e){ markDeleted(e.id); }); D.flugshows=D.flugshows.filter(function(e){return e.vor!==r.vor;}); } else { r.interesting=false; r.ts=r.updatedAt=Date.now(); }
+  frzNeu(); flsNeu(); pdUndoPush('«'+s.name+'» nicht mehr gemerkt',function(){ var x=!alt.vor&&(D.flugshows||[]).find(function(e){return e.id===alt.id;}); if(x){ x.interesting=true; x.ts=x.updatedAt=Date.now(); } else { alt.id=uid(); alt.ts=alt.updatedAt=Date.now(); kcFzListe('flugshows').push(alt); } frzNeu(); flsNeu(); });
+}
+
+// ── Eigene Show ──
+function flsEDlg(k){
+  var e=k?(D.flugshows||[]).find(function(x){return x.id===k;}):null, v=function(f){ return lpEsc(e&&e[f]!=null?e[f]:''); }, w=e?e.region==='weit':FLS.an==='weit';
+  syModal('fls-e','<div class="lp-cap">'+(e?'SHOW BEARBEITEN':'EIGENE SHOW')+'</div><div class="af-form" style="margin-top:8px"><label>Name<input class="lp-in" id="fls-en" maxlength="160" value="'+v('name')+'"></label><label>Ort<input class="lp-in" id="fls-eo" maxlength="120" value="'+v('ort')+'"></label><div class="frz-2"><label>Datum<input class="lp-in" type="date" id="fls-ed" value="'+v('date')+'"></label><label>Bis (mehrere Tage)<input class="lp-in" type="date" id="fls-eb" value="'+v('bis')+'"></label></div><label>Wo?<select class="lp-in" id="fls-er"><option value="nah">In der Nähe</option><option value="weit"'+(w?' selected':'')+'>Weit weg</option></select></label><label>Notiz<input class="lp-in" id="fls-ei" maxlength="300" value="'+v('notes')+'"></label></div><div class="frz-kn">'+flsKn('e-ok','Speichern',k||'','fill')+flsKn('e-zu','Abbrechen')+'</div>');
+}
+function flsEZu(){ var m=document.getElementById('fls-e'); if(m)m.remove(); }
+function flsEOk(k){
+  var g=function(i){ return document.getElementById(i).value.trim(); }, n=g('fls-en'), d=g('fls-ed'), b=g('fls-eb'), t=Date.now(); if(!n||!d)return showToast('Name und Datum fehlen noch.'); if(b&&b<d)return showToast('«Bis» liegt vor dem Datum.');
+  var o={name:n,ort:g('fls-eo'),date:d,bis:b>d?b:'',region:g('fls-er'),notes:g('fls-ei'),ts:t,updatedAt:t}, e=k&&(D.flugshows||[]).find(function(x){return x.id===k;});
+  if(e)Object.assign(e,o); else { kcFzListe('flugshows'); dpHookAlle(); k=o.id=uid(); o.time=''; D.flugshows.push(o); }
+  FLS.an=o.region; flsEZu(); frzNeu(); flsNeu(); var s=flsShows().find(function(x){return x.rec&&x.rec.id===k;}); if(s)flsDlg(s.k);
+}
+function flsLoesch(k){
+  var e=(D.flugshows||[]).find(function(x){return x.id===k;}); if(!e)return; var alt=pdSnap(e); markDeleted(k); D.flugshows=D.flugshows.filter(function(x){return x.id!==k;}); flsZu(); frzNeu(); flsNeu();
+  pdUndoPush('Show gelöscht, die Flugzeuge bleiben',function(){ alt.id=uid(); alt.ts=alt.updatedAt=Date.now(); kcFzListe('flugshows').push(alt); flsFl().forEach(function(r){ if(r.show===k)flsSet(r,{show:alt.id}); }); frzNeu(); flsNeu(); });
+}
+
+document.addEventListener('click',function(ev){
+  if(ev.target.id==='fls-dlg')return flsZu(); if(ev.target.id==='fls-w')return flsWZu(); if(ev.target.id==='fls-e')return flsEZu();
+  var el=ev.target.closest&&ev.target.closest('[data-fls]'); if(!el)return; ev.preventDefault(); ev.stopPropagation(); var a=el.getAttribute('data-fls'), k=el.getAttribute('data-k')||'', n=el.getAttribute('data-n'), s, i;
+  switch(a){
+    case 'an': FLS.an=k; return flsRender();
+    case 'auf': return flsDlg(k);
+    case 'zu': return flsZu();
+    case 'tipp': return flsTipp(k,n);
+    case 'typ': return flsTippTyp(n);
+    case 'raus': return flsRaus(k,n);
+    case 'raus-o': return flsRausOhne(n);
+    case 'rein': i=el.parentNode.querySelector('input'); s=i.value; i.value=''; if(!flsRein(k,s))i.value=s; i=document.getElementById(i.id); if(i)i.focus(); return;
+    case 'merk': s=flsShow(k); return s&&(flsMerkt(s)?flsUnmerken(k):flsWDlg(k));
+    case 'tag': FLS.tag=k; Array.prototype.forEach.call(document.querySelectorAll('#fls-tage .frz-c'),function(b){ b.classList.toggle('an',b===el); }); return;
+    case 'w-plan': return flsMerken(k,true);
+    case 'w-nur': return flsMerken(k,false);
+    case 'w-zu': return flsWZu();
+    case 'neu': return flsEDlg('');
+    case 'edit': return flsEDlg(k);
+    case 'e-ok': return flsEOk(k);
+    case 'e-zu': return flsEZu();
+    case 'loesch': return flsLoesch(k);
+  }
+},true);
+document.addEventListener('keydown',function(ev){ if(ev.key==='Enter'&&ev.target&&/^fls-ein-/.test(ev.target.id||'')){ ev.preventDefault(); var b=ev.target.parentNode.querySelector('[data-fls="rein"]'); if(b)b.click(); } });
+
+// ── Übersicht: laufende Shows bleiben stehen, Karten führen zu den Flugzeugen ──
+var _entFavItems_fls=entFavItems;
+entFavItems=function(){
+  var td=today(), l=_entFavItems_fls.apply(this,arguments); (D.flugshows||[]).forEach(function(e){ if(e.date<td&&e.bis&&e.bis>=td)l.push({d:td,t:e.time||'',h:eventCardHTML(e,'🎪','delFlugshow')}); });
+  return l.sort(function(a,b){ return (a.d+a.t)<(b.d+b.t)?-1:1; });
+};
+var _eventCardHTML_fls=eventCardHTML;
+eventCardHTML=function(ev,icon){
+  var h=_eventCardHTML_fls.apply(this,arguments); if(icon!=='🎪')return h; var s=flsShows().find(function(x){return x.rec&&x.rec.id===ev.id;}); if(!s)return h; if(ev.bis&&ev.date<today()&&ev.bis>=today())h=h.replace('>vorbei<','>läuft<').replace('en-g over','en-g');
+  var i=h.lastIndexOf('</div>'); return h.slice(0,i)+'<div class="frz-cs" style="margin-top:8px"><button type="button" class="frz-c"'+flsA('auf',s.k)+'><i class="ti ti-plane"></i> '+flsStandT(s)+'</button></div>'+h.slice(i);
+};
+var _entRender_fls=entRender;
+entRender=function(){ _entRender_fls.apply(this,arguments); try{ flsRender(); }catch(e){ console.error(e); } };
+(function(){ var st=document.createElement('style'); st.textContent='.fls-seg{display:flex;width:100%;max-width:520px;margin-bottom:12px}.fls-seg button{flex:1;min-height:44px;padding:6px 4px;font-size:13px}.fls-top{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:4px}.fls-top .lp-mu{font-size:12px}.fls-top .lp-btn{min-height:44px;flex-shrink:0}.fls-mo{font-size:13px;font-weight:500;color:var(--lp-muted);margin:16px 0 8px}'
+  +'.fls-k{display:flex;align-items:stretch;padding:0;overflow:hidden}.fls-k .en-star{width:48px;flex-shrink:0;min-height:48px}.fls-kb{flex:1;min-width:0;display:flex;gap:10px;align-items:center;background:none;border:0;color:inherit;font-family:inherit;text-align:left;padding:12px 14px 12px 0;cursor:pointer}.fls-kl{flex:1;min-width:0;display:block}.fls-kl .en-teams,.fls-kl .en-meta{display:block;overflow-wrap:anywhere}.fls-kl .en-meta{font-size:12px}.fls-kl .fls-geht{color:var(--c-fun)}.fls-kb .en-when small{font-size:11px;white-space:nowrap}'
+  +'.fls-st{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--lp-muted);margin-top:6px}.fls-st i{display:block;width:64px;height:5px;border-radius:3px;background:color-mix(in srgb,var(--c-accent) 30%,transparent);overflow:hidden}.fls-st u{display:block;height:100%;background:var(--c-ok)}.fls-st.voll{color:var(--c-ok)}'
+  +'.fls-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.fls-f{display:flex;border:1px solid color-mix(in srgb,var(--c-accent) 50%,transparent);background:color-mix(in srgb,var(--c-accent) 10%,transparent);border-radius:12px;min-width:0}.fls-f.da{border-color:var(--c-ok);background:color-mix(in srgb,var(--c-ok) 22%,transparent)}.fls-f.schon{border:1px dashed var(--c-ok);background:color-mix(in srgb,var(--c-ok) 8%,transparent)}.fls-ft{flex:1;min-width:0;min-height:56px;padding:8px 0 8px 12px;background:none;border:0;color:var(--lp-text);font-family:inherit;text-align:left;cursor:pointer}.fls-ft b{display:block;font-size:13px;font-weight:500;overflow-wrap:anywhere}.fls-ft small{display:block;font-size:11px;color:var(--lp-muted);margin-top:2px}.fls-f.da small,.fls-f.schon small{color:var(--c-ok)}.fls-fx{width:34px;flex-shrink:0;background:none;border:0;color:var(--lp-muted);cursor:pointer;font-size:13px}'
+  +'.fls-ein{display:flex;gap:8px;margin-top:12px}.fls-ein .lp-in{flex:1;min-width:0;min-height:44px;font-size:16px}.fls-ein .lp-btn{min-height:44px}#fls-dlg a{color:var(--c-accent)}body:has(#fls-dlg) #pd-undo,body:has(#fls-dlg) #toast,body:has(#fls-w) #toast,body:has(#fls-e) #toast{z-index:3200!important}'; document.head.appendChild(st); })();
 
 // ═══════════════════════════════════════════════════════════
 // INIT
