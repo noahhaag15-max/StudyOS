@@ -28943,18 +28943,58 @@ var FLS_KAT=[
   {k:'27-pensacola',r:'weit',n:'Blue Angels Homecoming',o:'Pensacola, USA',v:'2027-11-05',b:'2027-11-06',f:FLS_BA,u:FLS_M+'north_america.html'},
   {k:'27-dubai',r:'weit',n:'Dubai Airshow',o:'Dubai, VAE',v:'2027-11-15',b:'2027-11-19',u:'https://www.dubaiairshow.aero/'}
 ];
+// Zeitzonen der Shows, die nicht Schweizer Zeit haben. In D.flugshows stehen date/time/ende immer in Schweizer Zeit; Ortszeit wird nur gerechnet.
+// Liegt «ende» vor «time», geht die Show über Mitternacht (zwei Fenster im Wochenplan). schau = Originaltage einer eigenen Show, wenn nur ein Tag geplant ist.
+var FLS_CHZ='Europe/Zurich', FLS_STD=['09:00','17:00'], FLS_TZ={'27-india':'Asia/Kolkata','27-avalon':'Australia/Melbourne','27-omaka':'Pacific/Auckland','27-lima':'Asia/Kuala_Lumpur','27-famex':'America/Mexico_City','27-iwakuni':'Asia/Tokyo','27-westover':'America/New_York','27-riat':'Europe/London','27-oshkosh':'America/Chicago','27-duxford':'Europe/London','27-miramar':'America/Los_Angeles','27-adex':'Asia/Seoul','27-pensacola':'America/Chicago','27-dubai':'Asia/Dubai'};
+var FLS_ZONEN=[['','Wie in der Schweiz'],['Europe/London','England, Irland, Portugal'],['Europe/Athens','Griechenland, Finnland'],['Europe/Istanbul','Türkei'],['America/New_York','USA Ostküste'],['America/Chicago','USA Mitte'],['America/Denver','USA Berge'],['America/Los_Angeles','USA Westküste'],['America/Mexico_City','Mexiko'],['America/Sao_Paulo','Brasilien'],['Africa/Johannesburg','Südafrika'],['Asia/Dubai','Dubai'],['Asia/Kolkata','Indien'],['Asia/Singapore','Singapur, Malaysia, China'],['Asia/Tokyo','Japan, Korea'],['Australia/Perth','Australien West'],['Australia/Melbourne','Australien Ost'],['Pacific/Auckland','Neuseeland']];
 var FLS={an:'nah',tag:'',ziel:''};
 function flsFl(){ if(!Array.isArray(D.fsFlieger))D.fsFlieger=[]; return D.fsFlieger; }
 function flsNorm(n){ return dpNorm(n).replace(/[^a-z0-9äöüéèàç]/g,''); }
+
+// ── Schweizer Zeit ──
+function flsInZone(ms,z){ var o={}; new Intl.DateTimeFormat('en-GB',{timeZone:z,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ms)).forEach(function(p){o[p.type]=p.value;}); return {d:o.year+'-'+o.month+'-'+o.day,t:o.hour+':'+o.minute}; }
+function flsUtc(d,t){ return Date.parse(d+'T'+t+':00Z'); }
+// Datum und Uhrzeit von einer Zone in die andere, Sommerzeit an diesem Tag eingerechnet
+function flsWandle(d,t,von,nach){ var ziel=flsUtc(d,t), ms=ziel, i, x; for(i=0;i<3;i++){ x=flsInZone(ms,von); ms+=ziel-flsUtc(x.d,x.t); } return flsInZone(ms,nach); }
+function flsPlan(s,d,v,b){ var a=flsWandle(d,v,s.tz,FLS_CHZ), z=flsWandle(d,b,s.tz,FLS_CHZ); return {d:a.d,v:a.t,b:z.t,bd:z.d}; }
+// Tag und Zeiten vor Ort: aus dem gemerkten Eintrag, sonst angenommen 09:00 bis 17:00
+function flsOrt(s){
+  var r=s.rec; if(!r||!r.time)return {d:s.von,v:FLS_STD[0],b:FLS_STD[1],std:true}; var e=r.ende||wpM2T(Math.min(1439,lpT2M(r.time)+240)); if(!s.tz)return {d:r.date,v:r.time,b:e};
+  var a=flsWandle(r.date,r.time,FLS_CHZ,s.tz), z=flsWandle(e<=r.time?lpAdd(r.date,1):r.date,e,FLS_CHZ,s.tz); return {d:a.d,v:a.t,b:z.t};
+}
+function flsDiff(s,d){ var a=flsPlan(s,d,'12:00','12:00'), m=Math.round((flsUtc(d,'12:00')-flsUtc(a.d,a.v))/60000), h=Math.abs(m); return (m<0?'−':'+')+Math.floor(h/60)+(h%60?':'+('0'+h%60).slice(-2):'')+' Std.'; }
+function flsChZeit(s){ var o=flsOrt(s), p=flsPlan(s,o.d,o.v,o.b); return {o:o,p:p,t:p.v+'–'+p.b}; }
+function flsChKurz(s){ return s.tz?'Schweizer Zeit '+flsChZeit(s).t:''; }
+function flsChLang(s){
+  if(!s.tz)return ''; var x=flsChZeit(s), o=x.o, p=x.p;
+  return '<div class="fls-ch"><small>Schweizer Zeit</small><b class="lp-mono">'+x.t+'</b><span>'+o.v+'–'+o.b+' vor Ort'+(o.std?' (angenommen)':'')+', Beginn bei dir '+lpDayLbl(p.d)+' '+lpFmtShort(p.d)+'</span><span>Zeitunterschied '+flsDiff(s,o.d)+', dort ist es jetzt '+flsInZone(Date.now(),s.tz).t+'</span></div>';
+}
+function flsWZeit(){
+  var e=document.getElementById('fls-wch'), s=e&&flsShow(e.getAttribute('data-k')), v=(document.getElementById('fls-wv')||{}).value, b=(document.getElementById('fls-wb')||{}).value; if(!s||!s.tz)return;
+  if(!v||!b||b<=v){ e.innerHTML='&nbsp;'; return; } var p=flsPlan(s,FLS.tag,v,b); e.innerHTML='Schweizer Zeit: <b>'+lpDayLbl(p.d)+' '+lpFmtShort(p.d)+', '+p.v+'–'+p.b+'</b>';
+}
+document.addEventListener('input',function(ev){ if(ev.target&&(ev.target.id==='fls-wv'||ev.target.id==='fls-wb'))flsWZeit(); });
+// Über Mitternacht: am ersten Tag bis 23:59, am nächsten ab 00:00
+function flsNacht(e){ return !!(e.time&&e.ende&&e.ende<e.time&&(D.flugshows||[]).indexOf(e)>=0); }
+var _frzEvFenster_fls=frzEvFenster;
+frzEvFenster=function(d){
+  var l=_frzEvFenster_fls(d); (D.flugshows||[]).forEach(function(e){ if(!e||!e.interesting||!flsNacht(e))return; var id='md:ev:'+e.id+'@'+d; l.forEach(function(w){ if(w.id===id)w.ende='23:59'; });
+    if(e.ende>'00:00'&&lpAdd(e.date,1)===d&&!l.some(function(w){return w.id===id;})&&!wpFindByQuelle('match:ev:'+e.id+'@'+d))l.push({id:id,tag:d,start:'00:00',ende:e.ende,titel:e.name+(e.ort?' · '+e.ort:''),kategorie:'freizeit',typ:'fenster',status:'offen'}); });
+  return l;
+};
+// Der Stift in der Übersicht führt bei Shows in anderer Zeitzone zur Auswahl mit Ortszeit
+var _frzEvDlg_fls=frzEvDlg;
+frzEvDlg=function(id){ var s=id&&flsShows().find(function(x){return x.rec&&x.rec.id===id;}); if(s&&s.tz&&s.bis>=today())return flsWDlg(s.k); return _frzEvDlg_fls.apply(this,arguments); };
 
 // ── Shows: Katalog und eigene Einträge zusammen ──
 function flsShows(){
   var frei=(D.flugshows||[]).filter(function(e){ return e&&e.date; }), out=FLS_KAT.map(function(c){
     var bis=c.b||c.v, rec=frei.find(function(e){return e.vor===c.k;})||frei.find(function(e){ return !e.vor&&flsNorm(e.name)===flsNorm(c.n)&&e.date>=c.v&&e.date<=bis; })||null;
     if(rec)frei=frei.filter(function(e){ return e!==rec&&e.vor!==c.k; });
-    return {k:c.k,name:c.n,ort:c.o,von:c.v,bis:bis,reg:c.r,info:c.i||'',f:c.f||[],url:c.u,rec:rec};
+    return {k:c.k,name:c.n,ort:c.o,von:c.v,bis:bis,reg:c.r,info:c.i||'',f:c.f||[],url:c.u,rec:rec,tz:FLS_TZ[c.k]||''};
   });
-  frei.forEach(function(e){ out.push({k:e.id,name:e.name||'Flugshow',ort:e.ort||'',von:e.date,bis:e.bis>e.date?e.bis:e.date,reg:e.region==='weit'?'weit':'nah',info:e.notes||'',f:[],rec:e,eigen:true}); });
+  frei.forEach(function(e){ var z=e.tz||'', d=z&&e.time?flsWandle(e.date,e.time,FLS_CHZ,z).d:e.date, b=e.bis>d?e.bis:d, x=e.schau; if(x&&x.v<=d&&x.b>=d){ d=x.v; b=x.b; }
+    out.push({k:e.id,tz:z,name:e.name||'Flugshow',ort:e.ort||'',von:d,bis:b,reg:e.region==='weit'?'weit':'nah',info:e.notes||'',f:[],rec:e,eigen:true}); });
   return out.sort(function(a,b){ return a.von<b.von?-1:a.von>b.von?1:a.name.localeCompare(b.name); });
 }
 function flsShow(k){ return flsShows().find(function(s){return s.k===k;})||null; }
@@ -29012,8 +29052,8 @@ function flsKn(a,t,k,c){ return '<button type="button" class="lp-btn '+(c||'gray
 function flsKachel(name,an,sub,tipp,weg){ return '<div class="fls-f '+an+'"><button type="button" class="fls-ft"'+tipp+' aria-pressed="'+(an!=='offen')+'"><b>'+lpEsc(name)+'</b><small>'+lpEsc(sub)+'</small></button>'+(weg?'<button type="button" class="fls-fx"'+weg+' aria-label="'+lpEsc(name)+' entfernen"><i class="ti ti-x"></i></button>':'')+'</div>'; }
 function flsEin(k,id){ return '<div class="fls-ein"><input class="lp-in" id="'+id+'" data-k="'+lpEsc(k)+'" list="fls-dl" maxlength="400" placeholder="z. B. F-16, A380" autocomplete="off" aria-label="Flugzeug eintragen">'+flsKn('rein','Eintragen',k,'fill')+'</div><datalist id="fls-dl">'+flsTypen().map(function(x){return '<option value="'+lpEsc(x.name)+'">';}).join('')+'</datalist>'; }
 function flsKarte(s,h){
-  var m=flsMerkt(s), x=flsStand(s,h), geht=m&&s.rec.time?'Du gehst am '+lpDayLbl(s.rec.date)+' '+lpFmtShort(s.rec.date)+', '+s.rec.time:'';
-  return '<div class="en-g fls-k'+(m?' fav':'')+(s.bis<today()?' over':'')+'"><button type="button" class="en-star'+(m?' on':'')+'"'+flsA('merk',s.k)+' aria-pressed="'+m+'" aria-label="'+lpEsc(s.name)+' merken"><i class="ti ti-'+(m?'flame':'star')+'"></i></button><button type="button" class="fls-kb"'+flsA('auf',s.k)+'><span class="fls-kl"><span class="en-teams">'+lpEsc(s.name)+'</span><span class="en-meta">'+lpEsc(s.ort)+'</span>'+(geht?'<span class="en-meta fls-geht">'+lpEsc(geht)+'</span>':'')+'<span class="fls-st'+(x.n&&x.da===x.n?' voll':'')+'">'+(x.n?'<i><u style="width:'+Math.round(x.da/x.n*100)+'%"></u></i>':'')+flsStandT(s,h)+'</span></span><span class="en-when"><b>'+flsBald(s)+'</b><small>'+flsDatum(s)+'</small></span></button></div>';
+  var m=flsMerkt(s), x=flsStand(s,h), geht=m&&s.rec.time?(s.tz?'Im Wochenplan ab ':'Du gehst am ')+lpDayLbl(s.rec.date)+' '+lpFmtShort(s.rec.date)+', '+s.rec.time:'', ch=flsChKurz(s);
+  return '<div class="en-g fls-k'+(m?' fav':'')+(s.bis<today()?' over':'')+'"><button type="button" class="en-star'+(m?' on':'')+'"'+flsA('merk',s.k)+' aria-pressed="'+m+'" aria-label="'+lpEsc(s.name)+' merken"><i class="ti ti-'+(m?'flame':'star')+'"></i></button><button type="button" class="fls-kb"'+flsA('auf',s.k)+'><span class="fls-kl"><span class="en-teams">'+lpEsc(s.name)+'</span><span class="en-meta">'+lpEsc(s.ort)+'</span>'+(ch?'<span class="en-meta fls-chk">'+ch+'</span>':'')+(geht?'<span class="en-meta fls-geht">'+lpEsc(geht)+'</span>':'')+'<span class="fls-st'+(x.n&&x.da===x.n?' voll':'')+'">'+(x.n?'<i><u style="width:'+Math.round(x.da/x.n*100)+'%"></u></i>':'')+flsStandT(s,h)+'</span></span><span class="en-when"><b>'+flsBald(s)+'</b><small>'+flsDatum(s)+'</small></span></button></div>';
 }
 function flsRender(){
   var el=document.getElementById('flugshow-list'), f=document.getElementById('fs-name'); if(!el)return; if(f&&(f=f.closest('.card')))f.style.display='none';
@@ -29023,7 +29063,7 @@ function flsRender(){
     h+=flsEin('','fls-ein-a')+(off.length?'<div class="fls-mo">Fehlt noch · '+off.length+'</div><div class="fls-g">'+off.map(K).join('')+'</div>':'')+(da.length?'<div class="fls-mo">Gefangen · '+da.length+'</div><div class="fls-g">'+da.map(K).join('')+'</div>':'');
   } else {
     var hab=flsHab(), S=flsShows().filter(function(s){return s.reg===FLS.an;}), kom=S.filter(function(s){return s.bis>=td;}), alt=S.filter(function(s){ return s.bis<td&&(s.rec||flsFl().some(function(r){return r.show===s.k&&!r.weg;})); }).reverse(), mo='';
-    h+='<div class="fls-top"><span class="lp-mu">Tippe auf eine Show für die Flugzeuge. Termine vor der Reise prüfen, Stand '+FLS_STAND+'.</span>'+flsKn('neu','+ Eigene Show')+'</div>';
+    h+='<div class="fls-top"><span class="lp-mu">'+(FLS.an==='weit'?'Schweizer Zeit: angenommen sind '+FLS_STD.join('–')+' vor Ort. Termine Stand '+FLS_STAND+'.':'Tippe auf eine Show für die Flugzeuge. Termine vor der Reise prüfen, Stand '+FLS_STAND+'.')+'</span>'+flsKn('neu','+ Eigene Show')+'</div>';
     kom.forEach(function(s){ var m=s.von<td?'Läuft gerade':FLS_MO[+s.von.slice(5,7)-1]+' '+s.von.slice(0,4); if(m!==mo){ mo=m; h+='<div class="fls-mo">'+m+'</div>'; } h+=flsKarte(s,hab); });
     if(!kom.length)h+='<div class="lp-cd lp-mu" style="font-size:13px">Keine kommenden Shows.</div>';
     if(alt.length)h+='<details class="frz-de"><summary>Vorbei · '+alt.length+'</summary>'+alt.map(function(s){return flsKarte(s,hab);}).join('')+'</details>';
@@ -29035,7 +29075,7 @@ renderFlugshows=flsRender;
 function flsZu(){ var m=document.getElementById('fls-dlg'); if(m)m.remove(); FLS.ziel=''; }
 function flsDlg(k){
   var s=flsShow(k); if(!s)return flsZu(); var alt=document.querySelector('#fls-dlg > .lp-cd'), y=alt&&FLS.ziel===k?alt.scrollTop:0, ei=document.getElementById('fls-ein-d'), txt=ei&&FLS.ziel===k?ei.value:'', hab=flsHab(), l=flsVon(s);
-  var box=syModal('fls-dlg','<div class="lp-cap">'+(s.reg==='weit'?'WEIT WEG':'IN DER NÄHE')+'</div><div class="frz-gr">'+lpEsc(s.name)+'</div><div class="lp-mu" style="font-size:13px">'+lpEsc((s.ort?s.ort+' · ':'')+flsDatum(s))+(s.info?'<br>'+lpEsc(s.info):'')+(s.url?'<br><a href="'+lpEsc(s.url)+'" target="_blank" rel="noopener">Quelle öffnen</a>':'')+'</div>'
+  var box=syModal('fls-dlg','<div class="lp-cap">'+(s.reg==='weit'?'WEIT WEG':'IN DER NÄHE')+'</div><div class="frz-gr">'+lpEsc(s.name)+'</div><div class="lp-mu" style="font-size:13px">'+lpEsc((s.ort?s.ort+' · ':'')+flsDatum(s))+(s.info?'<br>'+lpEsc(s.info):'')+(s.url?'<br><a href="'+lpEsc(s.url)+'" target="_blank" rel="noopener">Quelle öffnen</a>':'')+'</div>'+flsChLang(s)
     +'<div class="fls-mo">'+flsStandT(s,hab)+'</div>'+(l.length?'<div class="fls-g">'+l.map(function(x){ var n=flsNorm(x.name); return flsKachel(x.name,x.da?'da':hab[n]?'schon':'offen',x.da?'gefangen am '+lpFmtShort(x.da):hab[n]?'hast du schon':'fehlt noch',flsA('tipp',k,n),flsA('raus',k,n)); }).join('')+'</div>':'')
     +flsEin(k,'fls-ein-d')+'<div class="frz-kn">'+flsKn('merk',flsMerkt(s)?'Nicht mehr merken':'Merken',k)+(s.eigen?flsKn('edit','Bearbeiten',k)+flsKn('loesch','Löschen',k,'danger'):'')+flsKn('zu','Schliessen')+'</div>');
   FLS.ziel=k; box.firstChild.scrollTop=y; if(txt)document.getElementById('fls-ein-d').value=txt;
@@ -29045,16 +29085,15 @@ function flsNeu(){ saveD(); try{ entRender(); }catch(e){} flsRender(); if(FLS.zi
 // ── Merken ──
 function flsWDlg(k){
   var s=flsShow(k), td=today(), t=[], d; if(!s)return; for(d=s.von;d<=s.bis&&t.length<14;d=lpAdd(d,1))if(d>=td)t.push(d); if(!t.length)return showToast('Diese Show ist vorbei.');
-  FLS.tag=(t.find(function(x){return lpWd(x)===6;})||t[0]);
-  syModal('fls-w','<div class="lp-cap">MERKEN</div><div class="frz-gr">'+lpEsc(s.name)+'</div><div class="lp-mu" style="font-size:13px;margin-bottom:12px">Gehst du hin? Dann kommt es in den Wochenplan.</div>'+(t.length>1?'<div class="frz-cs" id="fls-tage" style="margin-bottom:12px">'+t.map(function(x){ return '<button type="button" class="frz-c'+(x===FLS.tag?' an':'')+'"'+flsA('tag',x)+'>'+lpDayLbl(x)+' '+lpFmtShort(x)+'</button>'; }).join('')+'</div>':'')
-    +'<div class="af-form"><div class="frz-2"><label>Von<input class="lp-in" type="time" id="fls-wv" value="'+lpEsc(s.rec&&s.rec.time||'09:00')+'"></label><label>Bis<input class="lp-in" type="time" id="fls-wb" value="'+lpEsc(s.rec&&s.rec.ende||'17:00')+'"></label></div></div><div class="frz-kn">'+flsKn('w-plan','In den Wochenplan',k,s.reg==='nah'?'fill':'gray')+flsKn('w-nur','Nur merken',k,s.reg==='nah'?'gray':'fill')+flsKn('w-zu','Abbrechen')+'</div>');
+  var o=flsOrt(s); FLS.tag=!o.std&&t.indexOf(o.d)>=0?o.d:(t.find(function(x){return lpWd(x)===6;})||t[0]);
+  syModal('fls-w','<div class="lp-cap">MERKEN</div><div class="frz-gr">'+lpEsc(s.name)+'</div><div class="lp-mu" style="font-size:13px;margin-bottom:12px">'+(s.tz?'Tag und Zeit vor Ort. In den Wochenplan kommt die Schweizer Zeit.':'Gehst du hin? Dann kommt es in den Wochenplan.')+'</div>'+(t.length>1?'<div class="frz-cs" id="fls-tage" style="margin-bottom:12px">'+t.map(function(x){ return '<button type="button" class="frz-c'+(x===FLS.tag?' an':'')+'"'+flsA('tag',x)+'>'+lpDayLbl(x)+' '+lpFmtShort(x)+'</button>'; }).join('')+'</div>':'')
+    +'<div class="af-form"><div class="frz-2"><label>'+(s.tz?'Von (vor Ort)':'Von')+'<input class="lp-in" type="time" id="fls-wv" value="'+lpEsc(o.v)+'"></label><label>'+(s.tz?'Bis (vor Ort)':'Bis')+'<input class="lp-in" type="time" id="fls-wb" value="'+lpEsc(o.b)+'"></label></div></div>'+(s.tz?'<div class="fls-wch" id="fls-wch" data-k="'+lpEsc(k)+'"></div>':'')+'<div class="frz-kn">'+flsKn('w-plan','In den Wochenplan',k,s.reg==='nah'?'fill':'gray')+flsKn('w-nur','Nur merken',k,s.reg==='nah'?'gray':'fill')+flsKn('w-zu','Abbrechen')+'</div>'); flsWZeit();
 }
 function flsWZu(){ var m=document.getElementById('fls-w'); if(m)m.remove(); }
 function flsMerken(k,plan){
   var s=flsShow(k), o={interesting:true}; if(!s)return;
-  if(plan){ var v=(document.getElementById('fls-wv')||{}).value, b=(document.getElementById('fls-wb')||{}).value; if(!v||!b||b<=v)return showToast('Bitte Von und Bis prüfen.'); o.time=v; o.ende=b; if(!s.eigen){ o.date=FLS.tag; o.bis=''; } }
-  else { o.time=''; o.ende=''; if(!s.eigen){ o.date=s.von; o.bis=s.bis>s.von?s.bis:''; } }
-  if(plan&&s.eigen&&s.bis>s.von){ o.date=FLS.tag; o.bis=''; }
+  if(plan){ var v=(document.getElementById('fls-wv')||{}).value, b=(document.getElementById('fls-wb')||{}).value; if(!v||!b||b<=v)return showToast('Bitte Von und Bis prüfen.'); o.date=FLS.tag; o.time=v; o.ende=b; if(s.tz){ var p=flsPlan(s,FLS.tag,v,b); o.date=p.d; o.time=p.v; o.ende=p.b; } o.bis=''; if(s.eigen)o.schau=s.bis>s.von?{v:s.von,b:s.bis}:null; }
+  else { o.time=''; o.ende=''; o.date=s.von; o.bis=s.bis>s.von?s.bis:''; if(s.eigen)o.schau=null; }
   o.ts=o.updatedAt=Date.now(); if(s.rec)Object.assign(s.rec,o); else { kcFzListe('flugshows'); dpHookAlle(); D.flugshows.push(Object.assign({id:uid(),name:s.name,ort:s.ort,notes:'',vor:s.k,region:s.reg},o)); }
   flsWZu(); frzNeu(); flsNeu(); showToast(plan?'Steht im Wochenplan ✓':'Gemerkt ✓','ok');
 }
@@ -29066,13 +29105,14 @@ function flsUnmerken(k){
 
 // ── Eigene Show ──
 function flsEDlg(k){
-  var e=k?(D.flugshows||[]).find(function(x){return x.id===k;}):null, v=function(f){ return lpEsc(e&&e[f]!=null?e[f]:''); }, w=e?e.region==='weit':FLS.an==='weit';
-  syModal('fls-e','<div class="lp-cap">'+(e?'SHOW BEARBEITEN':'EIGENE SHOW')+'</div><div class="af-form" style="margin-top:8px"><label>Name<input class="lp-in" id="fls-en" maxlength="160" value="'+v('name')+'"></label><label>Ort<input class="lp-in" id="fls-eo" maxlength="120" value="'+v('ort')+'"></label><div class="frz-2"><label>Datum<input class="lp-in" type="date" id="fls-ed" value="'+v('date')+'"></label><label>Bis (mehrere Tage)<input class="lp-in" type="date" id="fls-eb" value="'+v('bis')+'"></label></div><label>Wo?<select class="lp-in" id="fls-er"><option value="nah">In der Nähe</option><option value="weit"'+(w?' selected':'')+'>Weit weg</option></select></label><label>Notiz<input class="lp-in" id="fls-ei" maxlength="300" value="'+v('notes')+'"></label></div><div class="frz-kn">'+flsKn('e-ok','Speichern',k||'','fill')+flsKn('e-zu','Abbrechen')+'</div>');
+  var e=k?(D.flugshows||[]).find(function(x){return x.id===k;}):null, s=e&&flsShow(k), v=function(f){ return lpEsc(f==='date'?(s?s.von:''):f==='bis'?(s&&s.bis>s.von?s.bis:''):e&&e[f]!=null?e[f]:''); }, w=e?e.region==='weit':FLS.an==='weit';
+  syModal('fls-e','<div class="lp-cap">'+(e?'SHOW BEARBEITEN':'EIGENE SHOW')+'</div><div class="af-form" style="margin-top:8px"><label>Name<input class="lp-in" id="fls-en" maxlength="160" value="'+v('name')+'"></label><label>Ort<input class="lp-in" id="fls-eo" maxlength="120" value="'+v('ort')+'"></label><div class="frz-2"><label>Datum<input class="lp-in" type="date" id="fls-ed" value="'+v('date')+'"></label><label>Bis (mehrere Tage)<input class="lp-in" type="date" id="fls-eb" value="'+v('bis')+'"></label></div><label>Wo?<select class="lp-in" id="fls-er"><option value="nah">In der Nähe</option><option value="weit"'+(w?' selected':'')+'>Weit weg</option></select></label><label>Zeit vor Ort<select class="lp-in" id="fls-ez">'+FLS_ZONEN.map(function(z){ return '<option value="'+z[0]+'"'+((e&&e.tz||'')===z[0]?' selected':'')+'>'+z[1]+'</option>'; }).join('')+'</select></label><label>Notiz<input class="lp-in" id="fls-ei" maxlength="300" value="'+v('notes')+'"></label></div><div class="frz-kn">'+flsKn('e-ok','Speichern',k||'','fill')+flsKn('e-zu','Abbrechen')+'</div>');
 }
 function flsEZu(){ var m=document.getElementById('fls-e'); if(m)m.remove(); }
 function flsEOk(k){
   var g=function(i){ return document.getElementById(i).value.trim(); }, n=g('fls-en'), d=g('fls-ed'), b=g('fls-eb'), t=Date.now(); if(!n||!d)return showToast('Name und Datum fehlen noch.'); if(b&&b<d)return showToast('«Bis» liegt vor dem Datum.');
-  var o={name:n,ort:g('fls-eo'),date:d,bis:b>d?b:'',region:g('fls-er'),notes:g('fls-ei'),ts:t,updatedAt:t}, e=k&&(D.flugshows||[]).find(function(x){return x.id===k;});
+  var o={name:n,ort:g('fls-eo'),date:d,bis:b>d?b:'',region:g('fls-er'),notes:g('fls-ei'),tz:g('fls-ez'),ts:t,updatedAt:t}, e=k&&(D.flugshows||[]).find(function(x){return x.id===k;});
+  if(e&&e.time){ var alt=flsShow(k), l=flsOrt(alt); if(l.d>=d&&l.d<=(o.bis||d)){ o.schau=o.bis?{v:d,b:o.bis}:null; o.bis=''; o.date=l.d; if(o.tz){ var p=flsPlan({tz:o.tz},l.d,l.v,l.b); o.date=p.d; o.time=p.v; o.ende=p.b; } else { o.time=l.v; o.ende=l.b; } } else { o.time=''; o.ende=''; o.schau=null; } }
   if(e)Object.assign(e,o); else { kcFzListe('flugshows'); dpHookAlle(); k=o.id=uid(); o.time=''; D.flugshows.push(o); }
   FLS.an=o.region; flsEZu(); frzNeu(); flsNeu(); var s=flsShows().find(function(x){return x.rec&&x.rec.id===k;}); if(s)flsDlg(s.k);
 }
@@ -29094,7 +29134,7 @@ document.addEventListener('click',function(ev){
     case 'raus-o': return flsRausOhne(n);
     case 'rein': i=el.parentNode.querySelector('input'); s=i.value; i.value=''; if(!flsRein(k,s))i.value=s; i=document.getElementById(i.id); if(i)i.focus(); return;
     case 'merk': s=flsShow(k); return s&&(flsMerkt(s)?flsUnmerken(k):flsWDlg(k));
-    case 'tag': FLS.tag=k; Array.prototype.forEach.call(document.querySelectorAll('#fls-tage .frz-c'),function(b){ b.classList.toggle('an',b===el); }); return;
+    case 'tag': FLS.tag=k; Array.prototype.forEach.call(document.querySelectorAll('#fls-tage .frz-c'),function(b){ b.classList.toggle('an',b===el); }); flsWZeit(); return;
     case 'w-plan': return flsMerken(k,true);
     case 'w-nur': return flsMerken(k,false);
     case 'w-zu': return flsWZu();
@@ -29124,7 +29164,7 @@ entRender=function(){ _entRender_fls.apply(this,arguments); try{ flsRender(); }c
   +'.fls-k{display:flex;align-items:stretch;padding:0;overflow:hidden}.fls-k .en-star{width:48px;flex-shrink:0;min-height:48px}.fls-kb{flex:1;min-width:0;display:flex;gap:10px;align-items:center;background:none;border:0;color:inherit;font-family:inherit;text-align:left;padding:12px 14px 12px 0;cursor:pointer}.fls-kl{flex:1;min-width:0;display:block}.fls-kl .en-teams,.fls-kl .en-meta{display:block;overflow-wrap:anywhere}.fls-kl .en-meta{font-size:12px}.fls-kl .fls-geht{color:var(--c-fun)}.fls-kb .en-when small{font-size:11px;white-space:nowrap}'
   +'.fls-st{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--lp-muted);margin-top:6px}.fls-st i{display:block;width:64px;height:5px;border-radius:3px;background:color-mix(in srgb,var(--c-accent) 30%,transparent);overflow:hidden}.fls-st u{display:block;height:100%;background:var(--c-ok)}.fls-st.voll{color:var(--c-ok)}'
   +'.fls-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.fls-f{display:flex;border:1px solid color-mix(in srgb,var(--c-accent) 50%,transparent);background:color-mix(in srgb,var(--c-accent) 10%,transparent);border-radius:12px;min-width:0}.fls-f.da{border-color:var(--c-ok);background:color-mix(in srgb,var(--c-ok) 22%,transparent)}.fls-f.schon{border:1px dashed var(--c-ok);background:color-mix(in srgb,var(--c-ok) 8%,transparent)}.fls-ft{flex:1;min-width:0;min-height:56px;padding:8px 0 8px 12px;background:none;border:0;color:var(--lp-text);font-family:inherit;text-align:left;cursor:pointer}.fls-ft b{display:block;font-size:13px;font-weight:500;overflow-wrap:anywhere}.fls-ft small{display:block;font-size:11px;color:var(--lp-muted);margin-top:2px}.fls-f.da small,.fls-f.schon small{color:var(--c-ok)}.fls-fx{width:34px;flex-shrink:0;background:none;border:0;color:var(--lp-muted);cursor:pointer;font-size:13px}'
-  +'.fls-ein{display:flex;gap:8px;margin-top:12px}.fls-ein .lp-in{flex:1;min-width:0;min-height:44px;font-size:16px}.fls-ein .lp-btn{min-height:44px}#fls-dlg a{color:var(--c-accent)}body:has(#fls-dlg) #pd-undo,body:has(#fls-dlg) #toast,body:has(#fls-w) #toast,body:has(#fls-e) #toast{z-index:3200!important}'; document.head.appendChild(st); })();
+  +'.fls-ein{display:flex;gap:8px;margin-top:12px}.fls-ein .lp-in{flex:1;min-width:0;min-height:44px;font-size:16px}.fls-ein .lp-btn{min-height:44px}#fls-dlg a{color:var(--c-accent)}'+'.fls-kl .fls-chk{color:var(--lp-text)}.fls-ch{border:1px solid var(--lp-border);border-radius:12px;padding:10px 12px;margin-top:12px}.fls-ch small,.fls-ch span{display:block;font-size:12px;color:var(--lp-muted)}.fls-ch b{display:block;font-size:22px;font-weight:500;margin:2px 0 4px}.fls-wch{font-size:14px;margin-top:10px}body:has(#fls-dlg) #pd-undo,body:has(#fls-dlg) #toast,body:has(#fls-w) #toast,body:has(#fls-e) #toast{z-index:3200!important}'; document.head.appendChild(st); })();
 
 // ═══════════════════════════════════════════════════════════
 // INIT
