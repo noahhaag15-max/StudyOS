@@ -3424,7 +3424,7 @@ var D = {
 // nichts, was nur lokal existiert, geht verloren. Einzige Ausnahme: bewusst lokal gelöschte
 // Einträge können durch einen älteren Snapshot wieder auftauchen — das ist der bewusste
 // Kompromiss (lieber ein Karteileichen-Eintrag zurück als echte Daten verloren).
-var MERGE_ARRAY_COLLECTIONS = ['personen','livTermine','kpLog','kpRegel','kpLeit','kpGeld','kpBuch','kpFlug','wbWochen','wbAntraege','wbRapporte','wbRegeln','wbBuecher','wbVerschiebungen','wbNotizen','wbImporte','hallOfFame','lbMeldungen','lbLaender','lbBeziehungen','lbKonflikte','lbBuendnisse','lpAufgaben','lpLabs','spannen','lernplan','woechentlich','monatsziele','jahresziele','habits','calEvs','deadlines','fussball','nfl','flugshows','miscEvents','fzPakete','fsFlieger','fsZeiten','bucket','films','orte','countdowns','birthdays','tomorrow'];
+var MERGE_ARRAY_COLLECTIONS = ['personen','livTermine','kpLog','kpRegel','kpLeit','kpGeld','kpBuch','kpFlug','wbWochen','wbAntraege','wbRapporte','wbRegeln','wbBuecher','wbVerschiebungen','wbNotizen','wbImporte','hallOfFame','lbMeldungen','lbLaender','lbBeziehungen','lbKonflikte','lbBuendnisse','lpAufgaben','lpLabs','spannen','lernplan','woechentlich','monatsziele','jahresziele','habits','calEvs','deadlines','fussball','nfl','flugshows','hoeren','miscEvents','fzPakete','fsFlieger','fsZeiten','bucket','films','orte','countdowns','birthdays','tomorrow'];
 // wplan & track sind hier bewusst NICHT drin — die brauchen einen ECHTEN Tiefen-Merge (siehe
 // mergeWplan/mergeTrack unten), weil ihre Werte pro Woche/Tag komplexe, häufig aktiv bearbeitete
 // Strukturen sind. Ein einfacher Object.assign auf oberster Ebene hätte (und hat!) eine ganze
@@ -3876,7 +3876,7 @@ var SOS_RESET_AREAS={
   lernplan:{label:'Lernplan (Themen, Etappen, Sessions)',special:'lp'},
   aufgaben:{label:'Aufgaben, Deadlines & Kalender',arrays:['lernplan','woechentlich','deadlines','tomorrow','calEvs']},
   ziele:{label:'Ziele & Habits',arrays:['monatsziele','jahresziele','habits']},
-  entertainment:{label:'Entertainment',arrays:['fussball','nfl','flugshows','miscEvents','fzPakete','fsFlieger','fsZeiten']},
+  entertainment:{label:'Entertainment',arrays:['fussball','nfl','flugshows','hoeren','miscEvents','fzPakete','fsFlieger','fsZeiten']},
   bucket:{label:'Bucket List, Filme & Orte',arrays:['bucket','films','orte']},
   arbeit:{label:'Arbeit',nested:'arbeit'},
   liv:{label:'Liv',nested:'livData'}
@@ -8626,7 +8626,7 @@ var SY_START_STANDARD='2026-09-21';
 var SY_GIST_DESC='StudyOS Sync Data', SY_FILE='studyos_v11.json', SY_FILE_OLD='studyos.json';
 var SY_SPECIAL=[].concat(MERGE_ARRAY_COLLECTIONS,MERGE_KEYED_COLLECTIONS,['wplan','track','lp','wochenplan','buchungen','spiel','inbox','vorsaetze','noten','checkpoints','ppl','livData','arbeit','werdegang','cfg','cfgLog','resets','meta','syTs','syHorizon','lastDay','theme','accentColor','bgColor','fussballSort','nflSort','focusMode','dashCollapsed','laenderBasis','icsImported']);
 var SY_LIV_SCALARS=['food','music','film','likes','notes','seit','geburtstag'];
-var SY_LIST_LABEL={woechentlich:'Wochenaufgaben',monatsziele:'Monatsziele',jahresziele:'Jahresziele',habits:'Habits',calEvs:'Kalender',deadlines:'Deadlines',fussball:'Fussball',nfl:'NFL',flugshows:'Flugshows',miscEvents:'Events',bucket:'Bucket List',films:'Filme',orte:'Orte',countdowns:'Countdowns',birthdays:'Geburtstage',tomorrow:'Morgen',lernplan:'Lernplan (alt)','ppl.lernplan':'PPL-Lernplan','livData.treffen':'Liv-Treffen','livData.events':'Liv-Events','livData.infos':'Liv-Infos'};
+var SY_LIST_LABEL={woechentlich:'Wochenaufgaben',monatsziele:'Monatsziele',jahresziele:'Jahresziele',habits:'Habits',calEvs:'Kalender',deadlines:'Deadlines',fussball:'Fussball',nfl:'NFL',flugshows:'Flugshows',hoeren:'Hören',miscEvents:'Events',bucket:'Bucket List',films:'Filme',orte:'Orte',countdowns:'Countdowns',birthdays:'Geburtstage',tomorrow:'Morgen',lernplan:'Lernplan (alt)','ppl.lernplan':'PPL-Lernplan','livData.treffen':'Liv-Treffen','livData.events':'Liv-Events','livData.infos':'Liv-Infos'};
 
 CFG_DEFAULTS['sync.auto']=true;
 CFG_DEFAULTS['spiel.start']='';
@@ -29269,6 +29269,259 @@ kcAktInfo=function(a){ var o=_kcAktInfo_hls.apply(this,arguments), l=hlsVon(a), 
 var _kcAktRun_hls=kcAktRun;
 kcAktRun=function(a){ var l=hlsVon(a), r=_kcAktRun_hls.apply(this,arguments), s=l&&mdFind(a.typ==='spiel_aendern'?a.id:r&&r.undo&&r.undo.id); if(s&&mdIstPlatzhalter(s)){ s.spiele=l; s.ts=s.updatedAt=Date.now(); } return r; };
 (function(){ var st=document.createElement('style'); st.textContent='.hls-b{margin-top:10px}.hls-l{display:flex;flex-direction:column;gap:5px;margin-bottom:8px}.hls-l span{font-size:14px;font-weight:500;padding-left:10px;border-left:3px solid var(--c-accent);overflow-wrap:anywhere}.hls-w{display:flex;flex-wrap:wrap;gap:8px}.hls-w .frz-c{min-height:44px;text-align:left}'; document.head.appendChild(st); })();
+
+// ═══════════════════════════════════════════════════════════
+// LOGBUCH IM FOKUSMODUS (Präfix lgf) — ab 21:00 ein Knopf unter «Heute eintragen», bis 04:00 noch für den Vortag.
+// Gleiche Daten wie Logbuch › Heute (dailyTracker, journal, vorsaetze). Alles speichert von selbst.
+// ═══════════════════════════════════════════════════════════
+var LGF={d:'',typ:'',jt:null,offen:false,alle:false}, LGF_AB=1260, LGF_BIS=240;
+function lgfTag(){ var n=stNow(); return n>=LGF_AB?today():n<LGF_BIS?lpAdd(today(),-1):''; }
+function lgfStand(d){ var dt=lgbDt(d), j=lgbJ(d), c=TRK_CHECK.some(function(x){return dt[x[0]]!=null;}); return j&&c?2:j||c?1:0; }
+var _fetHTML_lgf=fetHTML;
+fetHTML=function(){
+  var h=_fetHTML_lgf.apply(this,arguments), d=lgfTag(), e='</div></div>', s; if(!d||h.slice(-e.length)!==e)return h; s=lgfStand(d);
+  return h.slice(0,-e.length)+'<button type="button" class="lgf-kn '+['','halb','da'][s]+'" data-lgf="auf"><i class="ti ti-notebook"></i><b>'+(d===today()?'Logbuch':'Logbuch von gestern')+'</b><span>'+['offen','angefangen','eingetragen'][s]+'</span></button>'+e;
+};
+function lgfSichern(){
+  clearTimeout(LGF.jt); LGF.jt=null; if(!LGF.offen||!document.getElementById('lgf-j0'))return; LGF.offen=false;
+  var fr=trkFragen(LGF.typ), ans=fr.map(function(q,i){ var t=document.getElementById('lgf-j'+i); return t?t.value.trim():''; });
+  if(trkJSpeichern(LGF.d,LGF.typ,fr,ans)){ var s=document.getElementById('lgf-js'); if(s)s.textContent='gespeichert'; }
+}
+function lgfDlg(){
+  clCheckSync();
+  var d=LGF.d, dt=lgbDt(d), j=(D.journal&&D.journal[d])||{}, typ=LGF.typ=lgbTyp(d), fr=trkFragen(typ), ans=trkJAntworten(j,fr), alt=document.querySelector('#lgf-dlg > .lp-cd'), y=alt?alt.scrollTop:0;
+  var feld=function(i){ return '<label class="lgb-f">'+lpEsc(fr[i])+'<textarea class="lp-in" id="lgf-j'+i+'" data-lgf-j="1" rows="3">'+lpEsc(ans[i]||'')+'</textarea></label>'; }, t=function(x,r){ return '<div class="lgb-t"><span>'+x+'</span>'+(r||'')+'</div>'; };
+  var h='<div class="lp-row" style="justify-content:space-between;align-items:flex-start;gap:10px"><div><div class="u1-t">Logbuch</div><div class="lp-mu" style="font-size:13px">'+lgbWort(d)+', '+lgbDatum(d)+'</div></div><button type="button" class="lp-x" data-lgf="zu" aria-label="Schliessen">✕</button></div>';
+  h+='<section>'+t('Wie war der Tag?')+TRK_CHECK.map(function(c){ return '<div class="lgb-g"><span>'+c[1]+'<small>1 '+c[2]+' · 5 '+c[3]+'</small></span><span class="lgb-z">'+[1,2,3,4,5].map(function(n){ var an=dt[c[0]]===n; return '<button type="button" class="'+(an?'on':'')+'" data-lgf="set" data-k="'+c[0]+'" data-v="'+n+'" aria-pressed="'+an+'" aria-label="'+c[1]+' '+n+'">'+n+'</button>'; }).join('')+'</span></div>'; }).join('')+'</section>';
+  h+='<section>'+t('Journal','<span class="lp-mu" id="lgf-js" style="font-size:12px" role="status">'+(lgbJ(d)?'gespeichert':'')+'</span>')+feld(0)
+    +'<details class="lgb-m2" id="lgf-m"'+(LGF.alle||ans.slice(1).some(Boolean)?' open':'')+'><summary>'+(fr.length>1?'Weitere Fragen':'Tagesart')+'</summary>'+fr.slice(1).map(function(q,i){return feld(i+1);}).join('')+'<div class="lgb-ch" style="margin-top:10px">'+TRK_TYPEN.map(function(x){ return '<button type="button" class="lgb-c'+(typ===x[0]?' on':'')+'" data-lgf="typ" data-v="'+x[0]+'" aria-pressed="'+(typ===x[0])+'">'+x[1]+'</button>'; }).join('')+'</div></details></section>';
+  h+='<section>'+t('Schritte','<b class="lp-mono">'+(dt.steps!=null?fmtCH(dt.steps):'–')+'</b>')+'<div class="lgb-ch">'+LGB_SCHR.map(function(n){ return '<button type="button" class="lgb-c'+(dt.steps===n?' on':'')+'" data-lgf="schr" data-v="'+n+'" aria-pressed="'+(dt.steps===n)+'">'+fmtCH(n)+'</button>'; }).join('')+'</div><input class="lp-in lp-mono" type="number" inputmode="numeric" min="0" max="200000" id="lgf-s" placeholder="Genaue Zahl" aria-label="Schritte genau" value="'+(dt.steps!=null&&LGB_SCHR.indexOf(dt.steps)<0?lpEsc(dt.steps):'')+'"/></section>';
+  var L=vsEnsure().filter(function(v){return v.typ!=='wochenplan';});
+  if(L.length)h+='<section>'+t('Gewohnheiten')+L.map(function(v){ var id=lpEsc(v.id), e=lgbEintrag(v,d);
+    return '<div class="lgb-h">'+(v.typ==='janein'?'<button type="button" class="lgb-hb" data-lgf="hab" data-n="1" data-id="'+id+'" aria-pressed="'+!!e+'"><span class="lgb-kr'+(e?' an':'')+'"></span><span class="lgb-hn">'+lpEsc(v.name)+'</span></button>'
+      :'<span class="lgb-hn fest">'+lpEsc(v.name)+'<small>'+nrF(vsSum(v,d,d),0)+(v.typ==='dauer'?' Min':'×')+'</small></span><button type="button" class="af-k" data-lgf="hab" data-n="-1" data-id="'+id+'" aria-label="'+lpEsc('Letzten Eintrag entfernen: '+v.name)+'">−</button><button type="button" class="af-k" data-lgf="hab" data-n="'+(v.typ==='dauer'?10:1)+'" data-id="'+id+'">'+(v.typ==='dauer'?'+10 Min':'+1')+'</button>')+'</div>'; }).join('')+'</section>';
+  var x=syModal('lgf-dlg',h+'<button type="button" class="fet-ok" data-lgf="zu">Fertig</button>'); x.setAttribute('role','dialog'); x.setAttribute('aria-modal','true'); x.setAttribute('aria-label','Logbuch'); x.firstChild.classList.add('lgb'); x.firstChild.scrollTop=y;
+  document.getElementById('lgf-m').addEventListener('toggle',function(){ LGF.alle=this.open; });
+}
+function lgfSchritte(){ var i=document.getElementById('lgf-s'), x=i?i.value.trim():'', n=parseInt(x,10); if(!x||n===lgbDt(LGF.d).steps)return true; if(!(n>=0&&n<=200000)){ showToast('Bitte eine Zahl bis 200\'000 eingeben.'); return false; } lgbSetSchritte(LGF.d,n); return true; }
+function lgfZu(){ lgfSichern(); if(!lgfSchritte())return; var h=document.getElementById('lgf-dlg'); if(h)h.remove(); try{ ckRender(); }catch(e){} stRender(true); }
+document.addEventListener('click',function(ev){
+  if(ev.target.id==='lgf-dlg')return lgfZu(); var el=ev.target.closest&&ev.target.closest('[data-lgf]'); if(!el)return; ev.preventDefault(); ev.stopPropagation();
+  var a=el.getAttribute('data-lgf'), v=el.getAttribute('data-v'), d, k, dt;
+  if(a==='auf'){ LGF.d=lgfTag(); LGF.offen=LGF.alle=false; if(LGF.d)lgfDlg(); else stRender(true); return; }
+  if(a==='zu')return lgfZu();
+  lgfSichern(); d=LGF.d; if(a!=='schr'&&!lgfSchritte())return;
+  if(a==='set'){ k=el.getAttribute('data-k'); dt=trkDt(d); if(dt[k]===+v)delete dt[k]; else dt[k]=+v; dt.ts=Date.now(); saveD(); spielRebuche(d); }
+  else if(a==='schr')lgbSetSchritte(d,lgbDt(d).steps===+v?null:+v);
+  else if(a==='hab')vsAdd(el.getAttribute('data-id'),d,+el.getAttribute('data-n'));
+  else if(a==='typ'){ var fr=trkFragen(LGF.typ), ans=fr.map(function(q,i){ var t=document.getElementById('lgf-j'+i); return t?t.value.trim():''; }); TRK_UI.typ=v; TRK_UI.typDate=d; if(ans.some(Boolean)||(D.journal&&D.journal[d]&&D.journal[d].typ))trkJTypSetzen(d,v,ans,fr); LGF.alle=true; }
+  lgfDlg();
+},true);
+document.addEventListener('input',function(ev){ var t=ev.target; if(!t||!t.hasAttribute||!t.hasAttribute('data-lgf-j'))return; LGF.offen=true; var s=document.getElementById('lgf-js'); if(s)s.textContent='…'; clearTimeout(LGF.jt); LGF.jt=setTimeout(lgfSichern,700); });
+document.addEventListener('change',function(ev){ if(ev.target&&ev.target.id==='lgf-s'&&ev.target.value.trim()&&lgfSchritte()){ var b=document.querySelector('#lgf-dlg section:nth-of-type(3) .lgb-t b'), n=lgbDt(LGF.d).steps; if(b)b.textContent=fmtCH(n); } });
+document.addEventListener('keydown',function(ev){ if(ev.key==='Escape'&&document.getElementById('lgf-dlg'))lgfZu(); });
+window.addEventListener('pagehide',function(){ try{ lgfSichern(); }catch(e){} });
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='hidden')try{ lgfSichern(); }catch(e){} });
+(function(){ var st=document.createElement('style'); st.textContent='#st-root .fet-k .lgf-kn{grid-column:1/-1;min-height:56px;flex-direction:row;gap:10px;padding:8px 14px}#lgf-dlg section{margin-top:16px;padding-top:12px;border-top:1px solid var(--lp-border)}#lgf-s{width:100%;box-sizing:border-box;min-height:44px;margin-top:10px;font-size:16px}#lgf-dlg textarea{font-size:16px}body:has(#lgf-dlg) #toast,body:has(#lgf-dlg) #pd-undo{z-index:3200}'; document.head.appendChild(st); })();
+
+// ═══════════════════════════════════════════════════════════
+// HÖREN (Präfix hr) — Alben und Podcast-Folgen im Wochenplan, Bewertung 1–10, Highlights pro Woche, Monat und Jahr.
+// D.hoeren = [{id, art:'album'|'podcast', titel, von (Künstler/Sendung), note|null, lieb, satz, datum, fav}], Sync wie andere Listen.
+// Block: b.hoeren={art,titel,von,bt} (bt = Blocktitel beim Speichern), b.hrId = Bewertung, b.hrAus = nicht bewerten.
+// ═══════════════════════════════════════════════════════════
+WP_KAT_DEFAULT.push({id:'hoeren',name:'Hören',farbe:'#e39bff'});
+WB_MAP_DEFAULT.hoeren='erholung'; ST_ICO.hoeren='headphones'; PLA_KAT.push([/album|podcast|musik hören/i,'hoeren']);
+var HR={e:null,rid:'',bid:'',dirty:false,warn:false,jt:null,inSave:false,vals:null,still:0,z:'woche',off:0,art:'',sort:'note',alle:false}, HR_LEER={album:'Album hören',podcast:'Podcast hören'};
+function hrEnsure(){ if(!Array.isArray(D.hoeren))D.hoeren=[]; return D.hoeren; }
+function hrFind(id){ return id?hrEnsure().find(function(x){return x.id===id;})||null:null; }
+function hrKey(x){ return x.art+'|'+dpNorm(x.titel||'')+'|'+dpNorm(x.von||''); }
+function hrN(n){ return nrF(n,n%1?1:0); }
+function hrBlTitel(v){ return v.titel?v.titel+(v.von?' – '+v.von:''):v.von?HR_LEER[v.art].replace(' hören','')+': '+v.von:HR_LEER[v.art]; }
+function hrVon(b){
+  var h=b.hoeren, t=String(b.titel||'').trim(), m, art; if(h&&h.bt===t)return {art:h.art,titel:h.titel||'',von:h.von||''};
+  art=h?h.art:/podcast|folge|episode/i.test(t)?'podcast':'album'; if(b.kategorie!=='hoeren')return {art:art,titel:'',von:''};
+  if(/^(album|podcast|musik)?\s*(hören)?$/i.test(t))return {art:art,titel:'',von:''};
+  t=t.replace(/^(album|podcast)\s*:\s*/i,''); m=/^(.+?)\s+[-–—]\s+(.+)$/.exec(t); return m?{art:art,titel:m[1],von:m[2]}:{art:art,titel:t,von:''};
+}
+function hrIst(b){ return !!b&&(b.kategorie==='hoeren'||pxMix(b).indexOf('hoeren')>=0); }
+function hrOffen(){
+  var l=[]; lxBloecke('',function(b){ if(hrIst(b)&&b.status==='ok'&&!b.hrId&&!b.hrAus){ var v=hrVon(b); l.push({bid:b.id,d:b.tag,t:v.titel?hrBlTitel(v):b.titel}); } });
+  hrEnsure().forEach(function(x){ if(x.note==null)l.push({rid:x.id,d:x.datum,t:hrBlTitel(x)}); }); return l.sort(function(a,b){return a.d>b.d?-1:1;});
+}
+function hrSort(a,b){ return b.note-a.note||(b.fav||0)-(a.fav||0)||(a.datum>b.datum?-1:a.datum<b.datum?1:0); }
+// Bewertetes eines Zeitraums, beste zuerst; dasselbe Album zählt nur einmal
+function hrIn(von,bis,art){ var s={}; return hrEnsure().filter(function(x){ return x.note!=null&&x.datum>=von&&x.datum<=bis&&(!art||x.art===art); }).sort(hrSort).filter(function(x){ var k=hrKey(x); return s[k]?false:(s[k]=1); }); }
+function hrSendungen(l){ var m={}; l.forEach(function(x){ if(x.art!=='podcast'||!x.von)return; var k=dpNorm(x.von), s=m[k]=m[k]||{name:x.von,n:0,sum:0}; s.n++; s.sum+=x.note; }); return Object.keys(m).map(function(k){ m[k].note=m[k].sum/m[k].n; return m[k]; }).sort(function(a,b){ return b.note-a.note||b.n-a.n; }); }
+function hrZeit(z,off){
+  var td=today(), a, y; if(z==='woche'){ a=lpAdd(lpMonday(td),7*off); return {von:a,bis:lpAdd(a,6),t:'KW '+wbKW(a),s:lpFmtShort(a)+' bis '+lpFmtShort(lpAdd(a,6))}; }
+  if(z==='monat'){ a=mrShift(td.slice(0,7),off); return {von:a+'-01',bis:a+'-31',t:mrName(a)+' '+a.slice(0,4)}; }
+  y=String(+td.slice(0,4)+off); return {von:y+'-01-01',bis:y+'-12-31',t:y};
+}
+
+// ── Highlights ──
+function hrZeile(x,nr,fav){ return '<div class="hr-z"><button type="button" data-hr="auf" data-id="'+lpEsc(x.id)+'">'+(nr?'<i class="lp-mono">'+nr+'</i>':'')+'<span><b>'+lpEsc(x.titel)+'</b>'+(x.von||x.lieb?'<small>'+lpEsc([x.von,x.lieb?(x.art==='album'?'Lieblingssong: ':'Lieblingsstelle: ')+x.lieb:''].filter(Boolean).join(' · '))+'</small>':'')+(x.satz?'<small>«'+lpEsc(x.satz)+'»</small>':'')+'</span><em class="lp-mono">'+(x.note==null?'–':hrN(x.note))+'</em></button>'+(fav?'<button type="button" class="frz-c" data-hr="fav" data-id="'+lpEsc(x.id)+'" aria-label="'+lpEsc(x.titel+' nach vorne')+'">Favorit</button>':'')+'</div>'; }
+function hrTop(von,bis,art,n){
+  var l=hrIn(von,bis,art), t=l.slice(0,n), g, r; if(!t.length)return ''; g=t[t.length-1].note; r=l.slice(n).filter(function(x){return x.note===g;});
+  return '<div class="hr-g">'+(art==='album'?(n===1?'Bestes Album':t.length>1?'Top '+t.length+' Alben':'Bestes Album'):(t.length>1?'Top '+t.length+' Folgen':'Beste Folge'))+'</div>'+t.map(function(x,i){ return hrZeile(x,t.length>1?i+1:0,i>0&&t[i-1].note===x.note); }).join('')
+    +(r.length?'<div class="hr-r"><span>Gleiche Note. Tippe deinen Favoriten an:</span>'+r.slice(0,8).map(function(x){ return '<button type="button" class="frz-c" data-hr="fav" data-id="'+lpEsc(x.id)+'">'+lpEsc(x.titel)+'</button>'; }).join('')+'</div>':'');
+}
+function hrHl(von,bis,n){ return hrTop(von,bis,'album',n)+hrTop(von,bis,'podcast',n); }
+function hrJahr(y){
+  var v=y+'-01-01', b=y+'-12-31', A=hrIn(v,b,'album').length, L=hrIn(v,b,'podcast'), S=hrSendungen(L).filter(function(s){return s.n>1;})[0]; if(!A&&!L.length)return '';
+  return '<div class="hr-j"><span><b class="lp-mono">'+A+'</b> '+(A===1?'Album':'Alben')+'</span><span><b class="lp-mono">'+L.length+'</b> '+(L.length===1?'Folge':'Folgen')+'</span></div>'+hrHl(v,b,10)
+    +(S?'<div class="hr-g">Beste Sendung</div><div class="hr-z"><div><span><b>'+lpEsc(S.name)+'</b><small>Schnitt aus '+S.n+' Folgen</small></span><em class="lp-mono">'+nrF(S.note,1)+'</em></div></div>':'');
+}
+
+// ── Bewerten: alles speichert von selbst ──
+function hrDlgBlock(id){
+  var b=wpFind(id), v, x; if(!b)return; if(hrFind(b.hrId))return hrDlg({rid:b.hrId,bid:id}); v=hrVon(b); x=v.titel&&hrEnsure().find(function(y){return hrKey(y)===hrKey(v);});
+  if(x){ b.hrId=x.id; lpTouch(b); saveD(); return hrDlg({rid:x.id,bid:id,schon:x.note!=null}); } hrDlg({bid:id,v:v});
+}
+function hrDlg(o){
+  var x=hrFind(o.rid); HR.rid=x?x.id:''; HR.bid=o.bid||''; HR.dirty=HR.warn=false; HR.schon=!!o.schon;
+  HR.e=x?{art:x.art,titel:x.titel,von:x.von||'',note:x.note,lieb:x.lieb||'',satz:x.satz||'',datum:x.datum}:{art:o.v?o.v.art:o.art||'album',titel:o.v?o.v.titel:'',von:o.v?o.v.von:'',note:null,lieb:'',satz:'',datum:today()}; hrDlgZeig();
+}
+function hrDlgZeig(){
+  var e=HR.e, al=e.art==='album', alt=document.querySelector('#hr-dlg > .lp-cd'), y=alt?alt.scrollTop:0, g=e.note==null?0:Math.floor(e.note), hb=e.note!=null&&e.note%1>0, s={}, f=function(l,id,k,ph,x){ return '<label>'+l+'<input class="lp-in" id="'+id+'" data-hr-f="'+k+'" value="'+lpEsc(e[k])+'" placeholder="'+ph+'" autocomplete="off"'+(x||'')+'></label>'; };
+  hrEnsure().forEach(function(x){ if(x.art===e.art&&x.von)s[x.von]=1; });
+  var h='<div class="lp-row" style="justify-content:space-between;align-items:flex-start;gap:10px"><div><div class="u1-t">'+(al?'Album':'Podcast-Folge')+' bewerten</div><div class="lp-mu" id="hr-st" role="status" style="font-size:13px;min-height:18px">'+(HR.schon?'Schon bewertet am '+lpFmt(e.datum):HR.rid?'gespeichert':'')+'</div></div><button type="button" class="lp-x" data-hr="zu" aria-label="Schliessen">✕</button></div>'
+    +'<div class="lgb-ch" style="margin:12px 0">'+[['album','Album'],['podcast','Podcast']].map(function(a){ return '<button type="button" class="lgb-c'+(e.art===a[0]?' on':'')+'" data-hr="art" data-v="'+a[0]+'" aria-pressed="'+(e.art===a[0])+'">'+a[1]+'</button>'; }).join('')+'</div>'
+    +'<div class="af-form">'+f(al?'Album':'Folge','hr-titel','titel',al?'Name des Albums':'Titel der Folge',' maxlength="140"')+f(al?'Künstler':'Sendung','hr-von','von',al?'Wer?':'Name des Podcasts',' maxlength="100" list="hr-dl"')+'<datalist id="hr-dl">'+Object.keys(s).map(function(v){return '<option value="'+lpEsc(v)+'">';}).join('')+'</datalist></div>'
+    +'<div class="lgb-t"><span>Note</span><b class="lp-mono hr-gr">'+(e.note==null?'–':hrN(e.note))+'</b></div><div class="hr-n">'+[1,2,3,4,5,6,7,8,9,10].map(function(n){ return '<button type="button" class="'+(g===n?'on':'')+'" data-hr="note" data-v="'+n+'" aria-pressed="'+(g===n)+'">'+n+'</button>'; }).join('')+'</div><button type="button" class="lgb-c hr-h'+(hb?' on':'')+'" data-hr="halb" aria-pressed="'+hb+'"'+(!g||g===10?' disabled':'')+'>+ halbe Note</button>'
+    +'<div class="af-form" style="margin-top:12px">'+f(al?'Lieblingssong':'Lieblingsstelle','hr-lieb','lieb','freiwillig',' maxlength="140"')+'<label>Ein Satz dazu<textarea class="lp-in" id="hr-satz" data-hr-f="satz" rows="2" maxlength="400" placeholder="freiwillig">'+lpEsc(e.satz)+'</textarea></label><label>Bewertet am<input type="date" class="lp-in" id="hr-datum" data-hr-f="datum" max="'+today()+'" value="'+e.datum+'"></label></div>'
+    +'<button type="button" class="fet-ok" data-hr="zu" id="hr-ok">'+(e.note!=null?'Fertig':HR.bid?'Später bewerten':'Schliessen')+'</button>'+(HR.rid?'<button type="button" class="hr-del" data-hr="weg">Bewertung löschen</button>':'');
+  var m=syModal('hr-dlg',h); m.setAttribute('role','dialog'); m.setAttribute('aria-modal','true'); m.setAttribute('aria-label','Bewerten'); m.firstChild.classList.add('lgb'); m.firstChild.scrollTop=y;
+}
+function hrLesen(){ Array.prototype.forEach.call(document.querySelectorAll('#hr-dlg [data-hr-f]'),function(i){ var k=i.getAttribute('data-hr-f'), v=i.value.trim(); if(k==='datum'){ if(!/^\d{4}-\d\d-\d\d$/.test(v)||v>today())return; } HR.e[k]=v; }); }
+function hrSichern(){
+  clearTimeout(HR.jt); HR.jt=null; if(!HR.e||!HR.dirty||!document.getElementById('hr-dlg'))return true; hrLesen(); var e=HR.e, x=hrFind(HR.rid), b, s=document.getElementById('hr-st');
+  if(!e.titel){ if(s)s.textContent='Noch ohne Titel, darum nicht gespeichert'; return false; }
+  if(!x){ x={id:uid()}; hrEnsure().push(x); HR.rid=x.id; }
+  ['art','titel','von','note','lieb','satz','datum'].forEach(function(k){ x[k]=e[k]; }); x.ts=x.updatedAt=Date.now(); HR.dirty=false;
+  b=HR.bid&&wpFind(HR.bid); if(b&&b.hrId!==x.id){ b.hrId=x.id; delete b.hrAus; lpTouch(b); } saveD(); if(s)s.textContent='gespeichert'; return true;
+}
+function hrZu(){ if(!hrSichern()&&!HR.warn){ HR.warn=true; showToast('Ohne Titel wird nichts gespeichert. Nochmals tippen verwirft es.'); var t=document.getElementById('hr-titel'); if(t)t.focus(); return; } var m=document.getElementById('hr-dlg'); if(m)m.remove(); HR.e=null; HR.dirty=false; hrNeu(); }
+function hrNeu(){
+  try{ hrRender(); }catch(e){} try{ if(cpxDa())clBacklog(); }catch(e){} try{ if(document.getElementById('mr-root'))mrMount(); }catch(e){} try{ ckRender(); }catch(e){} try{ if(stOffen())stRender(true); }catch(e){}
+}
+function hrWeg(id){
+  var x=hrFind(id), s; if(!x)return; s=pdSnap(x); markDeleted(id); D.hoeren=hrEnsure().filter(function(y){return y.id!==id;}); saveD(); hrNeu();
+  pdUndoPush('«'+s.titel+'» gelöscht',function(){ var n=pdSnap(s); n.id=uid(); n.ts=n.updatedAt=Date.now(); hrEnsure().push(n); lxBloecke('',function(b){ if(b.hrId===id){ b.hrId=n.id; lpTouch(b); } }); setTimeout(hrNeu,0); });
+}
+
+// ── Nach dem Abhaken fragen (nicht bei Claude, Rückgängig oder Automatik) ──
+var _wpSetStatus_hr=wpSetStatus;
+wpSetStatus=function(b,st){
+  var v=b&&b.status, r=_wpSetStatus_hr.apply(this,arguments);
+  if(b&&!PD.silent&&!HR.still&&v!=='ok'&&b.status==='ok'&&hrIst(b)&&!hrFind(b.hrId)&&!b.hrAus){ var id=b.id; setTimeout(function(){ if(!document.getElementById('hr-dlg'))hrDlgBlock(id); },80); } return r;
+};
+var _kcAktRun_hr=kcAktRun;
+kcAktRun=function(){ HR.still++; try{ return _kcAktRun_hr.apply(this,arguments); }finally{ HR.still--; } };
+var _wpMoveBlock_hr=wpMoveBlock;
+wpMoveBlock=function(b){ var r=_wpMoveBlock_hr.apply(this,arguments); if(r&&r!==b&&b.hoeren&&!r.hoeren){ r.hoeren=pdSnap(b.hoeren); lpTouch(r); saveD(); } return r; };
+var _wbBereich_hr=wbBereich; wbBereich=function(b){ return b&&b.kategorie==='hoeren'&&!b.bereich?(cfg('wb.map')||{}).hoeren||WB_MAP_DEFAULT.hoeren:_wbBereich_hr.apply(this,arguments); };
+var _wbUnter_hr=wbUnter; wbUnter=function(b){ return b&&b.kategorie==='hoeren'&&!b.unter?(wbBereich(b)==='erholung'&&hrVon(b).art==='album'?'musik':''):_wbUnter_hr.apply(this,arguments); };
+var _wbdKat_hr=wbdKat; wbdKat=function(n){ return _wbdKat_hr.apply(this,arguments)||(/^(alb(um|en)|podcasts?|musik)$/i.test(String(n||'').trim())?'hoeren':null); };
+var _kcAendPrompt_hr=kcAendPrompt;
+kcAendPrompt=function(){ return _kcAendPrompt_hr.apply(this,arguments)+'\n\nAlben und Podcasts hören: Kategorie hoeren. Titel bei einem Album «Album – Künstler», bei einem Podcast «Podcast: Folge – Sendung». Was nicht genannt ist, lässt du weg («Album hören» oder «Podcast hören»). Bewertet wird nur in der App, nicht durch dich.'; };
+
+// ── Block-Editor: Das Titelfeld ist Album bzw. Folge, darunter Künstler bzw. Sendung ──
+function hrEdAn(){ var k=document.getElementById('wpm-kat'), ty=document.getElementById('wpm-typ'); return !!k&&!!ty&&(k.getAttribute('data-mixon')==='1'?pxSel()[0]:k.getAttribute('data-val'))==='hoeren'&&ty.getAttribute('data-val')!=='belohnung'; }
+function hrEdZeig(){
+  var z=document.getElementById('wpm-hr'), t=document.getElementById('wpm-titel'), l=t&&t.closest('.lp-fld').querySelector('label'), an=hrEdAn(), al; if(!z)return; al=z.getAttribute('data-art')==='album'; z.style.display=an?'':'none';
+  if(l)l.textContent=an?(al?'Album':'Folge'):'Titel'; t.placeholder=an?'kann noch leer bleiben':'z. B. Gym, LA Etappe, Familie';
+  Array.prototype.forEach.call(z.querySelectorAll('[data-hr="ed-art"]'),function(b){ var on=b.getAttribute('data-v')===z.getAttribute('data-art'); b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
+  z.querySelector('#wpm-hrvl').textContent=al?'Künstler':'Sendung'; var s={}; hrEnsure().forEach(function(x){ if(x.von&&x.art===(al?'album':'podcast'))s[x.von]=1; }); z.querySelector('datalist').innerHTML=Object.keys(s).map(function(v){return '<option value="'+lpEsc(v)+'">';}).join('');
+}
+var _wpEditor_hr=wpEditor;
+wpEditor=function(id,def){
+  var r=_wpEditor_hr.apply(this,arguments);
+  try{
+    var b=id?wpFind(id):null, k=document.getElementById('wpm-kat'), a=k&&k.closest('.lp-fld'), t=document.getElementById('wpm-titel'); if(!a||!t||wpLocked(b)||(b&&(b.typ==='belohnung'||wpIsRoutine(b)||b.pruefDatum))||(def&&def.typ==='belohnung'))return r;
+    var o=b||def||{}, ist=o.kategorie==='hoeren', v=ist?hrVon(o):{art:'album',titel:'',von:''}, x=b&&hrFind(b.hrId), z=document.createElement('div'); z.id='wpm-hr'; z.setAttribute('data-art',v.art); if(ist)t.value=v.titel;
+    z.innerHTML='<div class="lp-fld"><label>Was</label><div class="lp-seg">'+[['album','Album'],['podcast','Podcast']].map(function(y){ return '<button type="button" data-hr="ed-art" data-v="'+y[0]+'">'+y[1]+'</button>'; }).join('')+'</div></div><div class="lp-fld"><label id="wpm-hrvl"></label><input class="lp-in" id="wpm-hrv" list="wpm-hrdl" maxlength="100" autocomplete="off" placeholder="freiwillig" value="'+lpEsc(v.von)+'"/><datalist id="wpm-hrdl"></datalist></div>'
+      +(b&&b.status==='ok'&&hrIst(b)?'<div class="lp-fld"><label>Bewertung</label><button type="button" class="lp-btn" data-hr="ed-note" data-id="'+lpEsc(b.id)+'">'+(x&&x.note!=null?'Note '+hrN(x.note)+' ansehen':'Jetzt bewerten')+'</button></div>':'');
+    a.parentNode.insertBefore(z,a.nextSibling); hrEdZeig();
+  }catch(e){ console.error(e); }
+  return r;
+};
+document.addEventListener('click',function(ev){ if(ev.target.closest&&ev.target.closest('#wpm-kat,#wpm-typ,#wpm-mixbtn'))setTimeout(hrEdZeig,0); },true);
+var _wpNew_hr=wpNew;
+wpNew=function(o){ var b=_wpNew_hr.apply(this,arguments); if(HR.inSave&&HR.vals&&b.kategorie==='hoeren'&&b.titel===HR.vals.bt)b.hoeren=pdSnap(HR.vals); return b; };
+var _wpEditorSave_hr=wpEditorSave;
+wpEditorSave=function(){
+  var h=document.getElementById('wp-modal'), id=h&&h.getAttribute('data-id'), z=document.getElementById('wpm-hr'), t=document.getElementById('wpm-titel'); if(!z||!hrEdAn())return _wpEditorSave_hr.apply(this,arguments);
+  var roh=t.value, v={art:z.getAttribute('data-art'),titel:roh.trim(),von:document.getElementById('wpm-hrv').value.trim()}, r, b; v.bt=hrBlTitel(v); t.value=v.bt; HR.vals=v; HR.inSave=true;
+  try{ r=_wpEditorSave_hr.apply(this,arguments); }finally{ HR.inSave=false; HR.vals=null; }
+  if(h.style.display!=='none'){ if(document.getElementById('wpm-titel')===t)t.value=roh; return r; }
+  b=id&&wpFind(id); if(b&&b.kategorie==='hoeren'&&JSON.stringify(b.hoeren)!==JSON.stringify(v)){ b.hoeren=v; lpTouch(b); saveD(); } return r;
+};
+
+// ── Entertainment › Hören ──
+function hrHTML(){
+  var O=hrOffen(), Z=hrZeit(HR.z,HR.off), hl=HR.z==='jahr'?hrJahr(Z.t):hrHl(Z.von,Z.bis,HR.z==='monat'?3:1), L=hrEnsure().filter(function(x){ return x.note!=null&&(!HR.art||x.art===HR.art); }).sort(HR.sort==='note'?hrSort:function(a,b){ return a.datum>b.datum?-1:a.datum<b.datum?1:(b.ts||0)-(a.ts||0); }), S=HR.art==='podcast'?hrSendungen(L):[], n=HR.alle?L.length:20;
+  var seg=function(a,w,l){ return '<div class="lp-seg">'+l.map(function(x){ return '<button type="button" class="'+(w===x[0]?'on':'')+'" data-hr="'+a+'" data-v="'+x[0]+'" aria-pressed="'+(w===x[0])+'">'+x[1]+'</button>'; }).join('')+'</div>'; };
+  var h='<div class="hr-neu"><button type="button" class="lp-btn fill" data-hr="neu" data-v="album">+ Album</button><button type="button" class="lp-btn fill" data-hr="neu" data-v="podcast">+ Podcast</button></div>';
+  if(O.length)h+='<div class="lp-cd hr-c"><div class="hr-t">Noch bewerten</div>'+O.slice(0,10).map(function(x){ return '<div class="hr-z"><button type="button" data-hr="'+(x.bid?'block':'auf')+'" data-id="'+lpEsc(x.bid||x.rid)+'"><span><b>'+lpEsc(x.t)+'</b><small>'+lpDayLbl(x.d)+' '+lpFmt(x.d)+'</small></span></button>'+(x.bid?'<button type="button" class="frz-c" data-hr="aus" data-id="'+lpEsc(x.bid)+'">Nicht bewerten</button>':'')+'</div>'; }).join('')+(O.length>10?'<div class="lp-mu" style="font-size:13px;margin-top:8px">und '+(O.length-10)+' weitere</div>':'')+'</div>';
+  h+='<div class="lp-cd hr-c"><div class="hr-k"><span class="hr-t">Highlights</span>'+seg('zeit',HR.z,[['woche','Woche'],['monat','Monat'],['jahr','Jahr']])+'</div><div class="hr-nav"><button type="button" class="frz-c" data-hr="nav" data-v="-1" aria-label="zurück"><i class="ti ti-chevron-left"></i></button><span>'+Z.t+(Z.s?'<small>'+Z.s+'</small>':'')+'</span><button type="button" class="frz-c" data-hr="nav" data-v="1" aria-label="vor"'+(HR.off>=0?' disabled':'')+'><i class="ti ti-chevron-right"></i></button></div>'+(hl||'<div class="lp-mu" style="font-size:14px">Hier ist noch nichts bewertet.</div>')+'</div>';
+  h+='<div class="lp-cd hr-c"><div class="hr-t">Alles Bewertete</div><div class="hr-k" style="margin:10px 0">'+seg('filter',HR.art,[['','Alle'],['album','Alben'],['podcast','Podcasts']])+seg('sort',HR.sort,[['note','Note'],['datum','Datum']])+'</div>'
+    +(S.length?'<div class="hr-g">Sendungen im Schnitt</div>'+S.map(function(s){ return '<div class="hr-z"><div><span><b>'+lpEsc(s.name)+'</b><small>'+s.n+(s.n===1?' Folge':' Folgen')+'</small></span><em class="lp-mono">'+nrF(s.note,1)+'</em></div></div>'; }).join('')+'<div class="hr-g">Folgen</div>':'')
+    +(L.length?L.slice(0,n).map(function(x){return hrZeile(x);}).join(''):'<div class="lp-mu" style="font-size:14px">Noch nichts bewertet.</div>')+(L.length>n?'<button type="button" class="lp-btn gray" style="margin-top:10px;min-height:44px" data-hr="alle">Alle '+L.length+' anzeigen</button>':'')+'</div>';
+  return h;
+}
+function hrRender(){
+  var fav=document.getElementById('ent-fav'), tabs=document.querySelector('#ent-top .ent-tabs'), p=document.getElementById('ent-hoeren'), on=ENT_UI.tab==='hoeren', e; if(!fav||!tabs)return;
+  if(!tabs.querySelector('[data-ent="hoeren"]')){ e=tabs.querySelector('[data-ent="events"]'); e.insertAdjacentHTML('afterend','<button type="button" class="'+(on?'on':'')+'" data-ent="hoeren"><i class="ti ti-headphones"></i> Hören</button>'); }
+  if(!p){ p=document.createElement('div'); p.id='ent-hoeren'; p.className='ent-pane lp'; p.setAttribute('data-pane','hoeren'); fav.parentNode.insertBefore(p,fav.nextSibling); } p.style.display=on?'':'none'; if(on)p.innerHTML=hrHTML();
+}
+var _entRender_hr=entRender; entRender=function(){ _entRender_hr.apply(this,arguments); try{ hrRender(); }catch(e){ console.error(e); } };
+
+// ── Checkpoint (Woche), Monatsrückblick, Cockpit (Jahr) ──
+var _cpxHTML_hr=cpxHTML;
+cpxHTML=function(){
+  var h=_cpxHTML_hr.apply(this,arguments), m=cpxMon(), x=hrHl(m,lpAdd(m,6),1), i; h=h.replace('und alle Trackings (','bewertete Alben und Podcasts, alle Trackings ('); if(!x)return h; x='<div class="lp-cd cpx hr-c"><div class="hr-t">Gehört: deine Highlights</div>'+x+'</div>'; i=h.lastIndexOf('<div class="lp-cd cpx">'); return i<0?h+x:h.slice(0,i)+x+h.slice(i);
+};
+function hrTxt(x){ return x.titel+(x.von?' – '+x.von:'')+': '+hrN(x.note)+' von 10'+(x.lieb?', am liebsten '+x.lieb:'')+(x.satz?' («'+x.satz.replace(/\s+/g,' ')+'»)':''); }
+var _cpxText_hr=cpxText;
+cpxText=function(mon){ var t=_cpxText_hr.apply(this,arguments), l=hrIn(mon,lpAdd(mon,6)), i; if(!l.length)return t; l='\n## Gehört und bewertet\n'+l.map(function(x){ return '- '+(x.art==='album'?'Album ':'Podcast ')+hrTxt(x); }).join('\n')+'\n'; i=t.indexOf('\n## Schon geplant'); return i<0?t+l:t.slice(0,i)+l+t.slice(i); };
+var _mrHTML_hr=mrHTML;
+mrHTML=function(ym){
+  var h=_mrHTML_hr.apply(this,arguments), x=hrHl(ym+'-01',ym+'-31',3), m='<div class="lp-row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="lp-btn gray" data-mr="copy"', i; if(!x)return h; x='<div class="lp-cap" style="margin:16px 0 0">GEHÖRT</div><div class="hr-c">'+x+'</div>';
+  h=h.replace('<div class="lp-mu" style="padding:6px 0">Für diesen Monat gibt es noch keine Daten.</div>',''); i=h.indexOf(m); if(i<0)i=h.lastIndexOf('</div>'); return h.slice(0,i)+x+h.slice(i);
+};
+var _mrText_hr=mrText;
+mrText=function(ym,kurz){ var t=_mrText_hr.apply(this,arguments), a; if(kurz)return t; ['album','podcast'].forEach(function(k){ a=hrIn(ym+'-01',ym+'-31',k).slice(0,3); if(a.length)t+='\n\n'+(k==='album'?'BESTE ALBEN':'BESTE PODCAST-FOLGEN')+'\n'+a.map(function(x,i){ return (i+1)+'. '+hrTxt(x); }).join('\n'); }); return t; };
+var _ckRender_hr=ckRender;
+ckRender=function(){
+  var r=_ckRender_hr.apply(this,arguments);
+  try{
+    var root=document.getElementById('ck-root'), td=today(), m=+td.slice(5,7), y=+td.slice(0,4)-(m===1?1:0), k='sos_hr_x_'+y+(m===1?'':'-dez'), a, p; if(!root||(m!==12&&m!==1)||document.getElementById('hr-ck')||localStorage.getItem(k)==='1')return r;
+    a=hrIn(y+'-01-01',y+'-12-31','album'); p=hrIn(y+'-01-01',y+'-12-31','podcast'); if(!a.length&&!p.length)return r;
+    var c=document.createElement('div'); c.id='hr-ck'; c.className='lp lp-cd'; c.style.marginBottom='12px';
+    c.innerHTML='<div class="lp-row" style="justify-content:space-between;align-items:flex-start"><span class="hr-t">Dein '+y+' zum Hören</span><button type="button" class="lp-x" data-hr="ck-x" data-id="'+k+'" aria-label="schliessen">×</button></div><div style="font-size:14px;line-height:1.6;margin:6px 0 12px;overflow-wrap:anywhere">'+(a[0]?'Bestes Album: <b>'+lpEsc(hrBlTitel(a[0]))+'</b><br>':'')+(p[0]?'Beste Folge: <b>'+lpEsc(hrBlTitel(p[0]))+'</b>':'')+'</div><button type="button" class="lp-btn gray" style="min-height:44px" data-hr="ck" data-v="'+y+'">Jahresrückblick öffnen</button>'; root.insertBefore(c,root.firstChild);
+  }catch(e){} return r;
+};
+
+document.addEventListener('click',function(ev){
+  if(ev.target.id==='hr-dlg')return hrZu(); var el=ev.target.closest&&ev.target.closest('[data-hr]'); if(!el||el.disabled)return; ev.preventDefault(); ev.stopPropagation(); var a=el.getAttribute('data-hr'), v=el.getAttribute('data-v'), id=el.getAttribute('data-id'), x, n;
+  if(a==='zu')return hrZu(); if(a==='auf')return hrDlg({rid:id}); if(a==='block')return hrDlgBlock(id); if(a==='neu')return hrDlg({art:v});
+  if(a==='ed-art'){ document.getElementById('wpm-hr').setAttribute('data-art',v); return hrEdZeig(); } if(a==='ed-note'){ wpEditorClose(); return hrDlgBlock(id); }
+  if(a==='art'||a==='note'||a==='halb'){ hrLesen(); n=HR.e.note; if(a==='art'){ if(HR.e.art===v)return; HR.e.art=v; } else if(a==='note')HR.e.note=n===+v?null:+v; else HR.e.note=n%1?n-.5:n+.5; if(HR.e.titel||a!=='art')HR.dirty=true; hrSichern(); hrDlgZeig(); if(HR.dirty&&!HR.e.titel)document.getElementById('hr-st').textContent='Noch ohne Titel, darum nicht gespeichert'; return; }
+  if(a==='weg'){ id=HR.rid; clearTimeout(HR.jt); HR.e=null; HR.dirty=false; document.getElementById('hr-dlg').remove(); return hrWeg(id); }
+  if(a==='fav'){ x=hrFind(id); if(x){ x.fav=x.ts=x.updatedAt=Date.now(); saveD(); hrNeu(); } return; }
+  if(a==='aus'){ x=wpFind(id); if(x){ x.hrAus=true; lpTouch(x); saveD(); hrRender(); pdUndoPush('«'+x.titel+'» wird nicht bewertet',function(){ var b=wpFind(id); if(b){ delete b.hrAus; lpTouch(b); } setTimeout(hrRender,0); }); } return; }
+  if(a==='ck-x'){ localStorage.setItem(id,'1'); x=document.getElementById('hr-ck'); if(x)x.remove(); return; }
+  if(a==='ck'){ HR.z='jahr'; HR.off=+v-+today().slice(0,4); ENT_UI.tab='hoeren'; goSec('fussball'); entRender(); return; }
+  if(a==='zeit'){ HR.z=v; HR.off=0; } else if(a==='nav')HR.off=Math.min(0,HR.off+(+v)); else if(a==='filter')HR.art=v; else if(a==='sort')HR.sort=v; else if(a==='alle')HR.alle=true; hrRender();
+},true);
+document.addEventListener('input',function(ev){ var t=ev.target; if(!t||!t.hasAttribute||!t.hasAttribute('data-hr-f')||!HR.e)return; HR.dirty=true; HR.warn=false; var s=document.getElementById('hr-st'); if(s)s.textContent='…'; clearTimeout(HR.jt); HR.jt=setTimeout(hrSichern,700); });
+document.addEventListener('keydown',function(ev){ if(ev.key==='Escape'&&document.getElementById('hr-dlg'))hrZu(); });
+window.addEventListener('pagehide',function(){ try{ hrSichern(); }catch(e){} });
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='hidden')try{ hrSichern(); }catch(e){} });
+(function(){ var st=document.createElement('style'); st.textContent='.hr-c{margin-bottom:12px}.hr-t{font-size:16px;font-weight:500}.hr-g{font-size:13px;color:var(--lp-muted);margin:14px 0 2px}.hr-k{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}.hr-k .lp-seg button{min-height:40px}.hr-neu{display:flex;gap:8px;margin-bottom:12px}.hr-neu .lp-btn{flex:1;min-height:48px;font-size:15px}'
+  +'.hr-z{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--lp-border)}.hr-z:last-child{border-bottom:0}.hr-z>button:first-child,.hr-z>div{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 0;border:0;background:none;color:var(--lp-text);font:15px var(--sans);text-align:left}.hr-z>button:first-child{cursor:pointer}.hr-z i{font-style:normal;color:var(--lp-muted);min-width:18px}.hr-z span{flex:1;min-width:0;overflow-wrap:anywhere}.hr-z b{font-weight:500}.hr-z small{display:block;font-size:12px;color:var(--lp-muted);margin-top:2px}.hr-z em{font-style:normal;font-size:20px;color:#e39bff}'
+  +'.hr-z .frz-c,.hr-r .frz-c{min-height:40px;flex:none}.hr-r{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;font-size:13px;color:var(--lp-muted)}.hr-r span{flex-basis:100%}.hr-r .frz-c{max-width:100%;overflow-wrap:anywhere}.hr-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;text-align:center}.hr-nav .frz-c{width:44px;min-height:44px}.hr-nav .frz-c:disabled{opacity:.3}.hr-nav small{display:block;font-size:12px;color:var(--lp-muted)}.hr-j{display:flex;gap:24px;margin-top:12px;font-size:14px}.hr-j b{font-size:26px;font-weight:400}'
+  +'.hr-n{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.hr-n button{min-height:48px;border:1px solid var(--lp-border);border-radius:12px;background:none;color:var(--lp-text);font:17px var(--mono);cursor:pointer}.hr-n button.on{background:var(--c-accent);border-color:var(--c-accent);color:#fff}.hr-h{width:100%;margin-top:8px}.hr-h:disabled{opacity:.35}.lgb-t b.hr-gr{font-size:28px}#hr-dlg .af-form{padding-bottom:6px}#hr-ok{position:sticky;bottom:0;box-shadow:0 0 0 8px var(--lp-card,#141925)}#hr-dlg .lp-in{width:100%;box-sizing:border-box;min-height:44px;font-size:16px}.hr-del{width:100%;min-height:44px;margin-top:6px;border:0;background:none;color:var(--lp-muted);font:14px var(--sans);cursor:pointer}body:has(#hr-dlg) #toast{z-index:3200}'; document.head.appendChild(st); })();
 
 // ═══════════════════════════════════════════════════════════
 // INIT
